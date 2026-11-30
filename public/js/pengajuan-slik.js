@@ -51,7 +51,7 @@ window.kompresBerkasJikaGambar = kompresBerkasJikaGambar;
 
 if (typeof window.escapeHtmlText !== 'function') {
     window.escapeHtmlText = function(str) {
-        if (!str) return '';
+        if (str === null || str === undefined || str === '') return '';
         return String(str)
             .replace(/&/g, '&amp;')
             .replace(/</g, '&lt;')
@@ -80,6 +80,19 @@ window.CAN_EDIT_SLIK = window.CAN_EDIT_SLIK ?? true;
 window.PETUGAS_SLIK_AKTIF = window.PETUGAS_SLIK_AKTIF ?? 0;
 window.slikDokumenUploaded = window.slikDokumenUploaded || {};
 window.daftarPermohonanSlikArray = window.daftarPermohonanSlikArray || [];
+
+function findSlikRowItem(idx) {
+    const list = Array.isArray(window.daftarPermohonanSlikArray) ? window.daftarPermohonanSlikArray : [];
+    const target = parseInt(idx, 10);
+    const byIndex = list.find(r => r && r.index !== undefined && r.index !== null && parseInt(r.index, 10) === target);
+    if (byIndex) return byIndex;
+    const hasAnyExplicitIndex = list.some(r => r && r.index !== undefined && r.index !== null);
+    if (!hasAnyExplicitIndex && list[target]) {
+        return list[target];
+    }
+    return null;
+}
+window.findSlikRowItem = findSlikRowItem;
 
 /**
  * Dialog Pop-up Konfirmasi Kirim Pengajuan SLIK ke Petugas SLIK
@@ -151,11 +164,20 @@ async function eksekusiKirimKePetugasSlik(idxTarget = null) {
 
         const data = await res.json();
         if (data.status) {
+            if (data.daftar_permohonan_slik) {
+                try {
+                    window.daftarPermohonanSlikArray = JSON.parse(data.daftar_permohonan_slik);
+                } catch(errParse){}
+                const hiddenDaftar = document.getElementById('hidden_daftar_permohonan_slik');
+                if (hiddenDaftar) hiddenDaftar.value = JSON.stringify(window.daftarPermohonanSlikArray || []);
+            }
+
             // Update input status slik di form
+            const nextStatusSlik = data.status_slik || 'Menunggu Pengecekan';
             const inpStatusSlik = document.getElementById('inputStatusSlik');
-            if (inpStatusSlik) inpStatusSlik.value = 'Menunggu Pengecekan';
+            if (inpStatusSlik) inpStatusSlik.value = nextStatusSlik;
             const hiddenStatusSlik = document.getElementById('hidden_status_slik');
-            if (hiddenStatusSlik) hiddenStatusSlik.value = 'Menunggu Pengecekan';
+            if (hiddenStatusSlik) hiddenStatusSlik.value = nextStatusSlik;
 
             // Update badge di banner
             const badgeAlert = document.getElementById('badgeAlertSlik');
@@ -173,10 +195,10 @@ async function eksekusiKirimKePetugasSlik(idxTarget = null) {
             const textBtnHeader = document.getElementById('textBtnKirimSlikHeader');
             if (textBtnHeader) textBtnHeader.innerText = 'Antrean Petugas SLIK';
 
-            // Update badge status di setiap baris tabel
-            document.querySelectorAll('#bodySlikIdeb [id^="status-badge-cell-"]').forEach(cell => {
-                cell.innerHTML = '<span class="inline-block bg-[#0284c7] text-white font-bold text-[10px] px-2 py-0.5 rounded shadow-2xs">Menunggu Pengecekan</span>';
-            });
+            // Sinkronkan status baris dari hasil server agar baris yang sudah Telah Terbit tidak tertimpa Menunggu
+            if (typeof syncDomBarisSlikDariArray === 'function') {
+                syncDomBarisSlikDariArray();
+            }
 
             if (typeof Swal !== 'undefined') {
                 Swal.fire({
@@ -217,7 +239,7 @@ window.pesanPetugasSlikAktif = pesanPetugasSlikAktif;
 // ========================================================
 // SINKRONISASI OTOMATIS DATA DEBITUR DARI TAB SEBELUMNYA
 // ========================================================
-function sinkronisasiDataDebiturKeSlik() {
+function sinkronisasiDataDebiturKeSlik(isInit = false) {
     const elNama1 = document.getElementById("nama_debitur");
     const elNama2 = document.getElementById("nama_debitur_tab2");
     let namaVal = (elNama1?.value || elNama2?.value || "").trim().toUpperCase();
@@ -229,22 +251,47 @@ function sinkronisasiDataDebiturKeSlik() {
     const jdVal = (elJd?.value || "Individu").toLowerCase();
     const entitas = (jdVal.includes("badan") || jdVal.includes("usaha") || jdVal.includes("pt") || jdVal.includes("cv")) ? "B" : "I";
 
+    const row0 = findSlikRowItem(0);
+    if (!row0 || !/pemohon|badan usaha/i.test(row0.keterkaitan || '')) {
+        const hiddenNikOnly = document.getElementById("hidden_slik_nik");
+        if (hiddenNikOnly && nikVal) hiddenNikOnly.value = nikVal;
+        return;
+    }
+
+    // Pada pemuatan awal, jangan menimpa subjek yang sudah disimpan di DB dengan teks tab utama
+    if (isInit && row0.nama && row0.nama !== 'Debitur Utama' && row0.no_id && row0.no_id !== '-') {
+        return;
+    }
+
     const cellNama = document.getElementById("cell-nama-0");
     if (cellNama && namaVal) {
-        cellNama.textContent = namaVal;
+        const nameSpan = cellNama.querySelector('span:first-child');
+        if (nameSpan) {
+            nameSpan.textContent = namaVal;
+        }
+        row0.nama = namaVal;
     }
 
     const cellNoid = document.getElementById("cell-noid-0");
     if (cellNoid && nikVal) {
         cellNoid.textContent = nikVal;
+        row0.no_id = nikVal;
     }
 
     const cellReff = document.getElementById("cell-reff-0");
     const kid = document.getElementById("kredit_id")?.value || (window.KREDIT_ID_VAL || '1');
     const tahun = (window.TGL_TAHUN_VAL || String(new Date().getFullYear()));
     const baseReff = kid + "/BPR-SA/IDEB/" + tahun;
-    if (cellReff) {
-        cellReff.textContent = `${baseReff}|01|${entitas}|${nikVal || "-"}`;
+    const newReff = `${baseReff}|01|${entitas}|${nikVal || "-"}`;
+    if (cellReff && (!isInit || !row0.no_reff || row0.no_reff === '-')) {
+        cellReff.textContent = newReff;
+        cellReff.title = newReff;
+        row0.no_reff = newReff;
+    }
+
+    const hiddenDaftar = document.getElementById("hidden_daftar_permohonan_slik");
+    if (hiddenDaftar) {
+        hiddenDaftar.value = JSON.stringify(window.daftarPermohonanSlikArray || []);
     }
 
     const hiddenNik = document.getElementById("hidden_slik_nik");
@@ -255,12 +302,12 @@ function sinkronisasiDataDebiturKeSlik() {
 window.sinkronisasiDataDebiturKeSlik = sinkronisasiDataDebiturKeSlik;
 
 function pasangListenerSinkronisasiSlik() {
-    sinkronisasiDataDebiturKeSlik();
+    sinkronisasiDataDebiturKeSlik(true);
     ["nama_debitur", "nama_debitur_tab2", "npwp_pribadi", "jenis_debitur"].forEach(id => {
         const el = document.getElementById(id);
         if (el) {
-            el.addEventListener("input", sinkronisasiDataDebiturKeSlik);
-            el.addEventListener("change", sinkronisasiDataDebiturKeSlik);
+            el.addEventListener("input", () => sinkronisasiDataDebiturKeSlik(false));
+            el.addEventListener("change", () => sinkronisasiDataDebiturKeSlik(false));
         }
     });
 }
@@ -270,7 +317,7 @@ if (document.readyState === "loading") {
 } else {
     pasangListenerSinkronisasiSlik();
 }
-setTimeout(sinkronisasiDataDebiturKeSlik, 500);
+setTimeout(() => sinkronisasiDataDebiturKeSlik(true), 500);
 
 let currentActiveSlikIndex = 0;
 let permohonanCount = (Array.isArray(window.daftarPermohonanSlikArray) && window.daftarPermohonanSlikArray.length > 0)
@@ -1199,50 +1246,50 @@ function exportTxtPermohonanSlik() {
 window.exportTxtPermohonanSlik = exportTxtPermohonanSlik;
 
 // ========================================================
-// MODAL UPLOAD HASIL SLIK (PDF & TXT)
+// MODAL UPLOAD HASIL SLIK (Mode Fleksibel / Petugas SLIK)
 // ========================================================
-function bukaModalUploadHasilSlik(idx) {
-    const isPetugasAktif = (parseInt(window.PETUGAS_SLIK_AKTIF, 10) === 1);
-    const isPetugasRole = Boolean(window.USER_ROLE && window.USER_ROLE.toLowerCase().includes('slik'));
-    if (isPetugasAktif && !isPetugasRole) {
-        pesanPetugasSlikAktif();
-        return;
-    }
+function syncDomBarisSlikDariArray() {
+    const list = Array.isArray(window.daftarPermohonanSlikArray) ? window.daftarPermohonanSlikArray : [];
+    const esc = (typeof window.escapeHtmlText === 'function') ? window.escapeHtmlText : (s => String(s ?? ''));
 
-    currentActiveSlikIndex = idx;
-    const modal = document.getElementById('modalUploadHasilSlik');
-    if (modal) {
-        const inpTxt = document.getElementById('inputTxtFile') || document.getElementById('inputHasilTxt');
-        const inpPdf = document.getElementById('inputPdfFile') || document.getElementById('inputHasilPdf');
-        if (inpTxt) inpTxt.value = '';
-        if (inpPdf) inpPdf.value = '';
+    list.forEach(item => {
+        const idx = item.index;
+        if (idx === undefined || idx === null) return;
 
-        const labelTxt = document.getElementById('labelFileNameTxt');
-        const labelPdf = document.getElementById('labelFileNamePdf');
-        if (labelTxt) {
-            labelTxt.innerText = 'Drag and drop a file here or click';
-            labelTxt.title = '';
-        }
-        if (labelPdf) {
-            labelPdf.innerText = 'Drag and drop a file here or click';
-            labelPdf.title = '';
+        const st = String(item.status || 'Menunggu Pengecekan');
+        const stLower = st.toLowerCase();
+        const isTerbit = (stLower === 'telah terbit' || stLower === 'terbit');
+
+        const badgeCell = document.getElementById('status-badge-cell-' + idx);
+        if (badgeCell) {
+            if (isTerbit) {
+                badgeCell.innerHTML = '<span class="inline-block bg-[#00a859] text-white font-bold text-[10px] px-2.5 py-0.5 rounded shadow-2xs">Telah Terbit</span>';
+            } else if (stLower.includes('menunggu')) {
+                badgeCell.innerHTML = `<span class="inline-block bg-blue-600 text-white font-bold text-[10px] px-2.5 py-0.5 rounded shadow-2xs">${esc(st)}</span>`;
+            } else {
+                badgeCell.innerHTML = `<span class="inline-block bg-[#f59e0b] text-white font-bold text-[10px] px-2.5 py-0.5 rounded shadow-2xs">${esc(st)}</span>`;
+            }
         }
 
-        const subTxt = document.getElementById('labelFileSubTxt');
-        const subPdf = document.getElementById('labelFileSubPdf');
-        if (subTxt) subTxt.innerText = 'Format TXT';
-        if (subPdf) subPdf.innerText = 'Format PDF';
+        const hasilCell = document.getElementById('hasil-badge-cell-' + idx);
+        if (hasilCell) {
+            const hasil = String(item.hasil || 'Menunggu');
+            let colorClass = 'border-slate-300 text-slate-500 bg-slate-50/50';
+            if (hasil.toLowerCase() === 'lancar') {
+                colorClass = 'border-[#00a859] text-[#00a859] bg-emerald-50/30';
+            } else if (['dpk', 'kurang lancar', 'diragukan', 'macet'].includes(hasil.toLowerCase())) {
+                colorClass = 'border-amber-500 text-amber-600 bg-amber-50/30';
+            }
+            hasilCell.innerHTML = `<span class="inline-block px-2.5 py-0.5 rounded-full border ${colorClass} text-[10px] font-bold">${esc(hasil)}</span>`;
+        }
 
-        modal.classList.remove('hidden');
-    }
+        const btnProsesRow = document.getElementById('btnProsesSlikRow-' + idx);
+        if (btnProsesRow && isTerbit) {
+            btnProsesRow.classList.add('hidden');
+        }
+    });
 }
-window.bukaModalUploadHasilSlik = bukaModalUploadHasilSlik;
-
-function tutupModalUploadHasilSlik() {
-    const modal = document.getElementById('modalUploadHasilSlik');
-    if (modal) modal.classList.add('hidden');
-}
-window.tutupModalUploadHasilSlik = tutupModalUploadHasilSlik;
+window.syncDomBarisSlikDariArray = syncDomBarisSlikDariArray;
 
 function handleFileSelected(input, type) {
     if (input.files && input.files[0]) {
@@ -1277,22 +1324,29 @@ function handleFileSelected(input, type) {
 }
 window.handleFileSelected = handleFileSelected;
 
-// ========================================================
-// MODAL UPLOAD HASIL SLIK (Mode Fleksibel / Petugas SLIK)
-// ========================================================
 function bukaModalUploadHasilSlik(idx) {
+    const isPetugasAktif = (parseInt(window.PETUGAS_SLIK_AKTIF, 10) === 1);
+    const isPetugasRole = Boolean(window.USER_ROLE && window.USER_ROLE.toLowerCase().includes('slik'));
+    if (isPetugasAktif && !isPetugasRole) {
+        pesanPetugasSlikAktif();
+        return;
+    }
+
     currentActiveSlikIndex = idx;
     const modal = document.getElementById('modalUploadHasilSlik');
     if (!modal) return;
 
-    let rowItem = window.daftarPermohonanSlikArray.find(r => parseInt(r.index) === parseInt(idx));
-    if (!rowItem && window.daftarPermohonanSlikArray[idx]) {
-        rowItem = window.daftarPermohonanSlikArray[idx];
-    }
+    const rowItem = (typeof findSlikRowItem === 'function')
+        ? findSlikRowItem(idx)
+        : (window.daftarPermohonanSlikArray || []).find(r => parseInt(r.index) === parseInt(idx));
 
     const selectHasil = document.getElementById('modalHasilSlikSelect');
-    if (selectHasil && rowItem && rowItem.hasil && rowItem.hasil !== 'Menunggu') {
-        selectHasil.value = rowItem.hasil;
+    if (selectHasil) {
+        if (rowItem && rowItem.hasil && rowItem.hasil !== 'Menunggu') {
+            selectHasil.value = rowItem.hasil;
+        } else {
+            selectHasil.selectedIndex = 0;
+        }
     }
 
     const labelTxt = document.getElementById('labelFileNameTxt');
@@ -1317,8 +1371,8 @@ function bukaModalUploadHasilSlik(idx) {
     }
 
     // Reset file input agar bersih
-    const inpTxt = document.getElementById('inputTxtFile');
-    const inpPdf = document.getElementById('inputPdfFile');
+    const inpTxt = document.getElementById('inputTxtFile') || document.getElementById('inputHasilTxt');
+    const inpPdf = document.getElementById('inputPdfFile') || document.getElementById('inputHasilPdf');
     if (inpTxt) inpTxt.value = '';
     if (inpPdf) inpPdf.value = '';
 
@@ -1342,12 +1396,9 @@ async function submitFormUploadHasilSlik(e) {
         try { e.preventDefault(); } catch(err){}
     }
 
-    // 1. Langsung tutup modal seketika saat tombol Simpan ditekan agar user tidak menunggu
-    tutupModalUploadHasilSlik();
-
     const selectHasil = document.getElementById('modalHasilSlikSelect');
-    const inputTxt = document.getElementById('inputTxtFile');
-    const inputPdf = document.getElementById('inputPdfFile');
+    const inputTxt = document.getElementById('inputTxtFile') || document.getElementById('inputHasilTxt');
+    const inputPdf = document.getElementById('inputPdfFile') || document.getElementById('inputHasilPdf');
 
     const hasilVal = selectHasil ? selectHasil.value : 'Lancar';
     const fileTxt = inputTxt?.files?.[0];
@@ -1356,57 +1407,32 @@ async function submitFormUploadHasilSlik(e) {
     const kid = document.getElementById('kredit_id')?.value || (window.KREDIT_ID_VAL || '');
     const baseUrl = ((typeof getBaseUrl === 'function') ? getBaseUrl() : (window.BASE_URL || '')).replace(/\/+$/, '');
 
-    // 2. Update status & hasil langsung di baris tabel di UI
-    const badgeCell = document.getElementById('status-badge-cell-' + currentActiveSlikIndex);
-    if (badgeCell) {
-        badgeCell.innerHTML = `<span class="inline-block bg-[#00a859] text-white font-bold text-[11px] px-3 py-1 rounded shadow-2xs">Telah Terbit</span>`;
-    }
+    const rowItem = (typeof findSlikRowItem === 'function')
+        ? findSlikRowItem(currentActiveSlikIndex)
+        : (window.daftarPermohonanSlikArray || []).find(r => parseInt(r.index) === parseInt(currentActiveSlikIndex));
 
-    const hasilCell = document.getElementById('hasil-badge-cell-' + currentActiveSlikIndex);
-    if (hasilCell) {
-        let colorClass = 'border-slate-300 text-slate-500 bg-slate-50/50';
-        if (hasilVal.toLowerCase() === 'lancar') {
-            colorClass = 'border-[#00a859] text-[#00a859] bg-emerald-50/30';
+    if (Array.isArray(window.daftarPermohonanSlikArray) && window.daftarPermohonanSlikArray.length > 0 && !rowItem) {
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({ icon: 'error', title: 'Subjek Tidak Ditemukan', text: 'Indeks subjek tidak cocok dengan daftar permohonan. Silakan refresh halaman lalu coba lagi.' });
         } else {
-            colorClass = 'border-amber-500 text-amber-600 bg-amber-50/30';
+            alert('Subjek tidak ditemukan. Silakan refresh halaman.');
         }
-        hasilCell.innerHTML = `<span class="inline-block px-3 py-0.5 rounded-full border ${colorClass} text-xs font-semibold">${hasilVal}</span>`;
+        return;
     }
 
-    const hiddenStatus = document.getElementById('hidden_status_slik');
-    if (hiddenStatus) hiddenStatus.value = 'Telah Terbit';
+    tutupModalUploadHasilSlik();
 
-    const hiddenHasil = document.getElementById('hidden_hasil_slik');
-    if (hiddenHasil) hiddenHasil.value = hasilVal;
-
-    // Update item di array memory
-    let rowItem = window.daftarPermohonanSlikArray.find(r => parseInt(r.index) === parseInt(currentActiveSlikIndex));
-    if (!rowItem && window.daftarPermohonanSlikArray[currentActiveSlikIndex]) {
-        rowItem = window.daftarPermohonanSlikArray[currentActiveSlikIndex];
-    }
-    if (rowItem) {
-        rowItem.status = 'Telah Terbit';
-        rowItem.hasil = hasilVal;
-    }
-
-    const hiddenInput = document.getElementById('hidden_daftar_permohonan_slik');
-    if (hiddenInput) {
-        hiddenInput.value = JSON.stringify(window.daftarPermohonanSlikArray);
-    }
-
-    // Tampilkan notifikasi toast langsung
     if (typeof Swal !== 'undefined') {
         Swal.fire({
             toast: true,
             position: 'top-end',
-            icon: 'success',
-            title: 'Hasil SLIK berhasil disimpan & diterbitkan!',
+            icon: 'info',
+            title: 'Menyimpan hasil SLIK...',
             showConfirmButton: false,
             timer: 2000
         });
     }
 
-    // 3. Kirim upload dan simpan otomatis di background
     try {
         const formData = new FormData();
         formData.append('hasil_slik', hasilVal);
@@ -1414,7 +1440,7 @@ async function submitFormUploadHasilSlik(e) {
         if (kid) formData.append('kredit_id', kid);
         if (filePdf) formData.append('file_pdf', filePdf);
         if (fileTxt) formData.append('file_txt', fileTxt);
-        formData.append('daftar_permohonan_slik', JSON.stringify(window.daftarPermohonanSlikArray));
+        formData.append('daftar_permohonan_slik', JSON.stringify(window.daftarPermohonanSlikArray || []));
         if (window.slikFasilitasArray && window.slikFasilitasArray.length > 0) {
             formData.append('slik_fasilitas', JSON.stringify(window.slikFasilitasArray));
         }
@@ -1426,50 +1452,106 @@ async function submitFormUploadHasilSlik(e) {
         });
         const data = await res.json();
 
-        if (data.status) {
-            if (data.pdf_path) {
-                const hiddenPdf = document.getElementById('hidden_berkas_slik_pdf');
-                if (hiddenPdf) hiddenPdf.value = data.pdf_path;
-                if (rowItem) rowItem.berkas_pdf = data.pdf_path;
-                window.BERKAS_SLIK_PDF_VAL = data.pdf_path;
+        if (!data.status) {
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Gagal Menyimpan Hasil SLIK',
+                    text: data.message || 'Terjadi kesalahan saat menyimpan hasil SLIK.'
+                });
+            } else {
+                alert(data.message || 'Gagal menyimpan hasil SLIK.');
             }
-            if (data.txt_path) {
-                const hiddenTxt = document.getElementById('hidden_berkas_slik_txt');
-                if (hiddenTxt) hiddenTxt.value = data.txt_path;
-                if (rowItem) rowItem.berkas_txt = data.txt_path;
-                window.BERKAS_SLIK_TXT_VAL = data.txt_path;
-            }
-            if (data.daftar_permohonan_slik) {
-                try {
-                    window.daftarPermohonanSlikArray = JSON.parse(data.daftar_permohonan_slik);
-                } catch(e){}
-            }
-            if (hiddenInput) {
-                hiddenInput.value = JSON.stringify(window.daftarPermohonanSlikArray);
-            }
-            if (data.facilities && Array.isArray(data.facilities) && data.facilities.length > 0) {
-                window.slikFasilitasArray = data.facilities;
-                if (typeof renderTabelFasilitasSlik === 'function') {
-                    renderTabelFasilitasSlik(window.slikFasilitasArray);
-                }
-                if (typeof hitungMetrikRingkasanSlik === 'function') {
-                    hitungMetrikRingkasanSlik();
-                }
-                if (typeof sinkronkanHiddenFasilitasSlik === 'function') {
-                    sinkronkanHiddenFasilitasSlik();
-                }
+            return;
+        }
+
+        if (data.daftar_permohonan_slik) {
+            try {
+                window.daftarPermohonanSlikArray = JSON.parse(data.daftar_permohonan_slik);
+            } catch(errParse){}
+        } else if (rowItem) {
+            rowItem.status = 'Telah Terbit';
+            rowItem.hasil = hasilVal;
+            if (data.pdf_path) rowItem.berkas_pdf = data.pdf_path;
+            if (data.txt_path) rowItem.berkas_txt = data.txt_path;
+        }
+
+        const hiddenInput = document.getElementById('hidden_daftar_permohonan_slik');
+        if (hiddenInput) {
+            hiddenInput.value = JSON.stringify(window.daftarPermohonanSlikArray || []);
+        }
+
+        const hiddenStatus = document.getElementById('hidden_status_slik');
+        if (hiddenStatus && data.status_slik) hiddenStatus.value = data.status_slik;
+        const inpStatusSlik = document.getElementById('inputStatusSlik');
+        if (inpStatusSlik && data.status_slik) inpStatusSlik.value = data.status_slik;
+        const hiddenHasil = document.getElementById('hidden_hasil_slik');
+        if (hiddenHasil && data.hasil_slik) hiddenHasil.value = data.hasil_slik;
+
+        if (data.pdf_path) {
+            const hiddenPdf = document.getElementById('hidden_berkas_slik_pdf');
+            if (hiddenPdf) hiddenPdf.value = data.pdf_path;
+            window.BERKAS_SLIK_PDF_VAL = data.pdf_path;
+        }
+        if (data.txt_path) {
+            const hiddenTxt = document.getElementById('hidden_berkas_slik_txt');
+            if (hiddenTxt) hiddenTxt.value = data.txt_path;
+            window.BERKAS_SLIK_TXT_VAL = data.txt_path;
+        }
+
+        // Sinkronkan DOM seluruh baris & badge status header dari data server
+        syncDomBarisSlikDariArray();
+
+        const headerBadge = document.getElementById('headerStatusSlikBadge');
+        if (headerBadge && data.status_slik) {
+            if (data.status_slik === 'Terbit' || data.status_slik === 'Telah Terbit') {
+                headerBadge.innerHTML = '<span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-300 ring-1 ring-emerald-200/50 flex items-center gap-1.5 shadow-2xs"><svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>SLIK Telah Terbit</span>';
+            } else {
+                headerBadge.innerHTML = '<span class="px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-300 ring-1 ring-amber-200/50 flex items-center gap-1.5 shadow-2xs"><span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>Menunggu Verifikasi SLIK</span>';
             }
         }
 
-        // Panggil simpanForm agar seluruh data form tersimpan permanen di database
-        if (typeof sinkronkanHiddenFasilitasSlik === 'function') {
-            sinkronkanHiddenFasilitasSlik();
+        if (data.facilities && Array.isArray(data.facilities) && data.facilities.length > 0) {
+            window.slikFasilitasArray = data.facilities;
+            if (typeof renderTabelFasilitasSlik === 'function') {
+                renderTabelFasilitasSlik(window.slikFasilitasArray);
+            }
+            if (typeof hitungMetrikRingkasanSlik === 'function') {
+                hitungMetrikRingkasanSlik();
+            }
+            if (typeof sinkronkanHiddenFasilitasSlik === 'function') {
+                sinkronkanHiddenFasilitasSlik();
+            }
         }
-        if (typeof simpanForm === 'function') {
+
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                toast: true,
+                position: 'top-end',
+                icon: 'success',
+                title: 'Hasil SLIK berhasil disimpan & diterbitkan!',
+                showConfirmButton: false,
+                timer: 2200
+            });
+        }
+
+        // Pada form pengajuan pengusul (mode fleksibel), simpan sinkronisasi form induk
+        const isPetugasRole = Boolean(window.USER_ROLE && window.USER_ROLE.toLowerCase().includes('slik'));
+        if (!isPetugasRole && typeof simpanForm === 'function') {
+            if (typeof sinkronkanHiddenFasilitasSlik === 'function') {
+                sinkronkanHiddenFasilitasSlik();
+            }
             simpanForm(false, false);
         }
     } catch (err) {
         console.error('Error saat menyimpan hasil SLIK:', err);
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                icon: 'error',
+                title: 'Gangguan Jaringan',
+                text: 'Gagal menyimpan hasil SLIK ke server.'
+            });
+        }
     }
 }
 window.submitFormUploadHasilSlik = submitFormUploadHasilSlik;
@@ -1490,10 +1572,9 @@ function bukaModalRingkasanSlik(idx) {
     modal.style.display = 'flex';
 
     // 1. Tampilkan identitas subjek aktif di banner atas
-    let rowItem = window.daftarPermohonanSlikArray.find(r => parseInt(r.index) === parseInt(idx));
-    if (!rowItem && window.daftarPermohonanSlikArray[idx]) {
-        rowItem = window.daftarPermohonanSlikArray[idx];
-    }
+    const rowItem = (typeof findSlikRowItem === 'function')
+        ? findSlikRowItem(idx)
+        : (window.daftarPermohonanSlikArray || []).find(r => parseInt(r.index) === parseInt(idx));
 
     const debNama = document.getElementById('ringkasanDebiturNama');
     const debKeterkaitan = document.getElementById('ringkasanDebiturKeterkaitan');
@@ -1509,7 +1590,7 @@ function bukaModalRingkasanSlik(idx) {
         if (debNoId) debNoId.textContent = rowItem.no_id || window.NO_ID_VAL || '-';
         if (debNoReff) debNoReff.textContent = rowItem.no_reff || '-';
         if (debBadge) {
-            debBadge.textContent = rowItem.hasil || 'Lancar';
+            debBadge.textContent = rowItem.hasil || 'Menunggu';
             if ((rowItem.hasil || '').toLowerCase() === 'lancar') {
                 debBadge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300';
             } else {
@@ -1518,9 +1599,13 @@ function bukaModalRingkasanSlik(idx) {
         }
     }
 
-    // 2. Render jika data fasilitas sudah ada di memory
-    if (window.slikFasilitasArray && window.slikFasilitasArray.length > 0) {
+    // 2. Jika multi-subjek, muat ulang dari server sesuai subjek aktif agar tidak menampilkan ringkasan subjek lain
+    const isMultiSubjek = Array.isArray(window.daftarPermohonanSlikArray) && window.daftarPermohonanSlikArray.length > 1;
+    if (!isMultiSubjek && window.slikFasilitasArray && window.slikFasilitasArray.length > 0) {
         renderTabelFasilitasSlik(window.slikFasilitasArray);
+        hitungMetrikRingkasanSlik();
+    } else if (isMultiSubjek) {
+        window.slikFasilitasArray = [];
         hitungMetrikRingkasanSlik();
     }
 
@@ -1579,11 +1664,13 @@ async function muatRingkasanSlikDariServer(idx, forceReparse = false) {
     const kid = document.getElementById('kredit_id')?.value || (window.KREDIT_ID_VAL || '');
     const baseUrl = ((typeof getBaseUrl === 'function') ? getBaseUrl() : (window.BASE_URL || '')).replace(/\/+$/, '');
 
-    let rowItem = window.daftarPermohonanSlikArray.find(r => parseInt(r.index) === parseInt(idx));
-    if (!rowItem && window.daftarPermohonanSlikArray[idx]) rowItem = window.daftarPermohonanSlikArray[idx];
+    const rowItem = (typeof findSlikRowItem === 'function')
+        ? findSlikRowItem(idx)
+        : (window.daftarPermohonanSlikArray || []).find(r => parseInt(r.index) === parseInt(idx));
+    const isSingleOrLegacy = !rowItem || (Array.isArray(window.daftarPermohonanSlikArray) && window.daftarPermohonanSlikArray.length <= 1);
 
-    let pdfPath = (rowItem && rowItem.berkas_pdf) ? rowItem.berkas_pdf : (document.getElementById('hidden_berkas_slik_pdf')?.value || '');
-    let txtPath = (rowItem && rowItem.berkas_txt) ? rowItem.berkas_txt : (document.getElementById('hidden_berkas_slik_txt')?.value || '');
+    let pdfPath = (rowItem && rowItem.berkas_pdf) ? rowItem.berkas_pdf : (isSingleOrLegacy ? (document.getElementById('hidden_berkas_slik_pdf')?.value || '') : '');
+    let txtPath = (rowItem && rowItem.berkas_txt) ? rowItem.berkas_txt : (isSingleOrLegacy ? (document.getElementById('hidden_berkas_slik_txt')?.value || '') : '');
 
     const isPetugasAktif = (parseInt(window.PETUGAS_SLIK_AKTIF, 10) === 1);
     const isPetugasRole = Boolean(window.USER_ROLE && window.USER_ROLE.toLowerCase().includes('slik'));
@@ -1723,6 +1810,12 @@ function hitungAngsuranPinjamanResmi(plafon, bungaTahunanPct, tenorBulan) {
 }
 window.hitungAngsuranPinjamanResmi = hitungAngsuranPinjamanResmi;
 
+function slikTextValue(val, fallback = '-') {
+    if (val === null || val === undefined) return fallback;
+    const str = String(val).trim();
+    return str !== '' ? str : fallback;
+}
+
 function renderTabelFasilitasSlik(list) {
     const tbody = document.getElementById('bodyRincianFasilitasSlik');
     if (!tbody) return;
@@ -1738,20 +1831,24 @@ function renderTabelFasilitasSlik(list) {
         return;
     }
 
+    if (typeof tampilkanTabelRingkasanSlik === 'function') {
+        tampilkanTabelRingkasanSlik();
+    }
+
     let html = '';
     list.forEach((row, i) => {
-        const debName = row.nama_debitur || window.NAMA_DEBITUR_VAL || '-';
-        const bankName = row.bank_lembaga || '-';
-        const jenisPenggunaan = row.jenis_penggunaan || row.keterangan || 'Modal Kerja';
-        const jenisKredit = row.jenis_kredit || row.jenis_fasilitas || 'Kredit Usaha';
+        const debName = slikTextValue(row.nama_debitur, window.NAMA_DEBITUR_VAL || '-');
+        const bankName = slikTextValue(row.bank_lembaga, '-');
+        const jenisPenggunaan = slikTextValue(row.jenis_penggunaan || row.keterangan, 'Modal Kerja');
+        const jenisKredit = slikTextValue(row.jenis_kredit || row.jenis_fasilitas, 'Kredit Usaha');
         const plafon = parseFloat(row.plafon || 0);
         const outstanding = parseFloat(row.outstanding || 0);
-        const sukuBunga = row.suku_bunga || '-';
-        const tglAkad = row.tgl_akad || '-';
-        const jatuhTempo = row.jatuh_tempo || '-';
-        const jangkaWaktu = row.jangka_waktu || '-';
-        const tunggakan = row.tunggakan || '0';
-        const kelancaran = row.kelancaran || 'Lancar';
+        const sukuBunga = slikTextValue(row.suku_bunga, '-');
+        const tglAkad = slikTextValue(row.tgl_akad, '-');
+        const jatuhTempo = slikTextValue(row.jatuh_tempo, '-');
+        const jangkaWaktu = slikTextValue(row.jangka_waktu, '-');
+        const tunggakan = slikTextValue(row.tunggakan, '0');
+        const kelancaran = slikTextValue(row.kelancaran, 'Lancar');
         const isLancar = kelancaran.toLowerCase() === 'lancar';
         const badgeColor = isLancar ? 'bg-emerald-50 text-emerald-700 border-emerald-300' : 'bg-rose-50 text-rose-700 border-rose-300';
 
@@ -1766,21 +1863,21 @@ function renderTabelFasilitasSlik(list) {
         html += `
             <tr class="hover:bg-slate-50/80 transition" id="row-fasilitas-${i}">
                 <td class="py-2.5 px-3 border-r border-slate-100 text-center font-bold">${i + 1}</td>
-                <td class="py-2.5 px-3 border-r border-slate-100 font-bold">${debName}</td>
-                <td class="py-2.5 px-3 border-r border-slate-100">${bankName}</td>
-                <td class="py-2.5 px-3 border-r border-slate-100">${jenisPenggunaan}</td>
-                <td class="py-2.5 px-3 border-r border-slate-100">${jenisKredit}</td>
+                <td class="py-2.5 px-3 border-r border-slate-100 font-bold">${escapeHtmlText(debName)}</td>
+                <td class="py-2.5 px-3 border-r border-slate-100">${escapeHtmlText(bankName)}</td>
+                <td class="py-2.5 px-3 border-r border-slate-100">${escapeHtmlText(jenisPenggunaan)}</td>
+                <td class="py-2.5 px-3 border-r border-slate-100">${escapeHtmlText(jenisKredit)}</td>
                 <td class="py-2.5 px-3 border-r border-slate-100 font-semibold">${formatRupiahDisplay(plafon)}</td>
                 <td class="py-2.5 px-3 border-r border-slate-100 font-bold text-blue-700">${formatRupiahDisplay(outstanding)}</td>
-                <td class="py-2.5 px-3 border-r border-slate-100">${sukuBunga}</td>
-                <td class="py-2.5 px-3 border-r border-slate-100">${tglAkad}</td>
-                <td class="py-2.5 px-3 border-r border-slate-100">${jatuhTempo}</td>
-                <td class="py-2.5 px-3 border-r border-slate-100">${jangkaWaktu}</td>
+                <td class="py-2.5 px-3 border-r border-slate-100">${escapeHtmlText(sukuBunga)}</td>
+                <td class="py-2.5 px-3 border-r border-slate-100">${escapeHtmlText(tglAkad)}</td>
+                <td class="py-2.5 px-3 border-r border-slate-100">${escapeHtmlText(jatuhTempo)}</td>
+                <td class="py-2.5 px-3 border-r border-slate-100">${escapeHtmlText(jangkaWaktu)}</td>
                 <td class="py-2.5 px-3 border-r border-slate-100 font-bold text-rose-700 bg-rose-50/40">${formatRupiahDisplay(angsuran)}</td>
-                <td class="py-2.5 px-3 border-r border-slate-100">${tunggakan}</td>
+                <td class="py-2.5 px-3 border-r border-slate-100">${escapeHtmlText(tunggakan)}</td>
                 <td class="py-2.5 px-3 text-center">
                     <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${badgeColor}">
-                        ${kelancaran}
+                        ${escapeHtmlText(kelancaran)}
                     </span>
                 </td>
             </tr>
@@ -1974,26 +2071,31 @@ function sinkronkanHiddenFasilitasSlik() {
         const p = parseFloat(r.plafon || 0);
         const b = parseFloat(r.outstanding || 0);
         const pAcuan = p > 0 ? p : b;
+        const bunga = slikTextValue(r.suku_bunga, '-');
+        const tglAkad = slikTextValue(r.tgl_akad, '-');
+        const jatuhTempo = slikTextValue(r.jatuh_tempo, '-');
+        const jw = slikTextValue(r.jangka_waktu, '-');
+        const tunggakan = slikTextValue(r.tunggakan, '0');
         let angsuran = parseFloat(r.angsuran || 0);
         if (angsuran <= 0 && pAcuan > 0) {
-            angsuran = hitungAngsuranPinjamanResmi(pAcuan, r.suku_bunga, r.jangka_waktu);
+            angsuran = hitungAngsuranPinjamanResmi(pAcuan, bunga, jw);
             r.angsuran = angsuran;
         }
 
         html += `
-            <input type="hidden" name="slik[${i}][nama_debitur]" value="${r.nama_debitur || ''}">
-            <input type="hidden" name="slik[${i}][bank_lembaga]" value="${r.bank_lembaga || ''}">
-            <input type="hidden" name="slik[${i}][keterangan]" value="${r.keterangan || r.jenis_penggunaan || 'Modal Kerja'}">
-            <input type="hidden" name="slik[${i}][jenis_fasilitas]" value="${r.jenis_fasilitas || r.jenis_kredit || 'Kredit Usaha'}">
-            <input type="hidden" name="slik[${i}][plafon]" value="${r.plafon || 0}">
-            <input type="hidden" name="slik[${i}][outstanding]" value="${r.outstanding || 0}">
-            <input type="hidden" name="slik[${i}][angsuran]" value="${angsuran}">
-            <input type="hidden" name="slik[${i}][kelancaran]" value="${r.kelancaran || 'Lancar'}">
-            <input type="hidden" name="slik[${i}][suku_bunga]" value="${r.suku_bunga || '10%'}">
-            <input type="hidden" name="slik[${i}][tgl_akad]" value="${r.tgl_akad || '-'}">
-            <input type="hidden" name="slik[${i}][jatuh_tempo]" value="${r.jatuh_tempo || '-'}">
-            <input type="hidden" name="slik[${i}][jangka_waktu]" value="${r.jangka_waktu || '12 bln'}">
-            <input type="hidden" name="slik[${i}][tunggakan]" value="${r.tunggakan || '0'}">
+            <input type="hidden" name="slik[${i}][nama_debitur]" value="${escapeHtmlText(slikTextValue(r.nama_debitur, ''))}">
+            <input type="hidden" name="slik[${i}][bank_lembaga]" value="${escapeHtmlText(slikTextValue(r.bank_lembaga, ''))}">
+            <input type="hidden" name="slik[${i}][keterangan]" value="${escapeHtmlText(slikTextValue(r.keterangan || r.jenis_penggunaan, 'Modal Kerja'))}">
+            <input type="hidden" name="slik[${i}][jenis_fasilitas]" value="${escapeHtmlText(slikTextValue(r.jenis_fasilitas || r.jenis_kredit, 'Kredit Usaha'))}">
+            <input type="hidden" name="slik[${i}][plafon]" value="${escapeHtmlText(p)}">
+            <input type="hidden" name="slik[${i}][outstanding]" value="${escapeHtmlText(b)}">
+            <input type="hidden" name="slik[${i}][angsuran]" value="${escapeHtmlText(angsuran)}">
+            <input type="hidden" name="slik[${i}][kelancaran]" value="${escapeHtmlText(slikTextValue(r.kelancaran, 'Lancar'))}">
+            <input type="hidden" name="slik[${i}][suku_bunga]" value="${escapeHtmlText(bunga)}">
+            <input type="hidden" name="slik[${i}][tgl_akad]" value="${escapeHtmlText(tglAkad)}">
+            <input type="hidden" name="slik[${i}][jatuh_tempo]" value="${escapeHtmlText(jatuhTempo)}">
+            <input type="hidden" name="slik[${i}][jangka_waktu]" value="${escapeHtmlText(jw)}">
+            <input type="hidden" name="slik[${i}][tunggakan]" value="${escapeHtmlText(tunggakan)}">
         `;
     });
     container.innerHTML = html;
@@ -2009,39 +2111,6 @@ function tutupModalRingkasanSlik() {
 }
 window.tutupModalRingkasanSlik = tutupModalRingkasanSlik;
 
-function exportPdfRingkasanSlik() {
-    const kid = document.getElementById('kredit_id')?.value || (window.KREDIT_ID_VAL || '1');
-    const baseUrl = (typeof getBaseUrl === 'function') ? getBaseUrl() : (window.BASE_URL || '');
-    window.open(baseUrl + '/pengajuan/cetak/' + kid + '?print=1', '_blank');
-}
-window.exportPdfRingkasanSlik = exportPdfRingkasanSlik;
-
-function exportExcelRingkasanSlik() {
-    const table = document.getElementById('tabelRincianFasilitasSlik');
-    if (!table) {
-        alert('Tabel fasilitas SLIK tidak ditemukan.');
-        return;
-    }
-    let csv = '';
-    const rows = table.querySelectorAll('tr');
-    rows.forEach(tr => {
-        const cols = tr.querySelectorAll('th, td');
-        const rowData = [];
-        cols.forEach(col => rowData.push('"' + col.innerText.replace(/"/g, '""').trim() + '"'));
-        csv += rowData.join(',') + '\r\n';
-    });
-
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'Ringkasan_Fasilitas_SLIK_' + (document.getElementById('kredit_id')?.value || '1') + '.csv';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-}
-window.exportExcelRingkasanSlik = exportExcelRingkasanSlik;
-
 // ========================================================
 // MODAL VIEWER PDF HASIL SLIK
 // ========================================================
@@ -2056,28 +2125,26 @@ function bukaModalPdfSlik(idx) {
     const fileNameLabel = document.getElementById('pdfFileNameLabel');
     const btnBukaTab = document.getElementById('btnBukaPdfTab');
 
-    let rowItem = window.daftarPermohonanSlikArray.find(r => parseInt(r.index) === parseInt(idx));
-    if (!rowItem && window.daftarPermohonanSlikArray[idx]) {
-        rowItem = window.daftarPermohonanSlikArray[idx];
-    }
+    const rowItem = (typeof findSlikRowItem === 'function')
+        ? findSlikRowItem(idx)
+        : (window.daftarPermohonanSlikArray || []).find(r => parseInt(r.index) === parseInt(idx));
 
     const hiddenPdf = document.getElementById('hidden_berkas_slik_pdf');
     const baseUrl = (typeof getBaseUrl === 'function') ? getBaseUrl() : (window.BASE_URL || '');
-    
+    const isSingleOrLegacy = !rowItem || (Array.isArray(window.daftarPermohonanSlikArray) && window.daftarPermohonanSlikArray.length <= 1);
+
     let path = '';
     if (rowItem && rowItem.berkas_pdf) {
         path = rowItem.berkas_pdf;
-    } else if (hiddenPdf && hiddenPdf.value) {
+    } else if (isSingleOrLegacy && hiddenPdf && hiddenPdf.value) {
         path = hiddenPdf.value;
-    } else if (window.BERKAS_SLIK_PDF_VAL) {
+    } else if (isSingleOrLegacy && window.BERKAS_SLIK_PDF_VAL) {
         path = window.BERKAS_SLIK_PDF_VAL;
-    } else if (rowItem && rowItem.file_permohonan && rowItem.file_permohonan.path && rowItem.file_permohonan.path.toLowerCase().endsWith('.pdf')) {
-        path = rowItem.file_permohonan.path;
     }
 
     if (path) {
         if (hiddenPdf && !hiddenPdf.value) hiddenPdf.value = path;
-        if (rowItem && !rowItem.berkas_pdf) rowItem.berkas_pdf = path;
+        if (rowItem && !rowItem.berkas_pdf && isSingleOrLegacy) rowItem.berkas_pdf = path;
 
         const cleanBase = baseUrl.replace(/\/+$/, '');
         const cleanPath = path.replace(/^\/+/, '');

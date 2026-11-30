@@ -89,4 +89,45 @@ abstract class BaseController extends Controller
             log_message('error', 'Auto-heal pengaturan_sistem error: ' . $e->getMessage());
         }
     }
+
+    /**
+     * Memastikan kolom detail fasilitas pada tabel slik tersedia (Auto-heal)
+     */
+    protected function ensureSlikSchema($db = null)
+    {
+        try {
+            $db = $db ?: \Config\Database::connect();
+            if (!$db->tableExists('slik')) {
+                return;
+            }
+
+            $existingCols = $db->getFieldNames('slik');
+            $neededCols = [
+                'jenis_fasilitas' => "VARCHAR(150) NULL DEFAULT 'Kredit Usaha'",
+                'angsuran'        => "DECIMAL(15,2) NULL DEFAULT 0.00",
+                'suku_bunga'      => "VARCHAR(50) NULL DEFAULT NULL",
+                'jangka_waktu'    => "VARCHAR(50) NULL DEFAULT NULL",
+                'tgl_akad'        => "VARCHAR(50) NULL DEFAULT NULL",
+                'jatuh_tempo'     => "VARCHAR(50) NULL DEFAULT NULL",
+                'tunggakan'       => "VARCHAR(50) NULL DEFAULT '0'",
+                'tindak_lanjut'   => "TEXT NULL",
+                'is_verified'     => "TINYINT(1) NOT NULL DEFAULT 0",
+                'diinput_oleh'    => "VARCHAR(100) NULL DEFAULT NULL",
+            ];
+
+            $added = false;
+            foreach ($neededCols as $col => $colDef) {
+                if (!in_array($col, $existingCols, true)) {
+                    $db->query("ALTER TABLE `slik` ADD COLUMN `{$col}` {$colDef}");
+                    $added = true;
+                }
+            }
+
+            if ($added) {
+                $db->resetDataCache();
+            }
+        } catch (\Throwable $e) {
+            log_message('error', 'Auto-heal slik error: ' . $e->getMessage());
+        }
+    }
 }

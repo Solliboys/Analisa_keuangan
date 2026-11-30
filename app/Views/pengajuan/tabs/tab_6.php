@@ -32,14 +32,6 @@ if (!empty($kredit['daftar_permohonan_slik'])) {
     $decodedSlik = json_decode($kredit['daftar_permohonan_slik'], true);
     if (is_array($decodedSlik)) {
         $daftarPermohonanSlik = $decodedSlik;
-        foreach ($daftarPermohonanSlik as $rowSlik) {
-            $rIdx = $rowSlik['index'] ?? 0;
-            $daftarPermohonanSlikDocs[$rIdx] = [
-                'nama' => $rowSlik['nama'] ?? '',
-                'identitas' => $rowSlik['file_identitas'] ?? null,
-                'permohonan' => $rowSlik['file_permohonan'] ?? null
-            ];
-        }
     }
 }
 // Inisialisasi subjek utama hanya jika permohonan SLIK belum pernah diinisialisasi di database
@@ -58,6 +50,35 @@ if (empty($daftarPermohonanSlik) && (!isset($kredit['daftar_permohonan_slik']) |
         'pengusul'     => $pengusulVal,
         'file_identitas' => null,
         'file_permohonan' => null
+    ];
+}
+// Pastikan setiap baris permohonan SLIK memiliki key 'index' numerik unik agar sinkron
+$usedSlikIndices = [];
+$nextSlikIdx = 0;
+foreach ($daftarPermohonanSlik as &$normRow) {
+    if (isset($normRow['index']) && $normRow['index'] !== '' && is_numeric($normRow['index'])) {
+        $candIdx = (int)$normRow['index'];
+        if (!in_array($candIdx, $usedSlikIndices, true)) {
+            $normRow['index'] = $candIdx;
+            $usedSlikIndices[] = $candIdx;
+            $nextSlikIdx = max($nextSlikIdx, $candIdx + 1);
+            continue;
+        }
+    }
+    while (in_array($nextSlikIdx, $usedSlikIndices, true)) {
+        $nextSlikIdx++;
+    }
+    $normRow['index'] = $nextSlikIdx;
+    $usedSlikIndices[] = $nextSlikIdx;
+    $nextSlikIdx++;
+}
+unset($normRow);
+foreach ($daftarPermohonanSlik as $rowSlik) {
+    $rIdx = $rowSlik['index'];
+    $daftarPermohonanSlikDocs[$rIdx] = [
+        'nama' => $rowSlik['nama'] ?? '',
+        'identitas' => $rowSlik['file_identitas'] ?? null,
+        'permohonan' => $rowSlik['file_permohonan'] ?? null
     ];
 }
 
@@ -146,7 +167,7 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
 ?>
 <div id="tab-6" class="tab-panel bg-white rounded-lg border border-slate-200 p-4 sm:p-7">
     <!-- Hidden sync inputs for form submission -->
-    <input type="hidden" name="daftar_permohonan_slik" id="hidden_daftar_permohonan_slik" value="<?= esc(!empty($kredit['daftar_permohonan_slik']) ? $kredit['daftar_permohonan_slik'] : '[]') ?>">
+    <input type="hidden" name="daftar_permohonan_slik" id="hidden_daftar_permohonan_slik" value="<?= esc(json_encode($daftarPermohonanSlik)) ?>">
     <input type="hidden" name="status_slik" id="hidden_status_slik" value="<?= esc($statusSlikVal) ?>">
     <input type="hidden" name="hasil_slik" id="hidden_hasil_slik" value="<?= esc($hasilSlikVal) ?>">
     <input type="hidden" name="ringkasan_slik" id="ringkasan_slik" value="<?= esc($ringkasanSlikVal) ?>">
@@ -367,7 +388,7 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
 ======================================================== -->
 <div id="modalRingkasanSlik" onclick="if(event.target === this) tutupModalRingkasanSlik()" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 hidden">
     <div class="bg-white rounded-2xl border border-slate-200 max-w-5xl w-full p-6 shadow-2xl relative animate-in fade-in duration-200 flex flex-col max-h-[92vh]">
-        <!-- Header: Judul & Tombol Export PDF / Export Excel + Close -->
+        <!-- Header: Judul & Close -->
         <div class="flex items-center justify-between pb-4 border-b border-slate-100">
             <div>
                 <h3 class="text-sm sm:text-base font-bold text-slate-900">Ringkasan Hasil SLIK</h3>
@@ -377,17 +398,9 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
                     <span>Memuat ringkasan...</span>
                 </div>
             </div>
-            <div class="flex items-center gap-2">
-                <button type="button" onclick="exportPdfRingkasanSlik()" class="px-3.5 py-1.5 bg-white border border-[#06b6d4] text-[#0891b2] hover:bg-cyan-50 rounded-md text-xs font-semibold transition cursor-pointer shadow-2xs flex items-center gap-1.5">
-                    <span>Export PDF</span>
-                </button>
-                <button type="button" onclick="exportExcelRingkasanSlik()" class="px-3.5 py-1.5 bg-[#00a859] hover:bg-[#00914c] text-white rounded-md text-xs font-semibold transition cursor-pointer shadow-2xs flex items-center gap-1.5">
-                    <span>Export Excel</span>
-                </button>
-                <button type="button" onclick="tutupModalRingkasanSlik()" class="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-400 hover:text-slate-600 ml-1 transition cursor-pointer" title="Tutup">
-                    <svg class="w-5 h-5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-                </button>
-            </div>
+            <button type="button" onclick="tutupModalRingkasanSlik()" class="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-400 hover:text-slate-600 transition cursor-pointer shrink-0" title="Tutup">
+                <svg class="w-5 h-5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
         </div>
 
         <!-- Body Scrollable -->
@@ -497,11 +510,15 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
             </div>
 
             <!-- Header Tabel Rincian Fasilitas -->
-            <div class="flex items-center justify-between pt-2">
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
                 <div>
                     <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wide">Rincian Fasilitas Pinjaman / Kredit</h4>
                     <p class="text-[10px] text-slate-400">Formula Angsuran: [Plafon + (Plafon &times; Bunga% &times; (Tenor Bulan / 12))] &divide; Tenor Bulan</p>
                 </div>
+                <button type="button" onclick="muatRingkasanSlikDariServer(typeof currentActiveSlikIndex !== 'undefined' ? currentActiveSlikIndex : 0, true)" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 hover:border-blue-200 text-[11px] font-semibold transition cursor-pointer">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                    Ekstrak Ulang PDF
+                </button>
             </div>
 
             <!-- Tabel Rincian Fasilitas Kredit -->
@@ -542,12 +559,12 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
                                     <td class="py-2 px-3 border-r border-slate-100"><?= esc(!empty($row['jenis_fasilitas']) ? $row['jenis_fasilitas'] : (!empty($row['keterangan']) ? $row['keterangan'] : 'Kredit Usaha')) ?></td>
                                     <td class="py-2 px-3 border-r border-slate-100 font-semibold">Rp <?= number_format((float)($row['plafon'] ?? 0), 0, ',', '.') ?></td>
                                     <td class="py-2 px-3 border-r border-slate-100 font-bold text-blue-700">Rp <?= number_format((float)($row['outstanding'] ?? 0), 0, ',', '.') ?></td>
-                                    <td class="py-2 px-3 border-r border-slate-100"><?= esc($row['suku_bunga'] ?? '-') ?></td>
-                                    <td class="py-2 px-3 border-r border-slate-100"><?= esc($row['tgl_akad'] ?? '-') ?></td>
-                                    <td class="py-2 px-3 border-r border-slate-100"><?= esc($row['jatuh_tempo'] ?? '-') ?></td>
-                                    <td class="py-2 px-3 border-r border-slate-100"><?= esc($row['jangka_waktu'] ?? '-') ?></td>
+                                    <td class="py-2 px-3 border-r border-slate-100"><?= esc(($row['suku_bunga'] ?? '') !== '' ? $row['suku_bunga'] : '-') ?></td>
+                                    <td class="py-2 px-3 border-r border-slate-100"><?= esc(($row['tgl_akad'] ?? '') !== '' ? $row['tgl_akad'] : '-') ?></td>
+                                    <td class="py-2 px-3 border-r border-slate-100"><?= esc(($row['jatuh_tempo'] ?? '') !== '' ? $row['jatuh_tempo'] : '-') ?></td>
+                                    <td class="py-2 px-3 border-r border-slate-100"><?= esc(($row['jangka_waktu'] ?? '') !== '' ? $row['jangka_waktu'] : '-') ?></td>
                                     <td class="py-2 px-3 border-r border-slate-100 font-bold text-rose-700 bg-rose-50/40">Rp <?= number_format((float)($row['angsuran'] ?? 0), 0, ',', '.') ?></td>
-                                    <td class="py-2 px-3 border-r border-slate-100"><?= esc($row['tunggakan'] ?? '0') ?></td>
+                                    <td class="py-2 px-3 border-r border-slate-100"><?= esc(isset($row['tunggakan']) && $row['tunggakan'] !== '' ? $row['tunggakan'] : '0') ?></td>
                                     <td class="py-2 px-3 text-center">
                                         <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold border <?= strtolower($row['kelancaran'] ?? '') === 'lancar' ? 'bg-emerald-50 text-emerald-700 border-emerald-300' : 'bg-rose-50 text-rose-700 border-rose-300' ?>">
                                             <?= esc($row['kelancaran'] ?? 'Lancar') ?>

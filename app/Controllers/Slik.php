@@ -40,6 +40,8 @@ class Slik extends BaseController
     {
         if ($redirect = $this->cekAuthSlik()) return $redirect;
 
+        $this->ensureSlikSchema($this->db);
+
         $kredit = $this->kreditModel->find($kreditId);
         if (!$kredit) {
             return redirect()->to('/dashboard')->with('error', 'Data pengajuan kredit tidak ditemukan.');
@@ -131,6 +133,9 @@ class Slik extends BaseController
             return $this->response->setJSON(['status' => false, 'message' => 'Pengajuan kredit tidak ditemukan']);
         }
 
+        // Pastikan kolom detail SLIK tersedia sebelum transaksi (ALTER TABLE auto-commit)
+        $this->ensureSlikSchema($this->db);
+
         // Mulai Transaksi Database untuk menjamin integritas data
         $this->db->transBegin();
 
@@ -158,9 +163,16 @@ class Slik extends BaseController
                     $plafon      = $this->cleanNumber($row['plafon'] ?? 0);
                     $outstanding = $this->cleanNumber($row['outstanding'] ?? 0);
                     $pAcuan      = $plafon > 0 ? $plafon : $outstanding;
-                    $kelancaran  = trim($row['kelancaran'] ?? 'Lancar');
-                    $bungaStr    = trim($row['suku_bunga'] ?? '10%');
-                    $jwStr       = trim($row['jangka_waktu'] ?? '36 bln');
+                    $kelancaran  = trim((string)($row['kelancaran'] ?? 'Lancar')) ?: 'Lancar';
+                    $bungaStr    = trim((string)($row['suku_bunga'] ?? ''));
+                    $bungaStr    = ($bungaStr !== '') ? $bungaStr : '-';
+                    $jwStr       = trim((string)($row['jangka_waktu'] ?? ''));
+                    $jwStr       = ($jwStr !== '') ? $jwStr : '-';
+                    $tglAkad     = trim((string)($row['tgl_akad'] ?? ''));
+                    $tglAkad     = ($tglAkad !== '') ? $tglAkad : '-';
+                    $jatuhTempo  = trim((string)($row['jatuh_tempo'] ?? ''));
+                    $jatuhTempo  = ($jatuhTempo !== '') ? $jatuhTempo : '-';
+                    $tunggakan   = (isset($row['tunggakan']) && trim((string)$row['tunggakan']) !== '') ? trim((string)$row['tunggakan']) : '0';
                     $angsuran    = $this->cleanNumber($row['angsuran'] ?? 0);
 
                     // Kalkulasi otomatis angsuran jika belum terisi
@@ -193,9 +205,9 @@ class Slik extends BaseController
 
                     if ($this->db->fieldExists('suku_bunga', 'slik')) $dataSlikInsert['suku_bunga'] = $bungaStr;
                     if ($this->db->fieldExists('jangka_waktu', 'slik')) $dataSlikInsert['jangka_waktu'] = $jwStr;
-                    if ($this->db->fieldExists('tgl_akad', 'slik')) $dataSlikInsert['tgl_akad'] = $row['tgl_akad'] ?? '-';
-                    if ($this->db->fieldExists('jatuh_tempo', 'slik')) $dataSlikInsert['jatuh_tempo'] = $row['jatuh_tempo'] ?? '-';
-                    if ($this->db->fieldExists('tunggakan', 'slik')) $dataSlikInsert['tunggakan'] = $row['tunggakan'] ?? '0';
+                    if ($this->db->fieldExists('tgl_akad', 'slik')) $dataSlikInsert['tgl_akad'] = $tglAkad;
+                    if ($this->db->fieldExists('jatuh_tempo', 'slik')) $dataSlikInsert['jatuh_tempo'] = $jatuhTempo;
+                    if ($this->db->fieldExists('tunggakan', 'slik')) $dataSlikInsert['tunggakan'] = $tunggakan;
 
                     $this->slikModel->insert($dataSlikInsert);
                 }
@@ -456,32 +468,43 @@ class Slik extends BaseController
 
             $namaSubjekDihapus = '';
 
-            if ($idx !== null && $idx !== '' && isset($daftarPermohonan[(int)$idx])) {
-                $subjekDihapus = $daftarPermohonan[(int)$idx];
-                $namaSubjekDihapus = $subjekDihapus['nama'] ?? '';
-
-                // Hapus berkas fisik khusus subjek ini jika ada
-                if (!empty($subjekDihapus['file_pdf']) && file_exists(FCPATH . $subjekDihapus['file_pdf'])) {
-                    @unlink(FCPATH . $subjekDihapus['file_pdf']);
+            if ($idx !== null && $idx !== '') {
+                $targetIdx = (int)$idx;
+                $foundPos = null;
+                foreach ($daftarPermohonan as $pos => $item) {
+                    $itemIdx = isset($item['index']) ? (int)$item['index'] : (int)$pos;
+                    if ($itemIdx === $targetIdx) {
+                        $foundPos = $pos;
+                        break;
+                    }
                 }
-                if (!empty($subjekDihapus['file_txt']) && file_exists(FCPATH . $subjekDihapus['file_txt'])) {
-                    @unlink(FCPATH . $subjekDihapus['file_txt']);
+                if ($foundPos === null && isset($daftarPermohonan[$targetIdx])) {
+                    $foundPos = $targetIdx;
                 }
 
-                // Hapus subjek ini dari daftar permohonan SLIK
-                array_splice($daftarPermohonan, (int)$idx, 1);
+                if ($foundPos !== null) {
+                    $subjekDihapus = $daftarPermohonan[$foundPos];
+                    $namaSubjekDihapus = $subjekDihapus['nama'] ?? '';
 
-                // Re-index array
-                foreach ($daftarPermohonan as $newI => &$item) {
-                    $item['index'] = $newI;
-                }
-                unset($item);
+                    // Hapus berkas fisik khusus subjek ini jika ada
+                    $delPdf = $subjekDihapus['berkas_pdf'] ?? ($subjekDihapus['file_pdf'] ?? '');
+                    $delTxt = $subjekDihapus['berkas_txt'] ?? ($subjekDihapus['file_txt'] ?? '');
+                    if (!empty($delPdf) && file_exists(FCPATH . $delPdf)) {
+                        @unlink(FCPATH . $delPdf);
+                    }
+                    if (!empty($delTxt) && file_exists(FCPATH . $delTxt)) {
+                        @unlink(FCPATH . $delTxt);
+                    }
 
-                // Hapus fasilitas yang terhubung dengan nama subjek ini
-                if (!empty($namaSubjekDihapus)) {
-                    $this->slikModel->where('kredit_id', $kreditId)
-                                   ->where('nama_debitur', $namaSubjekDihapus)
-                                   ->delete();
+                    // Hapus subjek ini tanpa mengubah index subjek lain agar tetap sinkron
+                    array_splice($daftarPermohonan, $foundPos, 1);
+
+                    // Hapus fasilitas yang terhubung dengan nama subjek ini jika ada
+                    if (!empty($namaSubjekDihapus)) {
+                        $this->slikModel->where('kredit_id', $kreditId)
+                                       ->where('nama_debitur', $namaSubjekDihapus)
+                                       ->delete();
+                    }
                 }
             } else {
                 // Hapus seluruh fasilitas dan kosongkan seluruh subjek SLIK
