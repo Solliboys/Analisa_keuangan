@@ -1526,6 +1526,31 @@ function bukaModalRingkasanSlik(idx) {
 }
 window.bukaModalRingkasanSlik = bukaModalRingkasanSlik;
 
+function tampilkanStateRingkasanSlik(html) {
+    const wrapTabel = document.getElementById('wrapTabelFasilitasSlik');
+    const stateBox = document.getElementById('stateRingkasanSlik');
+    const tbody = document.getElementById('bodyRincianFasilitasSlik');
+    if (wrapTabel && stateBox) {
+        wrapTabel.classList.add('hidden');
+        stateBox.innerHTML = html;
+        stateBox.classList.remove('hidden');
+    } else if (tbody) {
+        tbody.innerHTML = `<tr><td colspan="14" class="py-10 px-4 text-center bg-white">${html}</td></tr>`;
+    }
+}
+
+function tampilkanTabelRingkasanSlik() {
+    const wrapTabel = document.getElementById('wrapTabelFasilitasSlik');
+    const stateBox = document.getElementById('stateRingkasanSlik');
+    if (stateBox) {
+        stateBox.classList.add('hidden');
+        stateBox.innerHTML = '';
+    }
+    if (wrapTabel) {
+        wrapTabel.classList.remove('hidden');
+    }
+}
+
 async function muatRingkasanSlikDariServer(idx) {
     const loadingEl = document.getElementById('loadingRingkasanSlik');
     if (loadingEl) {
@@ -1533,18 +1558,15 @@ async function muatRingkasanSlikDariServer(idx) {
         loadingEl.classList.add('flex');
     }
 
-    const tbody = document.getElementById('bodyRincianFasilitasSlik');
-    if (tbody && (!window.slikFasilitasArray || window.slikFasilitasArray.length === 0)) {
-        tbody.innerHTML = `
-            <tr>
-                <td colspan="14" class="py-12 text-center text-xs text-blue-600 font-semibold bg-white">
-                    <div class="flex items-center justify-center gap-2">
-                        <svg class="w-4 h-4 animate-spin text-blue-600" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-                        <span>Memuat ringkasan data SLIK dari berkas...</span>
-                    </div>
-                </td>
-            </tr>
-        `;
+    if (!window.slikFasilitasArray || window.slikFasilitasArray.length === 0) {
+        tampilkanStateRingkasanSlik(`
+            <div class="flex items-center justify-center gap-2 text-xs text-blue-600 font-semibold py-4">
+                <svg class="w-4 h-4 animate-spin text-blue-600" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                <span>Memuat ringkasan data SLIK dari berkas...</span>
+            </div>
+        `);
+    } else {
+        tampilkanTabelRingkasanSlik();
     }
 
     const kid = document.getElementById('kredit_id')?.value || (window.KREDIT_ID_VAL || '');
@@ -1554,12 +1576,18 @@ async function muatRingkasanSlikDariServer(idx) {
     if (!rowItem && window.daftarPermohonanSlikArray[idx]) rowItem = window.daftarPermohonanSlikArray[idx];
 
     let pdfPath = (rowItem && rowItem.berkas_pdf) ? rowItem.berkas_pdf : (document.getElementById('hidden_berkas_slik_pdf')?.value || '');
+    let txtPath = (rowItem && rowItem.berkas_txt) ? rowItem.berkas_txt : (document.getElementById('hidden_berkas_slik_txt')?.value || '');
+
+    const isPetugasAktif = (parseInt(window.PETUGAS_SLIK_AKTIF, 10) === 1);
+    const isPetugasRole = Boolean(window.USER_ROLE && window.USER_ROLE.toLowerCase().includes('slik'));
+    const bolehUploadHasil = (!isPetugasAktif || isPetugasRole);
 
     try {
         const formData = new FormData();
         if (kid) formData.append('kredit_id', kid);
         formData.append('active_index', idx);
         if (pdfPath) formData.append('pdf_path', pdfPath);
+        if (txtPath) formData.append('txt_path', txtPath);
 
         const res = await fetch(baseUrl + '/pengajuan/ambil-ringkasan-slik', {
             method: 'POST',
@@ -1575,31 +1603,47 @@ async function muatRingkasanSlikDariServer(idx) {
 
         if (data.status && Array.isArray(data.facilities) && data.facilities.length > 0) {
             window.slikFasilitasArray = data.facilities;
+            tampilkanTabelRingkasanSlik();
             renderTabelFasilitasSlik(window.slikFasilitasArray);
             hitungMetrikRingkasanSlik();
             sinkronkanHiddenFasilitasSlik();
+        } else if (data.status && data.is_clean) {
+            window.slikFasilitasArray = [];
+            hitungMetrikRingkasanSlik();
+            tampilkanStateRingkasanSlik(`
+                <div class="flex flex-col items-center justify-center gap-2 max-w-md mx-auto">
+                    <div class="w-10 h-10 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M5 13l4 4L19 7"></path></svg>
+                    </div>
+                    <span class="text-emerald-700 font-bold text-sm">SLIK Bersih — Tidak Ada Fasilitas Kredit Aktif</span>
+                    <span class="text-slate-500 font-normal text-xs leading-relaxed text-center">${data.message || 'Berkas hasil SLIK telah terunggah dan tidak ditemukan pinjaman berjalan.'}</span>
+                    <div class="mt-3 flex flex-wrap items-center justify-center gap-2">
+                        ${data.pdf_path ? `<button type="button" onclick="bukaModalPdfSlik(${idx})" class="px-3.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-semibold rounded-lg transition cursor-pointer">Lihat PDF SLIK</button>` : ''}
+                        <button type="button" onclick="muatRingkasanSlikDariServer(${idx})" class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition cursor-pointer">Muat Ulang</button>
+                    </div>
+                </div>
+            `);
         } else {
             if (!window.slikFasilitasArray || window.slikFasilitasArray.length === 0) {
-                if (tbody) {
-                    tbody.innerHTML = `
-                        <tr>
-                            <td colspan="14" class="py-10 text-center text-xs text-slate-500 bg-white">
-                                <div class="flex flex-col items-center justify-center gap-1.5 max-w-md mx-auto">
-                                    <span class="text-rose-600 font-bold text-sm">Gagal memuat data SLIK</span>
-                                    <span class="text-slate-400 font-normal text-xs leading-relaxed text-center">${data.message || 'Berkas hasil SLIK belum diunggah atau tidak ditemukan catatan fasilitas.'}</span>
-                                    <div class="mt-4 flex items-center gap-2">
-                                        <button type="button" onclick="muatRingkasanSlikDariServer(${idx})" class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition cursor-pointer">
-                                            Coba Muat Ulang
-                                        </button>
-                                        <button type="button" onclick="tutupModalRingkasanSlik(); bukaModalUploadHasilSlik(${idx});" class="px-3.5 py-1.5 bg-[#0a0082] hover:bg-[#07005e] text-white text-xs font-semibold rounded-lg transition cursor-pointer shadow-2xs">
-                                            Unggah Berkas Hasil SLIK
-                                        </button>
-                                    </div>
-                                </div>
-                            </td>
-                        </tr>
-                    `;
-                }
+                const descTxt = !bolehUploadHasil
+                    ? 'Permohonan SLIK masih menunggu proses upload hasil PDF/TXT oleh <strong>Petugas SLIK OJK</strong>.'
+                    : (data.message || 'Berkas hasil SLIK belum diunggah. Silakan unggah berkas PDF/TXT hasil SLIK.');
+                const btnUploadHtml = bolehUploadHasil
+                    ? `<button type="button" onclick="tutupModalRingkasanSlik(); bukaModalUploadHasilSlik(${idx});" class="px-3.5 py-1.5 bg-[#0a0082] hover:bg-[#07005e] text-white text-xs font-semibold rounded-lg transition cursor-pointer shadow-2xs">Unggah Berkas Hasil SLIK</button>`
+                    : '';
+                tampilkanStateRingkasanSlik(`
+                    <div class="flex flex-col items-center justify-center gap-2 max-w-md mx-auto">
+                        <div class="w-10 h-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        </div>
+                        <span class="text-slate-800 font-bold text-sm">Berkas Hasil SLIK Belum Tersedia</span>
+                        <span class="text-slate-500 font-normal text-xs leading-relaxed text-center">${descTxt}</span>
+                        <div class="mt-3 flex flex-wrap items-center justify-center gap-2">
+                            <button type="button" onclick="muatRingkasanSlikDariServer(${idx})" class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition cursor-pointer">Coba Muat Ulang</button>
+                            ${btnUploadHtml}
+                        </div>
+                    </div>
+                `);
             }
         }
     } catch (err) {
@@ -1608,20 +1652,16 @@ async function muatRingkasanSlikDariServer(idx) {
             loadingEl.classList.remove('flex');
         }
         console.error('Error saat memuat ringkasan SLIK:', err);
-        if (tbody && (!window.slikFasilitasArray || window.slikFasilitasArray.length === 0)) {
-            tbody.innerHTML = `
-                <tr>
-                    <td colspan="14" class="py-10 text-center text-xs text-slate-500 bg-white">
-                        <div class="flex flex-col items-center justify-center gap-1.5">
-                            <span class="text-rose-600 font-bold text-sm">Gagal memuat data SLIK</span>
-                            <span class="text-slate-400 font-normal text-xs">Terjadi gangguan jaringan saat memuat data.</span>
-                            <button type="button" onclick="muatRingkasanSlikDariServer(${idx})" class="mt-3 px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition cursor-pointer">
-                                Coba Muat Ulang
-                            </button>
-                        </div>
-                    </td>
-                </tr>
-            `;
+        if (!window.slikFasilitasArray || window.slikFasilitasArray.length === 0) {
+            tampilkanStateRingkasanSlik(`
+                <div class="flex flex-col items-center justify-center gap-1.5 max-w-md mx-auto">
+                    <span class="text-rose-600 font-bold text-sm">Gagal memuat data SLIK</span>
+                    <span class="text-slate-400 font-normal text-xs">Terjadi gangguan jaringan saat memuat data.</span>
+                    <button type="button" onclick="muatRingkasanSlikDariServer(${idx})" class="mt-3 px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition cursor-pointer">
+                        Coba Muat Ulang
+                    </button>
+                </div>
+            `);
         }
     }
 }

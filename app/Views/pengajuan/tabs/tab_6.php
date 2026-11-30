@@ -505,7 +505,7 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
             </div>
 
             <!-- Tabel Rincian Fasilitas Kredit -->
-            <div class="overflow-x-auto rounded-xl border border-slate-200 shadow-2xs mt-1">
+            <div id="wrapTabelFasilitasSlik" class="overflow-x-auto rounded-xl border border-slate-200 shadow-2xs mt-1">
                 <table class="w-full text-left border-collapse text-xs" id="tabelRincianFasilitasSlik">
                     <thead>
                         <tr class="bg-slate-50 text-[10px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200">
@@ -559,6 +559,8 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
                     </tbody>
                 </table>
             </div>
+            <!-- Container State Terpusat (Loading / SLIK Bersih / Belum Diunggah / Error) -->
+            <div id="stateRingkasanSlik" class="hidden py-10 px-6 text-center bg-white border border-slate-200 rounded-xl shadow-2xs mt-1"></div>
             <!-- Container hidden input sync untuk fasilitas SLIK agar otomatis tersimpan saat submit form -->
             <div id="hiddenFasilitasSlikContainer"></div>
         </div>
