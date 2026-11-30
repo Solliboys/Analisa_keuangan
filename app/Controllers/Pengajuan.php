@@ -603,10 +603,10 @@ class Pengajuan extends BaseController
         if (!empty($input['hasil_slik'])) {
             $dataKredit['hasil_slik'] = $input['hasil_slik'];
         }
-        if (isset($input['berkas_slik_pdf'])) {
+        if (!empty($input['berkas_slik_pdf'])) {
             $dataKredit['berkas_slik_pdf'] = $input['berkas_slik_pdf'];
         }
-        if (isset($input['berkas_slik_txt'])) {
+        if (!empty($input['berkas_slik_txt'])) {
             $dataKredit['berkas_slik_txt'] = $input['berkas_slik_txt'];
         }
         if (!empty($input['slik_permohonan_nik'])) {
@@ -878,6 +878,21 @@ class Pengajuan extends BaseController
 
         // Jika bukan Petugas SLIK dan izin pengisian dinonaktifkan, jangan ubah data SLIK yang sudah ada
         if (!$isPetugasSlik && $ijinPengusul === 0) {
+            return;
+        }
+
+        // Jika tidak ada baris fasilitas SLIK valid yang dikirim pada request ini,
+        // jangan hapus data SLIK yang sudah tersimpan di database saat Simpan Draft / auto-save
+        $hasValidSlikInput = false;
+        if (isset($input['slik']) && is_array($input['slik'])) {
+            foreach ($input['slik'] as $rowCheck) {
+                if (!empty($rowCheck['bank_lembaga']) || !empty($rowCheck['nama_debitur'])) {
+                    $hasValidSlikInput = true;
+                    break;
+                }
+            }
+        }
+        if (!$hasValidSlikInput && empty($input['slik_clear_all'])) {
             return;
         }
 
@@ -2513,27 +2528,27 @@ class Pengajuan extends BaseController
             }
         }
 
-        // Otomatis ekstrak data fasilitas dari berkas PDF yang baru diunggah
+        // Otomatis ekstrak data fasilitas dari berkas hasil SLIK (prioritas TXT JSON resmi OJK -> PDF regex -> AI Vision)
         $extractedFacilities = [];
-        if ($pdfPath && file_exists(FCPATH . $pdfPath)) {
-            $namaDeb = !empty($existingKredit['nama_debitur']) ? $existingKredit['nama_debitur'] : '';
+        $namaDeb = '';
+        if ($kreditId) {
+            $krRef = $existingKredit ?? $this->kreditModel->find($kreditId);
+            $namaDeb = !empty($krRef['nama_debitur']) ? $krRef['nama_debitur'] : '';
+        }
+        if ($txtPath && file_exists(FCPATH . $txtPath)) {
+            $extractedFacilities = $this->parseSlikFacilitiesFromTxt(FCPATH . $txtPath, $namaDeb);
+        }
+        if (empty($extractedFacilities) && $pdfPath && file_exists(FCPATH . $pdfPath)) {
             $extractedFacilities = $this->parseSlikFacilitiesFromPdf(FCPATH . $pdfPath, $namaDeb);
-            if (!empty($extractedFacilities) && $kreditId) {
-                $this->slikModel->where('kredit_id', $kreditId)->delete();
-                foreach ($extractedFacilities as $fac) {
-                    $this->slikModel->insert([
-                        'kredit_id'       => $kreditId,
-                        'nama_debitur'    => $fac['nama_debitur'],
-                        'plafon'          => (float)$fac['plafon'],
-                        'outstanding'     => (float)$fac['outstanding'],
-                        'kelancaran'      => $fac['kelancaran'],
-                        'bank_lembaga'    => $fac['bank_lembaga'],
-                        'keterangan'      => $fac['keterangan'] ?? 'Modal Kerja',
-                        'is_verified'     => 1,
-                        'diinput_oleh'    => session()->get('nama_lengkap') ?: 'Sistem SLIK'
-                    ]);
+            if (empty($extractedFacilities)) {
+                $aiSlik = (new \App\Services\GeminiAiService())->ekstrakSlikPdf(FCPATH . $pdfPath, $namaDeb);
+                if (!empty($aiSlik['status']) && !empty($aiSlik['facilities'])) {
+                    $extractedFacilities = $aiSlik['facilities'];
                 }
             }
+        }
+        if (!empty($extractedFacilities) && $kreditId) {
+            $this->simpanFasilitasSlikTerEkstrak($kreditId, $extractedFacilities);
         }
 
         return $this->response->setJSON([
@@ -2972,6 +2987,8 @@ class Pengajuan extends BaseController
         $candidates = [
             FCPATH . $file,
             WRITEPATH . $writableRel,
+            FCPATH . 'uploads/slik/' . $base,
+            WRITEPATH . 'uploads/slik/' . $base,
             FCPATH . 'uploads/rekening_koran/' . $base,
             WRITEPATH . 'uploads/rekening_koran/' . $base,
             FCPATH . 'uploads/dokumen/' . $base,
@@ -3067,87 +3084,66 @@ class Pengajuan extends BaseController
             return $this->response->setJSON(['status' => false, 'message' => 'Unauthorized']);
         }
 
-        $kreditId   = $this->request->getPost('kredit_id');
-        $activeIdx  = $this->request->getPost('active_index');
-        $pdfPathReq = $this->request->getPost('pdf_path');
+        $kreditId     = $this->request->getPost('kredit_id');
+        $activeIdx    = $this->request->getPost('active_index');
+        $pdfPathReq   = trim((string)($this->request->getPost('pdf_path') ?? ''));
+        $txtPathReq   = trim((string)($this->request->getPost('txt_path') ?? ''));
+        $forceReparse = (bool)$this->request->getPost('force_reparse');
 
         $kredit = $kreditId ? $this->kreditModel->find($kreditId) : null;
         $namaDebitur = $kredit['nama_debitur'] ?? '';
 
-        // Cari berkas PDF dari parameter, daftar permohonan JSON, atau kolom berkas_slik_pdf
+        // Cari berkas PDF & TXT dari parameter, daftar permohonan JSON, atau kolom kredit
         $pdfPath = $pdfPathReq;
-        if (empty($pdfPath) && !empty($kredit['daftar_permohonan_slik'])) {
+        $txtPath = $txtPathReq;
+        if (!empty($kredit['daftar_permohonan_slik'])) {
             $daftarSlik = json_decode($kredit['daftar_permohonan_slik'], true);
             if (is_array($daftarSlik)) {
-                if ($activeIdx !== null && isset($daftarSlik[$activeIdx]['berkas_pdf'])) {
-                    $pdfPath = $daftarSlik[$activeIdx]['berkas_pdf'];
-                    if (!empty($daftarSlik[$activeIdx]['nama'])) {
-                        $namaDebitur = $daftarSlik[$activeIdx]['nama'];
-                    }
-                } else {
+                $matchedRow = null;
+                if ($activeIdx !== null && $activeIdx !== '') {
                     foreach ($daftarSlik as $row) {
-                        if (!empty($row['berkas_pdf'])) {
-                            $pdfPath = $row['berkas_pdf'];
-                            if (!empty($row['nama'])) $namaDebitur = $row['nama'];
+                        if (isset($row['index']) && (int)$row['index'] === (int)$activeIdx) {
+                            $matchedRow = $row;
                             break;
                         }
                     }
+                    if ($matchedRow === null && isset($daftarSlik[(int)$activeIdx])) {
+                        $matchedRow = $daftarSlik[(int)$activeIdx];
+                    }
+                }
+                if ($matchedRow !== null) {
+                    if ($pdfPath === '' && !empty($matchedRow['berkas_pdf'])) $pdfPath = $matchedRow['berkas_pdf'];
+                    if ($txtPath === '' && !empty($matchedRow['berkas_txt'])) $txtPath = $matchedRow['berkas_txt'];
+                    if (!empty($matchedRow['nama'])) $namaDebitur = $matchedRow['nama'];
+                } else {
+                    foreach ($daftarSlik as $row) {
+                        if ($pdfPath === '' && !empty($row['berkas_pdf'])) {
+                            $pdfPath = $row['berkas_pdf'];
+                            if (!empty($row['nama'])) $namaDebitur = $row['nama'];
+                        }
+                        if ($txtPath === '' && !empty($row['berkas_txt'])) {
+                            $txtPath = $row['berkas_txt'];
+                        }
+                        if ($pdfPath !== '' && $txtPath !== '') break;
+                    }
                 }
             }
         }
-        if (empty($pdfPath) && !empty($kredit['berkas_slik_pdf'])) {
+        if ($pdfPath === '' && !empty($kredit['berkas_slik_pdf'])) {
             $pdfPath = $kredit['berkas_slik_pdf'];
         }
-
-        $facilities = [];
-        if (!empty($pdfPath) && file_exists(FCPATH . $pdfPath)) {
-            $parsed = $this->parseSlikFacilitiesFromPdf(FCPATH . $pdfPath, $namaDebitur);
-            if (!empty($parsed)) {
-                $facilities = $parsed;
-                if ($kreditId) {
-                    $this->slikModel->where('kredit_id', $kreditId)->delete();
-                    $db = \Config\Database::connect();
-                    foreach ($facilities as &$fac) {
-                        $plafon = (float)($fac['plafon'] ?? 0);
-                        $out    = (float)($fac['outstanding'] ?? 0);
-                        $pAcuan = $plafon > 0 ? $plafon : $out;
-                        $bungaStr = $fac['suku_bunga'] ?? '10%';
-                        $jwStr    = $fac['jangka_waktu'] ?? '12 bln';
-                        $angs     = (float)($fac['angsuran'] ?? 0);
-                        if ($angs <= 0 && $pAcuan > 0) {
-                            $angs = $this->hitungAngsuranPinjamanResmi($pAcuan, $bungaStr, $jwStr);
-                            $fac['angsuran'] = $angs;
-                        }
-
-                        $dataInsert = [
-                            'kredit_id'       => $kreditId,
-                            'nama_debitur'    => $fac['nama_debitur'],
-                            'plafon'          => $plafon,
-                            'outstanding'     => $out,
-                            'angsuran'        => $angs,
-                            'kelancaran'      => $fac['kelancaran'],
-                            'bank_lembaga'    => $fac['bank_lembaga'],
-                            'jenis_fasilitas' => $fac['jenis_fasilitas'] ?? ($fac['keterangan'] ?? 'Kredit Usaha'),
-                            'keterangan'      => $fac['keterangan'] ?? 'Modal Kerja',
-                            'is_verified'     => 1,
-                            'diinput_oleh'    => session()->get('nama_lengkap') ?: 'Sistem SLIK'
-                        ];
-
-                        if ($db->fieldExists('suku_bunga', 'slik')) $dataInsert['suku_bunga'] = $bungaStr;
-                        if ($db->fieldExists('jangka_waktu', 'slik')) $dataInsert['jangka_waktu'] = $jwStr;
-                        if ($db->fieldExists('tgl_akad', 'slik')) $dataInsert['tgl_akad'] = $fac['tgl_akad'] ?? '-';
-                        if ($db->fieldExists('jatuh_tempo', 'slik')) $dataInsert['jatuh_tempo'] = $fac['jatuh_tempo'] ?? '-';
-                        if ($db->fieldExists('tunggakan', 'slik')) $dataInsert['tunggakan'] = $fac['tunggakan'] ?? '0';
-
-                        $this->slikModel->insert($dataInsert);
-                    }
-                    unset($fac);
-                }
-            }
+        if ($txtPath === '' && !empty($kredit['berkas_slik_txt'])) {
+            $txtPath = $kredit['berkas_slik_txt'];
         }
 
-        // Fallback jika sudah ada data fasilitas di tabel slik
-        if (empty($facilities) && $kreditId) {
+        $resolvedTxt = ($txtPath !== '') ? ($this->resolveBerkasPath($txtPath) ?? (is_file(FCPATH . $txtPath) ? FCPATH . $txtPath : null)) : null;
+        $resolvedPdf = ($pdfPath !== '') ? ($this->resolveBerkasPath($pdfPath) ?? (is_file(FCPATH . $pdfPath) ? FCPATH . $pdfPath : null)) : null;
+        $hasTxtFile  = ($resolvedTxt !== null && is_file($resolvedTxt));
+        $hasPdfFile  = ($resolvedPdf !== null && is_file($resolvedPdf));
+        $hasAnyFile  = ($hasTxtFile || $hasPdfFile);
+
+        // Jalur cepat: jika DB sudah menyimpan rincian fasilitas & bukan force_reparse, langsung kembalikan
+        if (!$forceReparse && $kreditId) {
             $existing = $this->slikModel->where('kredit_id', $kreditId)->findAll();
             if (!empty($existing)) {
                 foreach ($existing as &$ex) {
@@ -3160,24 +3156,254 @@ class Pengajuan extends BaseController
                     }
                 }
                 unset($ex);
-                $facilities = $existing;
+                return $this->response->setJSON([
+                    'status'     => true,
+                    'has_file'   => $hasAnyFile,
+                    'is_clean'   => false,
+                    'message'    => 'Data ringkasan SLIK berhasil dimuat.',
+                    'facilities' => $existing,
+                    'pdf_path'   => $pdfPath,
+                    'txt_path'   => $txtPath
+                ]);
             }
         }
 
+        $facilities    = [];
+        $verifiedClean = false;
+        $parseErrorMsg = '';
+
+        // 1. Coba parse file TXT JSON resmi OJK
+        if ($hasTxtFile) {
+            $facilities = $this->parseSlikFacilitiesFromTxt($resolvedTxt, $namaDebitur);
+            if (empty($facilities)) {
+                $rawTxtCheck = preg_replace('/^\xEF\xBB\xBF/', '', (string)@file_get_contents($resolvedTxt));
+                $decTxtCheck = json_decode($rawTxtCheck, true);
+                if (is_array($decTxtCheck) && (isset($decTxtCheck['individual']) || isset($decTxtCheck['perusahaan']) || isset($decTxtCheck['fasilitas']))) {
+                    $verifiedClean = true;
+                }
+            }
+        }
+
+        // 2. Fallback parser regex PDF lama
+        if (empty($facilities) && $hasPdfFile) {
+            $facilities = $this->parseSlikFacilitiesFromPdf($resolvedPdf, $namaDebitur);
+        }
+
+        // 3. Fallback AI membaca langsung PDF iDeb SLIK OJK
+        if (empty($facilities) && !$verifiedClean && $hasPdfFile) {
+            $aiRes = (new \App\Services\GeminiAiService())->ekstrakSlikPdf($resolvedPdf, $namaDebitur);
+            if (!empty($aiRes['status'])) {
+                if (!empty($aiRes['facilities'])) {
+                    $facilities = $aiRes['facilities'];
+                } elseif (!empty($aiRes['is_clean'])) {
+                    $verifiedClean = true;
+                }
+            } else {
+                $parseErrorMsg = (string)($aiRes['message'] ?? 'PDF SLIK tidak dapat diekstrak secara otomatis.');
+            }
+        }
+
+        if (!empty($facilities) && $kreditId) {
+            $this->simpanFasilitasSlikTerEkstrak($kreditId, $facilities);
+        }
+
         if (empty($facilities)) {
+            if ($hasAnyFile && $verifiedClean) {
+                return $this->response->setJSON([
+                    'status'     => true,
+                    'has_file'   => true,
+                    'is_clean'   => true,
+                    'message'    => 'Berkas hasil SLIK telah terunggah. Tidak ditemukan fasilitas kredit aktif (SLIK Bersih / Nihil Kewajiban).',
+                    'facilities' => [],
+                    'pdf_path'   => $pdfPath,
+                    'txt_path'   => $txtPath,
+                ]);
+            }
+            if ($hasAnyFile) {
+                return $this->response->setJSON([
+                    'status'       => false,
+                    'has_file'     => true,
+                    'is_clean'     => false,
+                    'parse_failed' => true,
+                    'pdf_path'     => $pdfPath,
+                    'txt_path'     => $txtPath,
+                    'message'      => 'Berkas PDF SLIK ditemukan, namun rincian fasilitas gagal dibaca otomatis' . ($parseErrorMsg !== '' ? ' (' . $parseErrorMsg . ')' : '') . '. Klik Ekstrak Ulang (AI) atau periksa langsung melalui Lihat PDF SLIK.',
+                    'facilities'   => []
+                ]);
+            }
             return $this->response->setJSON([
                 'status'     => false,
-                'message'    => 'Berkas hasil SLIK belum diunggah atau tidak ditemukan data fasilitas kredit aktif. Silakan klik tombol Proses untuk mengunggah berkas PDF Hasil SLIK.',
+                'has_file'   => false,
+                'is_clean'   => false,
+                'message'    => 'Berkas hasil SLIK belum diunggah. Silakan unggah berkas PDF/TXT hasil SLIK terlebih dahulu.',
                 'facilities' => []
             ]);
         }
 
         return $this->response->setJSON([
             'status'     => true,
+            'has_file'   => $hasAnyFile,
+            'is_clean'   => false,
             'message'    => 'Data ringkasan SLIK berhasil dimuat dari berkas hasil SLIK.',
             'facilities' => $facilities,
-            'pdf_path'   => $pdfPath
+            'pdf_path'   => $pdfPath,
+            'txt_path'   => $txtPath
         ]);
+    }
+
+    /**
+     * Simpan fasilitas SLIK hasil ekstraksi TXT/PDF ke tabel slik dengan kolom lengkap
+     */
+    private function simpanFasilitasSlikTerEkstrak($kreditId, array &$facilities): void
+    {
+        if (!$kreditId || empty($facilities)) return;
+        $this->slikModel->where('kredit_id', $kreditId)->delete();
+        $db = \Config\Database::connect();
+        foreach ($facilities as &$fac) {
+            $plafon   = (float)($fac['plafon'] ?? 0);
+            $out      = (float)($fac['outstanding'] ?? 0);
+            $pAcuan   = $plafon > 0 ? $plafon : $out;
+            $bungaStr = $fac['suku_bunga'] ?? '10%';
+            $jwStr    = $fac['jangka_waktu'] ?? '12 bln';
+            $angs     = (float)($fac['angsuran'] ?? 0);
+            if ($angs <= 0 && $pAcuan > 0) {
+                $angs = $this->hitungAngsuranPinjamanResmi($pAcuan, $bungaStr, $jwStr);
+                $fac['angsuran'] = $angs;
+            }
+
+            $dataInsert = [
+                'kredit_id'       => $kreditId,
+                'nama_debitur'    => $fac['nama_debitur'] ?? 'Debitur',
+                'plafon'          => $plafon,
+                'outstanding'     => $out,
+                'angsuran'        => $angs,
+                'kelancaran'      => $fac['kelancaran'] ?? 'Lancar',
+                'bank_lembaga'    => $fac['bank_lembaga'] ?? '-',
+                'jenis_fasilitas' => $fac['jenis_fasilitas'] ?? ($fac['keterangan'] ?? 'Kredit Usaha'),
+                'keterangan'      => $fac['keterangan'] ?? 'Modal Kerja',
+                'is_verified'     => 1,
+                'diinput_oleh'    => session()->get('nama_lengkap') ?: 'Sistem SLIK'
+            ];
+
+            if ($db->fieldExists('suku_bunga', 'slik')) $dataInsert['suku_bunga'] = $bungaStr;
+            if ($db->fieldExists('jangka_waktu', 'slik')) $dataInsert['jangka_waktu'] = $jwStr;
+            if ($db->fieldExists('tgl_akad', 'slik')) $dataInsert['tgl_akad'] = $fac['tgl_akad'] ?? '-';
+            if ($db->fieldExists('jatuh_tempo', 'slik')) $dataInsert['jatuh_tempo'] = $fac['jatuh_tempo'] ?? '-';
+            if ($db->fieldExists('tunggakan', 'slik')) $dataInsert['tunggakan'] = $fac['tunggakan'] ?? '0';
+
+            $this->slikModel->insert($dataInsert);
+        }
+        unset($fac);
+    }
+
+    /**
+     * Ekstrak fasilitas kredit aktif dari file TXT JSON resmi iDeb SLIK OJK
+     */
+    private function parseSlikFacilitiesFromTxt(string $filePath, string $defaultDebitur = ''): array
+    {
+        if (!is_file($filePath)) return [];
+        $raw = @file_get_contents($filePath);
+        if ($raw === false || trim($raw) === '') return [];
+
+        // Buang UTF-8 BOM jika ada
+        $raw = preg_replace('/^\xEF\xBB\xBF/', '', $raw);
+        $json = json_decode($raw, true);
+        if (!is_array($json)) return [];
+
+        $namaDebitur = $defaultDebitur ?: '-';
+        $rootEntity = $json['individual'] ?? ($json['perusahaan'] ?? $json);
+        if (!empty($rootEntity['dataPokokDebitur'][0]['namaDebitur'])) {
+            $namaDebitur = trim((string)$rootEntity['dataPokokDebitur'][0]['namaDebitur']);
+        } elseif (!empty($json['header']['namaDebitur'])) {
+            $namaDebitur = trim((string)$json['header']['namaDebitur']);
+        }
+
+        $fasilitasRoot = $rootEntity['fasilitas'] ?? ($json['fasilitas'] ?? []);
+        $rawItems = [];
+        foreach (['kreditPembiayan', 'kreditPembiayaan', 'suratBerharga', 'garansi', 'fasilitasLain'] as $key) {
+            if (!empty($fasilitasRoot[$key]) && is_array($fasilitasRoot[$key])) {
+                foreach ($fasilitasRoot[$key] as $it) {
+                    if (is_array($it)) $rawItems[] = $it;
+                }
+            }
+        }
+        if (empty($rawItems)) return [];
+
+        $fmtYmd = static function ($val): string {
+            $s = preg_replace('/[^0-9]/', '', (string)$val);
+            if (strlen($s) === 8) {
+                return substr($s, 6, 2) . '-' . substr($s, 4, 2) . '-' . substr($s, 0, 4);
+            }
+            return trim((string)$val) !== '' ? trim((string)$val) : '-';
+        };
+
+        $normKol = static function ($val): string {
+            $v = strtolower(trim((string)$val));
+            if ($v === '' || strpos($v, 'lancar') !== false || $v === '1') return 'Lancar';
+            if (strpos($v, 'dpk') !== false || strpos($v, 'perhatian khusus') !== false || $v === '2') return 'DPK';
+            if (strpos($v, 'kurang lancar') !== false || $v === '3') return 'Kurang Lancar';
+            if (strpos($v, 'diragukan') !== false || $v === '4') return 'Diragukan';
+            if (strpos($v, 'macet') !== false || $v === '5') return 'Macet';
+            return ucwords($v);
+        };
+
+        $facilities = [];
+        foreach ($rawItems as $f) {
+            $kondisiKet  = strtolower(trim((string)($f['kondisiKet'] ?? '')));
+            $kondisiKode = trim((string)($f['kondisi'] ?? ''));
+            $bakiDebet   = (float)($f['bakiDebet'] ?? 0);
+            if ((strpos($kondisiKet, 'lunas') !== false || in_array($kondisiKode, ['02', '03'], true)) && $bakiDebet <= 0) {
+                continue;
+            }
+
+            $plafon     = (float)($f['plafon'] ?? ($f['plafonAwal'] ?? ($f['nominal'] ?? 0)));
+            $tglAkadRaw = (string)($f['tanggalAkadAwal'] ?? ($f['tanggalMulai'] ?? ''));
+            $tglJthRaw  = (string)($f['tanggalJatuhTempo'] ?? '');
+
+            $tenorBln = 12;
+            $sAkad = preg_replace('/[^0-9]/', '', $tglAkadRaw);
+            $sJth  = preg_replace('/[^0-9]/', '', $tglJthRaw);
+            if (strlen($sAkad) === 8 && strlen($sJth) === 8) {
+                try {
+                    $d1 = new \DateTime(substr($sAkad, 0, 4) . '-' . substr($sAkad, 4, 2) . '-' . substr($sAkad, 6, 2));
+                    $d2 = new \DateTime(substr($sJth, 0, 4) . '-' . substr($sJth, 4, 2) . '-' . substr($sJth, 6, 2));
+                    if ($d2 > $d1) {
+                        $diff = $d1->diff($d2);
+                        $calcBln = ($diff->y * 12) + $diff->m + ($diff->d > 15 ? 1 : 0);
+                        if ($calcBln > 0) $tenorBln = $calcBln;
+                    }
+                } catch (\Throwable $e) {}
+            }
+            $jwStr = $tenorBln . ' bln';
+
+            $bungaRaw = $f['sukuBungaImbalan'] ?? '';
+            $bungaStr = (is_numeric($bungaRaw) && (float)$bungaRaw > 0) ? ((float)$bungaRaw . '%') : (trim((string)$bungaRaw) !== '' ? trim((string)$bungaRaw) : '-');
+            $pAcuan = $plafon > 0 ? $plafon : $bakiDebet;
+            $angsuran = $pAcuan > 0 ? $this->hitungAngsuranPinjamanResmi($pAcuan, $bungaStr !== '-' ? $bungaStr : '10%', $jwStr) : 0;
+
+            $jenisPenggunaan = trim((string)($f['jenisPenggunaanKet'] ?? ($f['jenisPenggunaan'] ?? 'Modal Kerja')));
+            $jenisKredit     = trim((string)($f['jenisKreditPembiayaanKet'] ?? ($f['jenisKreditPembiayaan'] ?? 'Kredit Usaha')));
+
+            $facilities[] = [
+                'nama_debitur'     => $namaDebitur,
+                'bank_lembaga'     => trim((string)($f['ljkKet'] ?? ($f['pelaporKet'] ?? ($f['ljk'] ?? '-')))),
+                'jenis_penggunaan' => $jenisPenggunaan ?: 'Modal Kerja',
+                'jenis_kredit'     => $jenisKredit ?: 'Kredit Usaha',
+                'jenis_fasilitas'  => $jenisKredit ?: 'Kredit Usaha',
+                'keterangan'       => $jenisPenggunaan ?: ($f['kondisiKet'] ?? 'Modal Kerja'),
+                'plafon'           => $plafon,
+                'outstanding'      => $bakiDebet,
+                'suku_bunga'       => $bungaStr,
+                'tgl_akad'         => $fmtYmd($tglAkadRaw),
+                'jatuh_tempo'      => $fmtYmd($tglJthRaw),
+                'jangka_waktu'     => $jwStr,
+                'tunggakan'        => (string)($f['jumlahHariTunggakan'] ?? ($f['tunggakanPokok'] ?? '0')),
+                'kelancaran'       => $normKol($f['kualitasKet'] ?? ($f['kualitas'] ?? 'Lancar')),
+                'angsuran'         => $angsuran,
+            ];
+        }
+
+        return $facilities;
     }
 
     private function ascii85_decode($str)

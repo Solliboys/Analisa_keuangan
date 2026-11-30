@@ -1714,6 +1714,273 @@ PANDUAN EKSTRAKSI WAJIB:
     }
 
     /**
+     * Ekstrak rincian fasilitas kredit/pembiayaan aktif dari PDF iDeb SLIK OJK menggunakan AI
+     */
+    public function ekstrakSlikPdf(string $filePath, string $defaultDebitur = ''): array
+    {
+        try {
+            if ($filePath === '' || !is_file($filePath)) {
+                return [
+                    'status'     => false,
+                    'is_clean'   => false,
+                    'facilities' => [],
+                    'message'    => 'Berkas PDF SLIK tidak ditemukan di server.'
+                ];
+            }
+
+            $settings           = $this->getSettings();
+            $apiKey             = trim((string)($settings['api_key'] ?? (getenv('GEMINI_API_KEY') ?: '')));
+            $configuredModel    = trim((string)($settings['model_ai'] ?? ''));
+            $configuredEndpoint = trim((string)($settings['api_endpoint'] ?? ''));
+            $provider           = $this->deteksiProvider($configuredModel, $configuredEndpoint);
+
+            if ($apiKey === '') {
+                return [
+                    'status'     => false,
+                    'is_clean'   => false,
+                    'facilities' => [],
+                    'message'    => 'API Key AI belum dikonfigurasi di Pengaturan Superadmin.'
+                ];
+            }
+
+            $prompt = "Anda adalah Senior Analis Kredit Perbankan & SLIK OJK Parser yang sangat presisi.
+Tugas Anda membaca dokumen PDF iDeb SLIK OJK terlampir dan mengekstrak seluruh fasilitas kredit/pembiayaan AKTIF ke JSON murni berikut:
+{
+  \"nama_debitur\": \"Nama Debitur Sesuai PDF\",
+  \"is_clean\": false,
+  \"facilities\": [
+    {
+      \"nama_debitur\": \"Nama Debitur\",
+      \"bank_lembaga\": \"PT Bank ...\",
+      \"jenis_penggunaan\": \"Modal Kerja\",
+      \"jenis_kredit\": \"Kredit Usaha\",
+      \"plafon\": 50000000,
+      \"outstanding\": 32000000,
+      \"suku_bunga\": \"10%\",
+      \"tgl_akad\": \"15-03-2025\",
+      \"jatuh_tempo\": \"15-03-2028\",
+      \"jangka_waktu\": \"36 bln\",
+      \"tunggakan\": \"0\",
+      \"kelancaran\": \"Lancar\"
+    }
+  ]
+}
+
+ATURAN WAJIB:
+1. BACA PERSIS DARI PDF: Ekstrak semua fasilitas yang masih aktif/berjalan. Lewati fasilitas yang sudah Lunas/Tutup (kondisi lunas dan baki debet 0).
+2. FORMAT ANGKA: Field \"plafon\" dan \"outstanding\" WAJIB integer rupiah murni tanpa titik, koma, atau 'Rp' (buang 2 digit sen desimal ',00' atau '.00' di belakang!).
+3. JANGKA WAKTU & TANGGAL: Hitung selisih bulan antara Tanggal Akad Awal dan Tanggal Jatuh Tempo dalam format \"{N} bln\" (contoh: \"36 bln\"). Format tanggal \"DD-MM-YYYY\".
+4. KOLEKTIBILITAS: Isi \"kelancaran\" dengan salah satu dari: \"Lancar\", \"DPK\", \"Kurang Lancar\", \"Diragukan\", \"Macet\".
+5. SLIK BERSIH: Hanya jika di dokumen PDF tertulis jelas debitur tidak memiliki fasilitas kredit/pembiayaan atau seluruhnya sudah lunas, set \"is_clean\": true dan \"facilities\": [].
+6. Kembalikan HANYA JSON murni tanpa markdown atau teks tambahan.";
+
+            $extractedData = null;
+            $usedModel     = '';
+            $lastError     = '';
+
+            if ($provider === 'deepseek' || $provider === 'anthropic' || $provider === 'openai_compatible') {
+                $pdfText = $this->ekstrakTeksPdfLokal($filePath);
+                if (mb_strlen($pdfText) < 40) {
+                    return [
+                        'status'     => false,
+                        'is_clean'   => false,
+                        'facilities' => [],
+                        'message'    => 'PDF SLIK berupa hasil scan/font terkunci dan model aktif (' . $configuredModel . ') memerlukan teks PDF atau Gemini Vision.'
+                    ];
+                }
+                if (mb_strlen($pdfText) > 28000) {
+                    $pdfText = mb_substr($pdfText, 0, 20000) . "\n...\n" . mb_substr($pdfText, -8000);
+                }
+                $textRes = $this->panggilGeminiApi(
+                    $prompt . "\n\nISI TEKS PDF SLIK OJK:\n" . $pdfText,
+                    $apiKey,
+                    $configuredModel,
+                    0.0,
+                    $configuredEndpoint
+                );
+                if ($textRes['ok'] && !empty($textRes['text'])) {
+                    $cleanText = preg_replace('/^```(?:json)?\s*/i', '', trim($textRes['text']));
+                    $cleanText = preg_replace('/\s*```$/i', '', $cleanText);
+                    $parsed = json_decode($cleanText, true);
+                    if (is_array($parsed) && array_key_exists('facilities', $parsed)) {
+                        $extractedData = $parsed;
+                        $usedModel     = $textRes['model'] ?? $configuredModel;
+                    } else {
+                        $lastError = 'Format JSON AI (' . ($textRes['model'] ?? $configuredModel) . ') tidak valid';
+                    }
+                } else {
+                    $lastError = $textRes['error'] ?? ('Gagal menghubungi ' . $configuredModel);
+                }
+            } else {
+                $baseGemini = ($configuredEndpoint !== '' && stripos($configuredEndpoint, 'googleapis.com') !== false)
+                    ? rtrim($configuredEndpoint, '/')
+                    : 'https://generativelanguage.googleapis.com/v1beta/models';
+
+                $parts = null;
+                $fileSize = @filesize($filePath) ?: 0;
+                if ($fileSize > 0 && $fileSize <= 10 * 1024 * 1024) {
+                    $bin = @file_get_contents($filePath);
+                    if ($bin !== false && $bin !== '') {
+                        $parts = [
+                            [
+                                'inline_data' => [
+                                    'mime_type' => 'application/pdf',
+                                    'data'      => base64_encode($bin)
+                                ]
+                            ],
+                            ['text' => $prompt]
+                        ];
+                    }
+                }
+                if ($parts === null) {
+                    $pdfText = $this->ekstrakTeksPdfLokal($filePath);
+                    if (mb_strlen($pdfText) >= 40) {
+                        if (mb_strlen($pdfText) > 28000) {
+                            $pdfText = mb_substr($pdfText, 0, 20000) . "\n...\n" . mb_substr($pdfText, -8000);
+                        }
+                        $parts = [['text' => $prompt . "\n\nISI TEKS PDF SLIK OJK:\n" . $pdfText]];
+                    }
+                }
+
+                if ($parts === null) {
+                    return [
+                        'status'     => false,
+                        'is_clean'   => false,
+                        'facilities' => [],
+                        'message'    => 'Berkas PDF SLIK tidak dapat dibaca atau ukurannya melebihi batas 10 MB.'
+                    ];
+                }
+
+                $candidateModels = array_values(array_unique(array_filter([
+                    (stripos($configuredModel, 'gemini') !== false ? $configuredModel : ''),
+                    'gemini-flash-lite-latest',
+                    'gemini-2.5-flash'
+                ])));
+
+                $payload = [
+                    'contents' => [
+                        ['parts' => $parts]
+                    ],
+                    'generationConfig' => [
+                        'temperature'      => 0.0,
+                        'responseMimeType' => 'application/json',
+                        'maxOutputTokens'  => 4096
+                    ]
+                ];
+
+                $startTime   = microtime(true);
+                $maxTotalSec = 25.0;
+
+                foreach ($candidateModels as $modIdx => $mod) {
+                    $elapsed   = microtime(true) - $startTime;
+                    $remaining = $maxTotalSec - $elapsed;
+                    if ($remaining < 5.0) break;
+                    if ($modIdx > 0) usleep(250000);
+                    $reqTimeout = (int)min(18, max(5, floor($remaining)));
+
+                    $endpoint = $baseGemini . '/' . urlencode($mod) . ':generateContent?key=' . urlencode($apiKey);
+                    $ch = curl_init($endpoint);
+                    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+                    curl_setopt($ch, CURLOPT_POST, true);
+                    curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
+                    curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
+                    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+                    curl_setopt($ch, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
+                    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
+                    curl_setopt($ch, CURLOPT_TIMEOUT, $reqTimeout);
+
+                    $response = curl_exec($ch);
+                    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                    $curlErr  = curl_error($ch);
+                    curl_close($ch);
+
+                    if (!$curlErr && $httpCode === 200 && !empty($response)) {
+                        $resArr  = json_decode($response, true);
+                        $rawText = $resArr['candidates'][0]['content']['parts'][0]['text'] ?? '';
+                        if (!empty($rawText)) {
+                            $cleanText = preg_replace('/^```(?:json)?\s*/i', '', trim($rawText));
+                            $cleanText = preg_replace('/\s*```$/i', '', $cleanText);
+                            $parsed = json_decode($cleanText, true);
+                            if (is_array($parsed) && array_key_exists('facilities', $parsed)) {
+                                $extractedData = $parsed;
+                                $usedModel     = $mod;
+                                break;
+                            }
+                            $lastError = "Format JSON AI tidak valid ($mod)";
+                        } else {
+                            $lastError = "Respon AI kosong ($mod)";
+                        }
+                    } else {
+                        $errDetail = '';
+                        if (!empty($response)) {
+                            $errJson   = json_decode($response, true);
+                            $errDetail = $errJson['error']['message'] ?? '';
+                        }
+                        $lastError = $curlErr ?: ("HTTP $httpCode ($mod)" . ($errDetail ? ": $errDetail" : ''));
+                    }
+                }
+            }
+
+            if (!$extractedData) {
+                return [
+                    'status'     => false,
+                    'is_clean'   => false,
+                    'facilities' => [],
+                    'message'    => $lastError ?: 'Gagal membaca PDF SLIK dengan AI.'
+                ];
+            }
+
+            $debName = trim((string)($extractedData['nama_debitur'] ?? ''));
+            if ($debName === '') $debName = $defaultDebitur ?: '-';
+
+            $rawFacilities = is_array($extractedData['facilities'] ?? null) ? $extractedData['facilities'] : [];
+            $facilities = [];
+            foreach ($rawFacilities as $f) {
+                if (!is_array($f)) continue;
+                $bank = trim((string)($f['bank_lembaga'] ?? ''));
+                $plaf = (float)preg_replace('/[^0-9.]/', '', (string)($f['plafon'] ?? 0));
+                $out  = (float)preg_replace('/[^0-9.]/', '', (string)($f['outstanding'] ?? 0));
+                if ($bank === '' && $plaf <= 0 && $out <= 0) continue;
+
+                $jPeng = trim((string)($f['jenis_penggunaan'] ?? 'Modal Kerja')) ?: 'Modal Kerja';
+                $jKred = trim((string)($f['jenis_kredit'] ?? 'Kredit Usaha')) ?: 'Kredit Usaha';
+                $jwStr = trim((string)($f['jangka_waktu'] ?? '12 bln')) ?: '12 bln';
+
+                $facilities[] = [
+                    'nama_debitur'     => trim((string)($f['nama_debitur'] ?? '')) ?: $debName,
+                    'bank_lembaga'     => $bank ?: 'Bank / Lembaga Keuangan',
+                    'jenis_penggunaan' => $jPeng,
+                    'jenis_kredit'     => $jKred,
+                    'jenis_fasilitas'  => $jKred,
+                    'keterangan'       => $jPeng,
+                    'plafon'           => $plaf,
+                    'outstanding'      => $out,
+                    'suku_bunga'       => trim((string)($f['suku_bunga'] ?? '10%')) ?: '10%',
+                    'tgl_akad'         => trim((string)($f['tgl_akad'] ?? '-')) ?: '-',
+                    'jatuh_tempo'      => trim((string)($f['jatuh_tempo'] ?? '-')) ?: '-',
+                    'jangka_waktu'     => $jwStr,
+                    'tunggakan'        => trim((string)($f['tunggakan'] ?? '0')) ?: '0',
+                    'kelancaran'       => trim((string)($f['kelancaran'] ?? 'Lancar')) ?: 'Lancar',
+                ];
+            }
+
+            return [
+                'status'     => true,
+                'is_clean'   => empty($facilities),
+                'facilities' => $facilities,
+                'model'      => $usedModel
+            ];
+        } catch (\Throwable $e) {
+            return [
+                'status'     => false,
+                'is_clean'   => false,
+                'facilities' => [],
+                'message'    => 'Gagal mengekstrak PDF SLIK: ' . $e->getMessage()
+            ];
+        }
+    }
+
+    /**
      * Fallback parser kosong (tidak lagi mengembalikan data dummy UD SUMBER REJEKI)
      */
     public function fallbackParserRekening(string $filePath): array

@@ -505,7 +505,7 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
             </div>
 
             <!-- Tabel Rincian Fasilitas Kredit -->
-            <div class="overflow-x-auto rounded-xl border border-slate-200 shadow-2xs mt-1">
+            <div id="wrapTabelFasilitasSlik" class="overflow-x-auto rounded-xl border border-slate-200 shadow-2xs mt-1">
                 <table class="w-full text-left border-collapse text-xs" id="tabelRincianFasilitasSlik">
                     <thead>
                         <tr class="bg-slate-50 text-[10px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200">
@@ -559,6 +559,8 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
                     </tbody>
                 </table>
             </div>
+            <!-- Container State Terpusat (Loading / SLIK Bersih / Belum Diunggah / Error) -->
+            <div id="stateRingkasanSlik" class="hidden py-10 px-6 text-center bg-white border border-slate-200 rounded-xl shadow-2xs mt-1"></div>
             <!-- Container hidden input sync untuk fasilitas SLIK agar otomatis tersimpan saat submit form -->
             <div id="hiddenFasilitasSlikContainer"></div>
         </div>
@@ -909,6 +911,6 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
     window.NAMA_DEBITUR_VAL = '<?= esc($namaDebiturVal) ?>';
     window.NO_ID_VAL = '<?= esc($noIdVal) ?>';
     window.JENIS_DEBITUR_VAL = '<?= esc($kredit['jenis_debitur'] ?? 'Individu') ?>';
-    window.BASE_URL = '<?= base_url() ?>';
+    window.BASE_URL = '<?= rtrim(base_url(), '/') ?>';
 </script>
 <script src="<?= base_url('js/pengajuan-slik.js?v=' . (@filemtime(FCPATH . 'js/pengajuan-slik.js') ?: 1)) ?>"></script>
