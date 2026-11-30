@@ -198,7 +198,136 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         updateStepperVisuals();
     }, 300);
+
+    // =========================================================================
+    // DETEKSI PERUBAHAN SESI / ROLE SAAT TAB BROWSER KEMBALI AKTIF
+    // Mencegah konflik ketika pengguna login role lain di tab/browser berbeda
+    // tanpa logout terlebih dahulu (session PHP bersifat shared per browser).
+    // =========================================================================
+    iniciarDeteksiPerubahanSesi();
 });
+
+/**
+ * Pantau perubahan sesi: dipanggil saat halaman pengajuan dibuka.
+ * Memanfaatkan endpoint /pengajuan/cek-sesi yang sudah ada.
+ * Strategi: cek saat (a) tab mendapat fokus kembali [visibilitychange],
+ *            (b) window mendapat fokus [focus event],
+ *            (c) polling ringan setiap 90 detik sebagai fallback.
+ */
+function iniciarDeteksiPerubahanSesi() {
+    const BASE = getBaseUrl();
+    if (!BASE) return; // Jika BASE_URL tidak tersedia, skip
+
+    // Simpan snapshot sesi saat halaman pertama dimuat
+    const sesiAwal = {
+        userId  : window.USER_ID   ? String(window.USER_ID)   : null,
+        jabatan : (window.USER_ROLE || '').toLowerCase(),
+    };
+    // Jika tidak ada data sesi awal (halaman non-pengajuan), skip
+    if (!sesiAwal.userId && !sesiAwal.jabatan) return;
+
+    let sedangMemeriksa = false;
+
+    async function periksaSesiAktif() {
+        if (sedangMemeriksa) return;
+        sedangMemeriksa = true;
+        try {
+            const res = await fetch(BASE + '/pengajuan/cek-sesi', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            });
+            if (!res.ok) { sedangMemeriksa = false; return; }
+            const data = await res.json();
+
+            // Sesi berakhir
+            if (!data.logged_in) {
+                tampilkanPeringatanSesi('logout');
+                return;
+            }
+
+            // Sesi berganti ke user/role lain
+            const userBerubah = sesiAwal.userId  && String(data.user_id) !== String(sesiAwal.userId);
+            const roleBerubah = sesiAwal.jabatan && data.jabatan         !== sesiAwal.jabatan;
+
+            if (userBerubah || roleBerubah) {
+                tampilkanPeringatanSesi('changed', data);
+            }
+        } catch (e) {
+            // Gagal fetch (offline / server error) — abaikan tanpa alert
+        } finally {
+            sedangMemeriksa = false;
+        }
+    }
+
+    // (a) Tab mendapat fokus kembali setelah disembunyikan
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+            periksaSesiAktif();
+        }
+    });
+
+    // (b) Window mendapat fokus (klik kembali ke tab)
+    window.addEventListener('focus', periksaSesiAktif);
+
+    // (c) Polling setiap 90 detik sebagai fallback (hanya jika tab aktif)
+    setInterval(() => {
+        if (document.visibilityState === 'visible') {
+            periksaSesiAktif();
+        }
+    }, 90_000);
+}
+
+/**
+ * Tampilkan banner peringatan perubahan sesi di atas form.
+ * @param {'logout'|'changed'} jenis
+ * @param {object|null} dataSesi
+ */
+function tampilkanPeringatanSesi(jenis, dataSesi = null) {
+    // Hindari duplikat banner
+    if (document.getElementById('_sesi_banner_otw')) return;
+
+    const banner = document.createElement('div');
+    banner.id = '_sesi_banner_otw';
+    banner.style.cssText = [
+        'position:fixed','top:0','left:0','right:0','z-index:99999',
+        'display:flex','align-items:center','justify-content:center','gap:12px',
+        'padding:12px 20px','font-size:13px','font-weight:600',
+        'box-shadow:0 2px 12px rgba(0,0,0,0.18)',
+        'animation:_fadeSlideDown 0.3s ease',
+    ].join(';');
+
+    if (!document.getElementById('_sesi_banner_style')) {
+        const st = document.createElement('style');
+        st.id = '_sesi_banner_style';
+        st.textContent = `@keyframes _fadeSlideDown{from{opacity:0;transform:translateY(-24px)}to{opacity:1;transform:translateY(0)}}`;
+        document.head.appendChild(st);
+    }
+
+    if (jenis === 'logout') {
+        banner.style.background = '#dc2626';
+        banner.style.color = '#fff';
+        banner.innerHTML = `
+            <svg style="width:18px;height:18px;flex-shrink:0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M5.07 19A10 10 0 1118.93 5 10 10 0 015.07 19z"/></svg>
+            <span>⚠️ Sesi Anda telah berakhir. Halaman ini akan ditutup untuk keamanan data.</span>
+            <button onclick="window.location.href='${getBaseUrl()}/auth'" style="margin-left:8px;padding:4px 14px;border-radius:6px;background:#fff;color:#dc2626;border:none;cursor:pointer;font-weight:700;font-size:12px">Login Ulang</button>`;
+        document.body.prepend(banner);
+        // Auto redirect setelah 4 detik
+        setTimeout(() => { window.location.href = getBaseUrl() + '/auth'; }, 4000);
+
+    } else if (jenis === 'changed') {
+        const namaBarunya  = dataSesi?.nama    || '(pengguna lain)';
+        const roleBarunya  = dataSesi?.jabatan || '(role lain)';
+        banner.style.background = '#d97706';
+        banner.style.color = '#fff';
+        banner.innerHTML = `
+            <svg style="width:18px;height:18px;flex-shrink:0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h6a2 2 0 012 2v1"/></svg>
+            <span>⚠️ Sesi berganti ke akun <strong>${namaBarunya}</strong> (${roleBarunya}). Data di halaman ini mungkin tidak sesuai role Anda.</span>
+            <button onclick="window.location.reload()" style="margin-left:8px;padding:4px 14px;border-radius:6px;background:#fff;color:#d97706;border:none;cursor:pointer;font-weight:700;font-size:12px">Muat Ulang</button>
+            <button onclick="document.getElementById('_sesi_banner_otw')?.remove()" style="margin-left:4px;padding:4px 10px;border-radius:6px;background:rgba(255,255,255,0.2);color:#fff;border:none;cursor:pointer;font-size:12px">✕</button>`;
+        document.body.prepend(banner);
+    }
+}
 
 const stepsMetadata = [
     { title: '1. Aplikasi', sub: 'Sedang dikerjakan', defaultSub: 'Parameter dasar', mainTitle: 'Langkah 1: Aplikasi Pengajuan', desc: 'Konfigurasi parameter dasar plafon dan skema kredit debitur.' },

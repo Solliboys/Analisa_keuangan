@@ -32,12 +32,14 @@ $routes->get('/log/detail/(:num)', 'LogAktivitas::detail/$1');
 $routes->get('/audit/laporan', 'Dashboard::laporanAudit');
 
 // Modul Pengajuan & Analisa Kredit (CAM)
-$routes->group('pengajuan', static function ($routes) {
+$routes->group('pengajuan', ['filter' => 'auth'], static function ($routes) {
     $routes->get('/', 'Pengajuan::index');
     $routes->get('download', 'Pengajuan::download');
     $routes->get('baru', 'Pengajuan::baru');
     $routes->get('edit/(:num)', 'Pengajuan::edit/$1');
     $routes->post('simpan', 'Pengajuan::simpan');
+    $routes->get('cek-sesi', 'Pengajuan::cekSesi');
+    $routes->post('cek-sesi', 'Pengajuan::cekSesi');
     $routes->match(['GET', 'POST'], 'hapus/(:num)', 'Pengajuan::hapus/$1');
     $routes->post('upload-dokumen', 'Pengajuan::uploadDokumen');
     $routes->post('hapus-dokumen', 'Pengajuan::hapusDokumen');
@@ -66,7 +68,7 @@ $routes->group('pengajuan', static function ($routes) {
 });
 
 // Modul Verifikasi SLIK OJK
-$routes->group('slik', static function ($routes) {
+$routes->group('slik', ['filter' => 'auth:petugas_slik,superadmin'], static function ($routes) {
     $routes->get('verifikasi/(:num)', 'Slik::verifikasi/$1');
     $routes->post('simpan', 'Slik::simpan');
     $routes->post('setujui-pengusul/(:num)', 'Slik::setujuiPengusul/$1');
@@ -77,7 +79,7 @@ $routes->group('slik', static function ($routes) {
 });
 
 // Modul Reviewer & Komite Kredit
-$routes->group('reviewer', static function ($routes) {
+$routes->group('reviewer', ['filter' => 'auth:reviewer,superadmin,ceo'], static function ($routes) {
     $routes->get('review/(:num)', 'Reviewer::review/$1');
     $routes->post('simpan-keputusan', 'Reviewer::simpanKeputusan');
     $routes->get('detail-ai/(:num)', 'Reviewer::detailAi/$1');
@@ -90,7 +92,7 @@ $routes->group('reviewer', static function ($routes) {
 });
 
 // Modul Superadmin
-$routes->group('superadmin', static function ($routes) {
+$routes->group('superadmin', ['filter' => 'auth:superadmin'], static function ($routes) {
     $routes->get('/', 'Superadmin::index');
     $routes->get('simulasi', 'Superadmin::simulasi');
     $routes->get('ai_5c', 'Superadmin::ai_5c');
