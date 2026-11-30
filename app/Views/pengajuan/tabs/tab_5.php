@@ -12,7 +12,7 @@
         </div>
         <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200/60">
             <span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
-            Format: PDF, JPG, PNG (Maks 10MB)
+            Format: PDF &amp; Gambar (JPG, PNG, WebP) &bull; Auto-Kompres Ringan
         </span>
     </div>
 
@@ -49,12 +49,12 @@
                 <!-- Area Dropzone / Picker Ringkas -->
                 <div onclick="document.getElementById('fileUploadInput').click()" 
                      class="border border-dashed border-blue-200 hover:border-blue-400 bg-white hover:bg-blue-50/30 rounded-xl p-6 text-center cursor-pointer transition group">
-                    <input type="file" id="fileUploadInput" class="hidden" onchange="uploadBerkasDokumenTab5(this)">
+                    <input type="file" id="fileUploadInput" accept=".pdf,application/pdf,image/jpeg,image/png,image/webp,image/jpg" class="hidden" onchange="uploadBerkasDokumenTab5(this)">
                     <div class="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-2.5 group-hover:scale-105 transition">
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
                     </div>
                     <div class="text-xs font-bold text-slate-700">Pilih Berkas dari Komputer</div>
-                    <div class="text-[11px] text-slate-400 mt-1">PDF, JPG, atau PNG (Maks. 10MB)</div>
+                    <div class="text-[11px] text-slate-400 mt-1">Hanya PDF &amp; Gambar (JPG, PNG, WebP) &bull; Otomatis diperkecil</div>
                 </div>
             </div>
 
@@ -242,16 +242,51 @@ function simpanCatatanDokumen(docId, catatanText) {
 }
 window.simpanCatatanDokumen = simpanCatatanDokumen;
 
-// Handler Upload Berkas Tab 5 (Langsung render tombol hapus di sebelah kiri Lihat File & Textarea Keterangan)
+// Handler Upload Berkas Tab 5 (Hanya PDF & Gambar + Auto-Kompres Ringan)
 async function uploadBerkasDokumenTab5(input) {
     const file = input.files[0];
     if (!file) return;
 
-    if (file.type === 'application/pdf' && file.size > 5 * 1024 * 1024) {
+    const extCheck = (file.name || '').split('.').pop().toLowerCase();
+    const mimeCheck = (file.type || '').toLowerCase();
+    const allowedExts = ['pdf', 'jpg', 'jpeg', 'png', 'webp'];
+    const isPdfFile = (extCheck === 'pdf' || mimeCheck === 'application/pdf');
+    const isImgFile = (['jpg', 'jpeg', 'png', 'webp'].includes(extCheck) || mimeCheck.startsWith('image/'));
+
+    if (!allowedExts.includes(extCheck) && !isPdfFile && !isImgFile) {
         if (typeof showToast === 'function') {
-            showToast('Ukuran file PDF melebihi 5MB. Silakan kompres terlebih dahulu.', 'error');
+            showToast('Hanya format PDF dan Gambar (JPG, PNG, WebP) yang diizinkan.', 'error');
         } else {
-            alert('Ukuran file PDF melebihi 5MB. Silakan kompres terlebih dahulu.');
+            alert('Hanya format PDF dan Gambar (JPG, PNG, WebP) yang diizinkan.');
+        }
+        input.value = '';
+        return;
+    }
+    if (isImgFile && !['jpg', 'jpeg', 'png', 'webp'].includes(extCheck) && mimeCheck && !['image/jpeg', 'image/png', 'image/webp', 'image/jpg'].includes(mimeCheck)) {
+        if (typeof showToast === 'function') {
+            showToast('Hanya format PDF dan Gambar (JPG, PNG, WebP) yang diizinkan.', 'error');
+        } else {
+            alert('Hanya format PDF dan Gambar (JPG, PNG, WebP) yang diizinkan.');
+        }
+        input.value = '';
+        return;
+    }
+
+    if (isPdfFile && file.size > 10 * 1024 * 1024) {
+        if (typeof showToast === 'function') {
+            showToast('Ukuran file PDF melebihi 10MB. Silakan pilih file PDF yang lebih kecil.', 'error');
+        } else {
+            alert('Ukuran file PDF melebihi 10MB. Silakan pilih file PDF yang lebih kecil.');
+        }
+        input.value = '';
+        return;
+    }
+
+    if (!isPdfFile && file.size > 15 * 1024 * 1024) {
+        if (typeof showToast === 'function') {
+            showToast('Ukuran gambar mentah melebihi 15MB.', 'error');
+        } else {
+            alert('Ukuran gambar mentah melebihi 15MB.');
         }
         input.value = '';
         return;
@@ -274,7 +309,7 @@ async function uploadBerkasDokumenTab5(input) {
     }
 
     let finalFile = file;
-    if (typeof compressImageIfNeeded === 'function') {
+    if (!isPdfFile && typeof compressImageIfNeeded === 'function') {
         try {
             finalFile = await compressImageIfNeeded(file);
         } catch (e) {
@@ -283,7 +318,11 @@ async function uploadBerkasDokumenTab5(input) {
     }
 
     if (typeof showToast === 'function') {
-        showToast('Mengunggah dokumen...', 'info');
+        if (!isPdfFile && finalFile.size < file.size) {
+            showToast(`Mengunggah dokumen (dikompres menjadi ${(finalFile.size / 1024).toFixed(1)} KB)...`, 'info');
+        } else {
+            showToast('Mengunggah & mengoptimalkan dokumen...', 'info');
+        }
     }
 
     const kategoriSelect = document.getElementById('kategoriUpload');

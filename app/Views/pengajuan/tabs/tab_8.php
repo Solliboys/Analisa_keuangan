@@ -87,36 +87,28 @@
                             // 1. Coba ambil dari file_rekening baris
                             $rowFileRekening = !empty($r['file_rekening']) ? $r['file_rekening'] : ($kredit['berkas_rekening_koran'] ?? '');
 
-                            // 2. Jika kosong, telusuri dokumen terunggah di Tab 5 (kategori Rekening Koran atau nama file rekening)
+                            // 2. Jika kosong, telusuri dokumen terunggah di Tab 5 khusus berkas Rekening Koran / Mutasi
                             if (empty($rowFileRekening) && !empty($dokumen) && is_array($dokumen)) {
                                 foreach ($dokumen as $doc) {
                                     $kat = strtolower($doc['kategori_dokumen'] ?? '');
                                     $namaF = strtolower($doc['nama_file_asli'] ?? '');
                                     $pathF = $doc['path_file'] ?? ($doc['file_path'] ?? '');
-                                    if (!empty($pathF) && (strpos($kat, 'rekening') !== false || strpos($namaF, 'rekening') !== false || strpos($namaF, 'mutasi') !== false || strpos($namaF, 'mandiri') !== false || strpos($namaF, 'bca') !== false || strpos($namaF, 'bri') !== false || strpos($namaF, 'bni') !== false)) {
+                                    if (!empty($pathF) && (strpos($kat, 'rekening') !== false || strpos($namaF, 'rekening') !== false || strpos($namaF, 'mutasi') !== false || strpos($namaF, 'koran') !== false)) {
                                         $rowFileRekening = $pathF;
                                         break;
                                     }
                                 }
-                                if (empty($rowFileRekening)) {
-                                    foreach ($dokumen as $doc) {
-                                        $namaF = strtolower($doc['nama_file_asli'] ?? '');
-                                        $tipeF = strtolower($doc['tipe_file'] ?? '');
-                                        $pathF = $doc['path_file'] ?? ($doc['file_path'] ?? '');
-                                        if (!empty($pathF) && (strpos($namaF, '.pdf') !== false || strpos($tipeF, 'pdf') !== false)) {
-                                            $rowFileRekening = $pathF;
-                                            break;
-                                        }
-                                    }
-                                }
                             }
 
-                            if (!empty($rowFileRekening)) {
-                                $rowFileUrl = (strpos($rowFileRekening, 'http') === 0)
-                                    ? $rowFileRekening
-                                    : base_url('pengajuan/stream-berkas?file=' . urlencode($rowFileRekening));
+                            $streamQs = http_build_query(array_filter([
+                                'file'        => $rowFileRekening,
+                                'kredit_id'   => $kredit['kredit_id'] ?? '',
+                                'rekening_id' => $rekIdVal,
+                            ], static fn($v) => $v !== '' && $v !== null));
+                            if (!empty($rowFileRekening) && strpos($rowFileRekening, 'http') === 0) {
+                                $rowFileUrl = $rowFileRekening;
                             } else {
-                                $rowFileUrl = base_url('pengajuan/stream-berkas?kredit_id=' . ($kredit['kredit_id'] ?? '') . '&rekening_id=' . $rekIdVal);
+                                $rowFileUrl = base_url('pengajuan/stream-berkas?' . $streamQs);
                             }
                         ?>
                         <tr class="rekening-item hover:bg-slate-50/80 transition" data-rek-index="<?= $idx ?>" data-rek-id="<?= esc($rekIdVal) ?>">
@@ -207,6 +199,11 @@
                 </div>
             </div>
             <div class="flex items-center gap-2">
+                <input type="file" id="inputReuploadPdfRekening" accept=".pdf,application/pdf,image/jpeg,image/png,image/webp" class="hidden" onchange="handleReuploadPdfRekeningDariModal(this)">
+                <button type="button" id="btnReuploadPdfRekening" onclick="document.getElementById('inputReuploadPdfRekening').click()" class="px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition inline-flex items-center gap-1.5 cursor-pointer" title="Unggah &amp; tautkan ulang file PDF/Gambar rekening koran ke baris ini">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                    <span>Unggah Ulang PDF</span>
+                </button>
                 <a id="btnBukaTabBaruPdf" href="#" target="_blank" class="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg transition inline-flex items-center gap-1.5" title="Buka berkas di tab baru browser">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
                     <span>Tab Baru ↗</span>

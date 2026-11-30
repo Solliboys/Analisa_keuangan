@@ -140,10 +140,9 @@ if (!empty($slik) && is_array($slik)) {
 }
 
 
-$isSuperadmin = (strtolower(session()->get('jabatan') ?? '') === 'superadmin');
 $isPetugasSlikRole = (strpos(strtolower(session()->get('jabatan') ?? ''), 'slik') !== false);
 $petugasSlikAktif = (int)($pengaturan_sistem['petugas_slik_aktif'] ?? (($pengaturan_sistem['ijin_pengusul_isi_slik'] ?? 1) == 0 ? 1 : 0));
-$canEditSlik = ($isSuperadmin || $isPetugasSlikRole || ($petugasSlikAktif === 0));
+$canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
 ?>
 <div id="tab-6" class="tab-panel bg-white rounded-lg border border-slate-200 p-4 sm:p-7">
     <!-- Hidden sync inputs for form submission -->
@@ -171,10 +170,12 @@ $canEditSlik = ($isSuperadmin || $isPetugasSlikRole || ($petugasSlikAktif === 0)
                 <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4v16m8-8H4"></path></svg>
                 <span>Tambah SLIK</span>
             </button>
-            <button type="button" onclick="konfirmasiKirimPengajuanKePetugasSlik()" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap shadow-xs" title="Ajukan / Kirim permohonan SLIK ke antrean kerja Petugas SLIK OJK">
-                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>
-                <span id="textBtnKirimSlikHeader"><?= ($statusSlikVal === 'Menunggu Pengecekan') ? 'Antrean Petugas SLIK' : 'Ajukan ke Petugas SLIK' ?></span>
-            </button>
+            <?php if ($petugasSlikAktif === 1): ?>
+                <button type="button" onclick="konfirmasiKirimPengajuanKePetugasSlik()" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap shadow-xs" title="Ajukan / Kirim permohonan SLIK ke antrean kerja Petugas SLIK OJK">
+                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>
+                    <span id="textBtnKirimSlikHeader"><?= ($statusSlikVal === 'Menunggu Pengecekan') ? 'Antrean Petugas SLIK' : 'Ajukan ke Petugas SLIK' ?></span>
+                </button>
+            <?php endif; ?>
             <?php if ($canEditSlik): ?>
                 <button type="button" onclick="exportTxtPermohonanSlik()" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap" title="Export Berkas TXT Permohonan SLIK OJK (Otomatis dari data terpilih)">
                     <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
@@ -185,7 +186,7 @@ $canEditSlik = ($isSuperadmin || $isPetugasSlikRole || ($petugasSlikAktif === 0)
     </div>
 
     <!-- Alert Status Alur Petugas SLIK vs Pengusul -->
-    <?php if (!$canEditSlik): ?>
+    <?php if ($petugasSlikAktif === 1 && !$isPetugasSlikRole): ?>
         <div class="mb-5 p-3.5 sm:p-4 rounded-lg bg-amber-50/90 border border-amber-200 text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3" id="bannerAlurPetugasSlik">
             <div class="flex items-start gap-3 min-w-0">
                 <div class="w-8 h-8 rounded-md bg-amber-100 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
@@ -193,15 +194,15 @@ $canEditSlik = ($isSuperadmin || $isPetugasSlikRole || ($petugasSlikAktif === 0)
                 </div>
                 <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-1.5">
-                        <h4 class="font-bold text-xs uppercase tracking-wide text-amber-900">Alur Verifikasi: Petugas SLIK OJK Terpusat</h4>
+                        <h4 class="font-bold text-xs uppercase tracking-wide text-amber-900">Alur Verifikasi: Petugas SLIK OJK Aktif</h4>
                         <span id="badgeAlertSlik" class="text-[10px] font-semibold px-2 py-0.5 rounded whitespace-nowrap shrink-0 <?= ($statusSlikVal === 'Menunggu Pengecekan') ? 'bg-blue-100 text-blue-800' : 'bg-amber-200/80 text-amber-900' ?>">
-                            <?= ($statusSlikVal === 'Menunggu Pengecekan') ? 'Antrean Petugas SLIK' : 'Verifikator Resmi (SOP Ketat)' ?>
+                            <?= ($statusSlikVal === 'Menunggu Pengecekan') ? 'Antrean Petugas SLIK' : 'Petugas SLIK Aktif (Upload Hasil Terkunci)' ?>
                         </span>
                     </div>
                     <p id="deskripsiAlertSlik" class="text-[11px] text-amber-800 mt-1 leading-relaxed">
                         <?= ($statusSlikVal === 'Menunggu Pengecekan')
-                            ? 'Permohonan SLIK debitur telah berhasil dikirimkan ke <strong>Petugas Verifikator SLIK OJK</strong>. Anda dapat langsung melanjutkan pengisian formulir ke tahap berikutnya tanpa terhambat.'
-                            : 'Pemeriksaan riwayat fasilitas kredit debitur ditangani oleh <strong>Petugas SLIK OJK</strong>. Silakan periksa data permohonan debitur di bawah, lalu klik <strong>Kirim ke Petugas SLIK</strong> untuk memproses penarikan iDeb resmi.'
+                            ? 'Permohonan SLIK debitur telah berhasil dikirimkan ke <strong>Petugas Verifikator SLIK OJK</strong>. Penguploadan hasil PDF/TXT dilakukan langsung oleh Petugas SLIK.'
+                            : 'Pemeriksaan dan penguploadan hasil SLIK ditangani oleh <strong>Petugas SLIK OJK</strong>. Silakan periksa data permohonan di bawah lalu klik <strong>Ajukan ke Petugas SLIK</strong>.'
                         ?>
                     </p>
                 </div>
@@ -209,7 +210,7 @@ $canEditSlik = ($isSuperadmin || $isPetugasSlikRole || ($petugasSlikAktif === 0)
             <div class="shrink-0 flex items-center gap-2">
                 <button type="button" onclick="konfirmasiKirimPengajuanKePetugasSlik()" class="w-full sm:w-auto px-3.5 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-md text-xs font-semibold transition cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap shadow-xs">
                     <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>
-                    <span id="btnAksiBannerSlik"><?= ($statusSlikVal === 'Menunggu Pengecekan') ? 'Kirim Ulang ke Petugas' : 'Kirim ke Petugas SLIK' ?></span>
+                    <span id="btnAksiBannerSlik"><?= ($statusSlikVal === 'Menunggu Pengecekan') ? 'Kirim Ulang ke Petugas' : 'Ajukan ke Petugas SLIK' ?></span>
                 </button>
             </div>
         </div>
@@ -221,24 +222,15 @@ $canEditSlik = ($isSuperadmin || $isPetugasSlikRole || ($petugasSlikAktif === 0)
                 </div>
                 <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-1.5">
-                        <h4 class="font-bold text-xs uppercase tracking-wide text-emerald-900">Mode Fleksibel Pengusul (Single AO)</h4>
-                        <span id="badgeAlertSlik" class="text-[10px] font-semibold px-2 py-0.5 rounded <?= ($statusSlikVal === 'Menunggu Pengecekan') ? 'bg-blue-100 text-blue-800 border border-blue-200' : 'bg-emerald-100 text-emerald-800 border border-emerald-200' ?> whitespace-nowrap shrink-0">
-                            <?= ($statusSlikVal === 'Menunggu Pengecekan') ? 'Antrean Petugas SLIK' : 'Petugas SLIK Nonaktif' ?>
+                        <h4 class="font-bold text-xs uppercase tracking-wide text-emerald-900">Mode Mandiri Pengusul (Petugas SLIK Nonaktif)</h4>
+                        <span id="badgeAlertSlik" class="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200 whitespace-nowrap shrink-0">
+                            Proses Upload Hasil Aktif
                         </span>
                     </div>
                     <p id="deskripsiAlertSlik" class="text-[11px] text-emerald-800 mt-1.5 leading-relaxed">
-                        <?= ($statusSlikVal === 'Menunggu Pengecekan')
-                            ? 'Permohonan SLIK debitur telah diteruskan ke antrean <strong>Petugas Verifikator SLIK OJK</strong>. Anda juga tetap dapat memproses atau mengunggah hasil SLIK secara mandiri.'
-                            : 'Pengusul dapat <strong>langsung menginput hasil kolektibilitas, mengunggah berkas PDF/TXT hasil penarikan SLIK</strong>, dan mengelola rincian pinjaman secara mandiri, atau dapat mengajukan ke <strong>Petugas SLIK</strong> melalui tombol di samping.'
-                        ?>
+                        Petugas SLIK sedang nonaktif. Pengusul dapat langsung memproses dan mengunggah berkas hasil <strong>PDF/TXT SLIK</strong> melalui tombol <strong>Proses &rarr; Proses (Upload Hasil)</strong> pada tabel di bawah.
                     </p>
                 </div>
-            </div>
-            <div class="shrink-0 flex items-center gap-2">
-                <button type="button" onclick="konfirmasiKirimPengajuanKePetugasSlik()" class="w-full sm:w-auto px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-xs font-semibold transition cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap shadow-xs">
-                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>
-                    <span id="btnAksiBannerSlik"><?= ($statusSlikVal === 'Menunggu Pengecekan') ? 'Kirim Ulang ke Petugas' : 'Ajukan ke Petugas SLIK' ?></span>
-                </button>
             </div>
         </div>
     <?php endif; ?>

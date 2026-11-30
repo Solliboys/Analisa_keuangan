@@ -369,26 +369,18 @@ class Pengajuan extends BaseController
             }
         } catch (\Throwable $e) {}
 
-        // Auto-link file_rekening jika kosong di kredit_rekening
+        // Auto-link file_rekening jika kosong di kredit_rekening (hanya jika berkas rekening fisik benar-benar ada)
         $rekeningList = $this->rekeningModel->where('kredit_id', $id)->findAll();
         $dokumenList  = $this->dokumenModel->where('kredit_id', $id)->findAll();
         $globalFileRk = $kredit['berkas_rekening_koran'] ?? '';
-        $candidateFile = $globalFileRk;
+        $candidateFile = ($globalFileRk !== '' && $this->resolveBerkasPath($globalFileRk) !== null) ? $globalFileRk : '';
         if (empty($candidateFile) && !empty($dokumenList)) {
             foreach ($dokumenList as $doc) {
                 $kat = strtolower($doc['kategori_dokumen'] ?? '');
                 $namaF = strtolower($doc['nama_file_asli'] ?? '');
                 $pathF = $doc['path_file'] ?? '';
-                if (!empty($pathF) && (strpos($kat, 'rekening') !== false || strpos($namaF, 'rekening') !== false || strpos($namaF, 'mutasi') !== false)) {
-                    $candidateFile = $pathF;
-                    break;
-                }
-            }
-            if (empty($candidateFile)) {
-                foreach ($dokumenList as $doc) {
-                    $namaF = strtolower($doc['nama_file_asli'] ?? '');
-                    $pathF = $doc['path_file'] ?? '';
-                    if (!empty($pathF) && strpos($namaF, '.pdf') !== false) {
+                if (!empty($pathF) && (strpos($kat, 'rekening') !== false || strpos($namaF, 'rekening') !== false || strpos($namaF, 'mutasi') !== false || strpos($namaF, 'koran') !== false)) {
+                    if ($this->resolveBerkasPath($pathF) !== null) {
                         $candidateFile = $pathF;
                         break;
                     }
@@ -1000,15 +992,52 @@ class Pengajuan extends BaseController
             }
         } catch (\Throwable $e) {}
 
+        // Simpan peta file_rekening lama agar tidak hilang menjadi kosong saat Simpan Draft
+        $existingRows = $this->rekeningModel->where('kredit_id', $kreditId)->findAll();
+        $mapByKey = [];
+        $mapByBank = [];
+        $mapByIdx = [];
+        foreach ($existingRows as $exIdx => $exRow) {
+            $exFile = trim((string)($exRow['file_rekening'] ?? ''));
+            if ($exFile === '') continue;
+            $norekKey = strtolower(trim((string)($exRow['nomor_rekening'] ?? '')));
+            $bankKey  = strtolower(trim((string)($exRow['nama_bank'] ?? '')));
+            if ($norekKey !== '' && $bankKey !== '') {
+                $mapByKey[$norekKey . '|' . $bankKey] = $exFile;
+            }
+            if ($bankKey !== '' && !isset($mapByBank[$bankKey])) {
+                $mapByBank[$bankKey] = $exFile;
+            }
+            $mapByIdx[$exIdx] = $exFile;
+        }
+
         $this->rekeningModel->where('kredit_id', $kreditId)->delete();
         $rekCols = $this->rekeningModel->db->getFieldNames('kredit_rekening');
+        $lastValidFilePath = '';
         if (isset($input['rekening']) && is_array($input['rekening'])) {
+            $rowIdx = 0;
             foreach ($input['rekening'] as $row) {
                 if (empty($row['nama_bank'])) continue;
                 $saldoAwal = $this->cleanNumber($row['saldo_awal'] ?? 0);
                 $credit    = $this->cleanNumber($row['total_mutasi_kredit'] ?? 0);
                 $debit     = $this->cleanNumber($row['total_mutasi_debit'] ?? 0);
                 $months    = max(1, (int)($row['jumlah_bulan'] ?? 6));
+
+                $filePathRow = trim((string)($row['file_rekening'] ?? ''));
+                if ($filePathRow === '') {
+                    $norekKey = strtolower(trim((string)($row['nomor_rekening'] ?? '')));
+                    $bankKey  = strtolower(trim((string)($row['nama_bank'] ?? '')));
+                    if ($norekKey !== '' && $bankKey !== '' && isset($mapByKey[$norekKey . '|' . $bankKey])) {
+                        $filePathRow = $mapByKey[$norekKey . '|' . $bankKey];
+                    } elseif ($bankKey !== '' && isset($mapByBank[$bankKey])) {
+                        $filePathRow = $mapByBank[$bankKey];
+                    } elseif (isset($mapByIdx[$rowIdx])) {
+                        $filePathRow = $mapByIdx[$rowIdx];
+                    }
+                }
+                if ($filePathRow !== '') {
+                    $lastValidFilePath = $filePathRow;
+                }
 
                 $dataRek = [
                     'kredit_id'           => $kreditId,
@@ -1022,13 +1051,24 @@ class Pengajuan extends BaseController
                     'jumlah_bulan'        => $months,
                     'rata_rata_kredit'    => round($credit / $months, 2),
                     'rata_rata_debit'     => round($debit / $months, 2),
-                    'file_rekening'       => $row['file_rekening'] ?? ''
+                    'file_rekening'       => $filePathRow
                 ];
                 if (!empty($rekCols)) {
                     $dataRek = array_intersect_key($dataRek, array_flip($rekCols));
                 }
                 $this->rekeningModel->insert($dataRek);
+                $rowIdx++;
             }
+        }
+
+        if ($lastValidFilePath !== '') {
+            try {
+                if ($this->kreditModel->db->fieldExists('berkas_rekening_koran', 'kredit')) {
+                    $this->db->table('kredit')->where('kredit_id', $kreditId)->update([
+                        'berkas_rekening_koran' => $lastValidFilePath
+                    ]);
+                }
+            } catch (\Throwable $e) {}
         }
     }
 
@@ -1620,10 +1660,28 @@ class Pengajuan extends BaseController
             return $this->response->setJSON(['status' => false, 'message' => 'File tidak valid']);
         }
 
-        $allowedExt = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'doc', 'docx', 'xls', 'xlsx', 'txt'];
-        $clientExt = strtolower($file->getClientExtension() ?: $file->guessExtension() ?: '');
-        if (!in_array($clientExt, $allowedExt, true) || $file->getSize() > 15 * 1024 * 1024) {
-            return $this->response->setJSON(['status' => false, 'message' => 'Format file tidak diizinkan (hanya PDF/Gambar/Dokumen maks 15 MB)']);
+        $allowedExt  = ['pdf', 'jpg', 'jpeg', 'png', 'webp'];
+        $allowedMime = ['application/pdf', 'application/x-pdf', 'image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+        $clientExt   = strtolower($file->getClientExtension() ?: $file->guessExtension() ?: '');
+        $actualMime  = strtolower($file->getMimeType() ?: $file->getClientMimeType() ?: '');
+
+        if (!in_array($clientExt, $allowedExt, true)) {
+            return $this->response->setJSON([
+                'status'  => false,
+                'message' => 'Format file tidak diizinkan. Hanya boleh mengunggah PDF atau Gambar (JPG, PNG, WebP).'
+            ]);
+        }
+        if ($actualMime !== '' && $actualMime !== 'application/octet-stream' && !in_array($actualMime, $allowedMime, true)) {
+            return $this->response->setJSON([
+                'status'  => false,
+                'message' => 'Format file tidak diizinkan. Hanya boleh mengunggah PDF atau Gambar (JPG, PNG, WebP).'
+            ]);
+        }
+        if ($clientExt === 'pdf' && $file->getSize() > 10 * 1024 * 1024) {
+            return $this->response->setJSON(['status' => false, 'message' => 'Ukuran file PDF maksimal 10 MB']);
+        }
+        if ($file->getSize() > 15 * 1024 * 1024) {
+            return $this->response->setJSON(['status' => false, 'message' => 'Ukuran file melebihi batas maksimal 15 MB']);
         }
 
         $folder = FCPATH . 'uploads/dokumen/';
@@ -1637,7 +1695,7 @@ class Pengajuan extends BaseController
 
         // Server-side image optimization / compression jika ekstensi gambar
         $ext = strtolower(pathinfo($newName, PATHINFO_EXTENSION));
-        if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp']) && function_exists('imagecreatefromstring')) {
+        if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true) && function_exists('imagecreatefromstring')) {
             try {
                 $imageInfo = @getimagesize($destPath);
                 if ($imageInfo) {
@@ -1645,26 +1703,32 @@ class Pengajuan extends BaseController
                     if ($src) {
                         $width  = imagesx($src);
                         $height = imagesy($src);
-                        $maxDim = 1600;
+                        $maxDim = 1280;
                         if ($width > $maxDim || $height > $maxDim) {
                             $ratio = min($maxDim / $width, $maxDim / $height);
-                            $newW  = (int)round($width * $ratio);
-                            $newH  = (int)round($height * $ratio);
+                            $newW  = max(1, (int)round($width * $ratio));
+                            $newH  = max(1, (int)round($height * $ratio));
                             $dst   = imagecreatetruecolor($newW, $newH);
-                            if ($ext === 'png') {
+                            if ($ext === 'png' || $ext === 'webp') {
                                 imagealphablending($dst, false);
                                 imagesavealpha($dst, true);
                             }
                             imagecopyresampled($dst, $src, 0, 0, 0, 0, $newW, $newH, $width, $height);
                             if ($ext === 'png') {
-                                imagepng($dst, $destPath, 7);
+                                imagepng($dst, $destPath, 9);
+                            } elseif ($ext === 'webp' && function_exists('imagewebp')) {
+                                imagewebp($dst, $destPath, 72);
                             } else {
-                                imagejpeg($dst, $destPath, 75);
+                                imagejpeg($dst, $destPath, 72);
                             }
                             imagedestroy($dst);
                         } else {
                             if ($ext === 'jpg' || $ext === 'jpeg') {
-                                imagejpeg($src, $destPath, 75);
+                                imagejpeg($src, $destPath, 72);
+                            } elseif ($ext === 'webp' && function_exists('imagewebp')) {
+                                imagewebp($src, $destPath, 72);
+                            } elseif ($ext === 'png') {
+                                imagepng($src, $destPath, 9);
                             }
                         }
                         imagedestroy($src);
@@ -1673,15 +1737,40 @@ class Pengajuan extends BaseController
             } catch (\Throwable $e) {
                 // Biarkan file asli jika terjadi kendala pada GD
             }
+        } elseif ($ext === 'pdf' && is_file($destPath) && filesize($destPath) > 300 * 1024 && function_exists('exec')) {
+            // Optimasi PDF sisi server jika Ghostscript (gs / gswin64c) tersedia di environment
+            try {
+                $gsBin = '';
+                foreach (['gs', 'gswin64c', 'gswin32c'] as $candBin) {
+                    $checkCmd = stripos(PHP_OS, 'WIN') === 0 ? "where $candBin 2>NUL" : "command -v $candBin 2>/dev/null";
+                    $found = [];
+                    @exec($checkCmd, $found, $rc);
+                    if ($rc === 0 && !empty($found[0])) {
+                        $gsBin = trim($found[0]);
+                        break;
+                    }
+                }
+                if ($gsBin !== '') {
+                    $tmpOut = $destPath . '.tmp.pdf';
+                    $cmd = escapeshellarg($gsBin) . ' -sDEVICE=pdfwrite -dCompatibilityLevel=1.4 -dPDFSETTINGS=/ebook -dNOPAUSE -dQUIET -dBATCH -sOutputFile=' . escapeshellarg($tmpOut) . ' ' . escapeshellarg($destPath);
+                    @exec($cmd, $gsOut, $gsRc);
+                    if ($gsRc === 0 && is_file($tmpOut) && filesize($tmpOut) > 1024 && filesize($tmpOut) < filesize($destPath)) {
+                        @rename($tmpOut, $destPath);
+                    } elseif (is_file($tmpOut)) {
+                        @unlink($tmpOut);
+                    }
+                }
+            } catch (\Throwable $e) {}
         }
 
+        $finalBytes = is_file($destPath) ? (int)filesize($destPath) : (int)$file->getSize();
         $catatan = trim($this->request->getPost('catatan') ?? '');
         $docId = $this->dokumenModel->insert([
             'kredit_id'        => $kreditId,
             'kategori_dokumen' => $kategori,
             'nama_file_asli'   => $file->getClientName(),
             'path_file'        => 'uploads/dokumen/' . $newName,
-            'ukuran_file_bytes'=> file_exists($destPath) ? filesize($destPath) : $file->getSize(),
+            'ukuran_file_bytes'=> $finalBytes,
             'tipe_file'        => $file->getClientMimeType(),
             'catatan_dokumen'  => $catatan ?: $kategori
         ]);
@@ -1692,7 +1781,7 @@ class Pengajuan extends BaseController
             'nama_file'  => $file->getClientName(),
             'kategori'   => $kategori,
             'catatan'    => $catatan ?: $kategori,
-            'ukuran_kb'  => number_format($file->getSize() / 1024, 1),
+            'ukuran_kb'  => number_format($finalBytes / 1024, 1),
             'path'       => base_url('uploads/dokumen/' . $newName)
         ]);
     }
@@ -1709,11 +1798,20 @@ class Pengajuan extends BaseController
             return $this->response->setJSON(['status' => false, 'message' => 'Dokumen tidak ditemukan']);
         }
 
-        // Hapus file fisik jika ada
+        // Hapus file fisik hanya jika tidak sedang direferensikan di kredit_rekening (Tab 8)
         if (!empty($doc['path_file'])) {
-            $filePath = FCPATH . $doc['path_file'];
-            if (file_exists($filePath) && is_file($filePath)) {
-                @unlink($filePath);
+            $stillUsedInRekening = 0;
+            try {
+                if ($this->rekeningModel->db->fieldExists('file_rekening', 'kredit_rekening')) {
+                    $stillUsedInRekening = $this->rekeningModel->where('file_rekening', $doc['path_file'])->countAllResults();
+                }
+            } catch (\Throwable $e) {}
+
+            if ($stillUsedInRekening === 0) {
+                $filePath = $this->resolveBerkasPath($doc['path_file']) ?? (FCPATH . $doc['path_file']);
+                if (file_exists($filePath) && is_file($filePath)) {
+                    @unlink($filePath);
+                }
             }
         }
 
@@ -2473,8 +2571,9 @@ class Pengajuan extends BaseController
             }
             $hasPreContent = (mb_strlen($preExtractedText) >= 40) || !empty($preExtractedImages);
 
-            $file       = $this->request->getFile('file_rekening');
+            $file         = $this->request->getFile('file_rekening');
             $hasValidFile = ($file && $file->isValid() && !$file->hasMoved());
+            $fileUploadError = ($file && !$file->isValid()) ? $file->getErrorString() : '';
 
             if (!$hasValidFile && !$hasPreContent) {
                 return $this->response->setJSON([
@@ -2487,6 +2586,7 @@ class Pengajuan extends BaseController
             $fullPath   = '';
             $clientName = trim((string)($this->request->getPost('file_name_hint') ?? 'rekening_koran.pdf'));
             $clientMime = 'application/pdf';
+            $kreditId   = $this->request->getPost('kredit_id');
 
             if ($hasValidFile) {
                 $clientName = $file->getClientName();
@@ -2520,12 +2620,12 @@ class Pengajuan extends BaseController
                     $fullPath = $targetDir . '/' . $newName;
                 }
 
-                $kreditId = $this->request->getPost('kredit_id');
                 if ($kreditId && $filePath !== '') {
                     try {
-                        $cols = $this->kreditModel->db->getFieldNames('kredit');
-                        if (is_array($cols) && in_array('berkas_rekening_koran', $cols)) {
-                            $this->kreditModel->update($kreditId, ['berkas_rekening_koran' => $filePath]);
+                        if ($this->kreditModel->db->fieldExists('berkas_rekening_koran', 'kredit')) {
+                            $this->db->table('kredit')->where('kredit_id', $kreditId)->update([
+                                'berkas_rekening_koran' => $filePath
+                            ]);
                         }
                     } catch (\Throwable $e) {}
 
@@ -2547,15 +2647,24 @@ class Pengajuan extends BaseController
             $aiService = new \App\Services\GeminiAiService();
             $res = $aiService->ekstrakRekeningKoran($fullPath, $clientMime, $preExtractedText, $preExtractedImages);
 
-            $streamFileUrl = $filePath !== '' ? base_url('pengajuan/stream-berkas?file=' . urlencode($filePath)) : '';
+            $streamFileUrl = '';
+            if ($filePath !== '') {
+                $qs = http_build_query(array_filter([
+                    'file'      => $filePath,
+                    'kredit_id' => $kreditId ?: null,
+                ], static fn($v) => $v !== '' && $v !== null));
+                $streamFileUrl = base_url('pengajuan/stream-berkas?' . $qs);
+            }
 
             return $this->response->setJSON([
-                'status'    => $res['status'] ?? true,
-                'message'   => $res['message'] ?? 'Ekstraksi rekening koran berhasil',
-                'file_path' => $filePath,
-                'file_name' => $clientName,
-                'file_url'  => $streamFileUrl,
-                'data'      => $res['data'] ?? []
+                'status'            => $res['status'] ?? true,
+                'message'           => $res['message'] ?? 'Ekstraksi rekening koran berhasil',
+                'file_path'         => $filePath,
+                'file_saved'        => ($filePath !== ''),
+                'file_upload_error' => $fileUploadError,
+                'file_name'         => $clientName,
+                'file_url'          => $streamFileUrl,
+                'data'              => $res['data'] ?? []
             ]);
         } catch (\Throwable $err) {
             return $this->response->setJSON([
@@ -2600,33 +2709,15 @@ class Pengajuan extends BaseController
             }
             $kreditId   = $this->request->getPost('kredit_id');
             $rekeningId = $this->request->getPost('rekening_id');
-            if ($kreditId) {
-                try {
-                    $cols = $this->kreditModel->db->getFieldNames('kredit');
-                    if (is_array($cols) && in_array('berkas_rekening_koran', $cols)) {
-                        $this->kreditModel->update($kreditId, ['berkas_rekening_koran' => $filePath]);
-                    }
-                } catch (\Throwable $e) {}
+            $nomorRek   = trim((string)($this->request->getPost('nomor_rekening') ?? ''));
+            $this->tautkanFileRekeningKeDatabase($kreditId, $rekeningId, $nomorRek, $filePath, $file->getClientName(), $file->getSize(), $file->getClientMimeType(), 'Rekening Koran (Diunggah Langsung dari Modal)');
 
-                // Simpan juga ke kredit_dokumen agar langsung tampil di Tab 5 Dokumen
-                try {
-                    $this->dokumenModel->insert([
-                        'kredit_id'         => $kreditId,
-                        'kategori_dokumen'  => 'Rekening Koran',
-                        'nama_file_asli'    => $file->getClientName(),
-                        'path_file'         => $filePath,
-                        'ukuran_file_bytes' => $file->getSize(),
-                        'tipe_file'         => $file->getClientMimeType(),
-                        'catatan_dokumen'   => 'Rekening Koran (Diunggah Langsung dari Modal)'
-                    ]);
-                } catch (\Throwable $e) {}
-            }
-            if ($rekeningId) {
-                try {
-                    $this->rekeningModel->update($rekeningId, ['file_rekening' => $filePath]);
-                } catch (\Throwable $e) {}
-            }
-            $streamFileUrl = base_url('pengajuan/stream-berkas?file=' . urlencode($filePath));
+            $qs = http_build_query(array_filter([
+                'file'        => $filePath,
+                'kredit_id'   => $kreditId ?: null,
+                'rekening_id' => $rekeningId ?: null,
+            ], static fn($v) => $v !== '' && $v !== null));
+            $streamFileUrl = base_url('pengajuan/stream-berkas?' . $qs);
             return $this->response->setJSON([
                 'status'    => true,
                 'file_path' => $filePath,
@@ -2635,6 +2726,153 @@ class Pengajuan extends BaseController
             ]);
         } catch (\Throwable $e) {
             return $this->response->setJSON(['status' => false, 'message' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Unggah berkas Rekening Koran secara bertahap (chunk base64 <= 800KB per request)
+     * agar PDF besar tetap tersimpan permanen meski ada batas upload_max_filesize / post_max_size.
+     */
+    public function uploadFileRekeningChunk()
+    {
+        try {
+            if (!session()->get('logged_in')) {
+                return $this->response->setStatusCode(401)->setJSON(['status' => false, 'message' => 'Unauthorized']);
+            }
+
+            $uploadId    = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($this->request->getPost('upload_id') ?? ''));
+            $chunkIndex  = (int)($this->request->getPost('chunk_index') ?? -1);
+            $totalChunks = (int)($this->request->getPost('total_chunks') ?? 0);
+            $fileName    = trim((string)($this->request->getPost('file_name') ?? 'rekening_koran.pdf'));
+            $chunkData   = (string)($this->request->getPost('chunk_data') ?? '');
+            $kreditId    = $this->request->getPost('kredit_id');
+            $rekeningId  = $this->request->getPost('rekening_id');
+            $nomorRek    = trim((string)($this->request->getPost('nomor_rekening') ?? ''));
+
+            if ($uploadId === '' || $chunkIndex < 0 || $totalChunks <= 0 || $totalChunks > 40 || $chunkIndex >= $totalChunks || $chunkData === '') {
+                return $this->response->setJSON(['status' => false, 'message' => 'Parameter chunk tidak valid.']);
+            }
+
+            $ext = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+            if (!in_array($ext, ['pdf', 'jpg', 'jpeg', 'png', 'webp'], true)) {
+                return $this->response->setJSON(['status' => false, 'message' => 'Format file tidak didukung.']);
+            }
+
+            $decoded = base64_decode($chunkData, true);
+            if ($decoded === false || strlen($decoded) > 1024 * 1024) {
+                return $this->response->setJSON(['status' => false, 'message' => 'Data potongan berkas tidak valid.']);
+            }
+
+            $tmpDir = WRITEPATH . 'uploads/tmp_rek_chunks/';
+            if (!is_dir($tmpDir)) {
+                @mkdir($tmpDir, 0777, true);
+            }
+            $partPath = $tmpDir . $uploadId . '_' . $chunkIndex . '.part';
+            if (file_put_contents($partPath, $decoded) === false) {
+                return $this->response->setJSON(['status' => false, 'message' => 'Gagal menyimpan potongan berkas.']);
+            }
+
+            if ($chunkIndex < $totalChunks - 1) {
+                return $this->response->setJSON(['status' => true, 'completed' => false, 'chunk_index' => $chunkIndex]);
+            }
+
+            // Gabungkan semua potongan di chunk terakhir
+            $targetDir = FCPATH . 'uploads/rekening_koran';
+            if (!is_dir($targetDir)) {
+                @mkdir($targetDir, 0777, true);
+            }
+            $newName  = bin2hex(random_bytes(12)) . '.' . $ext;
+            $fullPath = $targetDir . '/' . $newName;
+            $filePath = 'uploads/rekening_koran/' . $newName;
+
+            $outHandle = @fopen($fullPath, 'wb');
+            if (!$outHandle) {
+                $targetDir = WRITEPATH . 'uploads/rekening_koran';
+                if (!is_dir($targetDir)) {
+                    @mkdir($targetDir, 0777, true);
+                }
+                $fullPath = $targetDir . '/' . $newName;
+                $filePath = 'writable/uploads/rekening_koran/' . $newName;
+                $outHandle = @fopen($fullPath, 'wb');
+            }
+            if (!$outHandle) {
+                return $this->response->setJSON(['status' => false, 'message' => 'Gagal membuat file tujuan di server.']);
+            }
+
+            for ($i = 0; $i < $totalChunks; $i++) {
+                $pFile = $tmpDir . $uploadId . '_' . $i . '.part';
+                if (!is_file($pFile)) {
+                    fclose($outHandle);
+                    @unlink($fullPath);
+                    return $this->response->setJSON(['status' => false, 'message' => 'Potongan berkas tidak lengkap.']);
+                }
+                fwrite($outHandle, file_get_contents($pFile));
+                @unlink($pFile);
+            }
+            fclose($outHandle);
+
+            $fileSize = is_file($fullPath) ? (int)filesize($fullPath) : 0;
+            $mime = ($ext === 'pdf') ? 'application/pdf' : ('image/' . ($ext === 'jpg' ? 'jpeg' : $ext));
+            $this->tautkanFileRekeningKeDatabase($kreditId, $rekeningId, $nomorRek, $filePath, $fileName, $fileSize, $mime, 'Rekening Koran (Upload Bertahap)');
+
+            $qs = http_build_query(array_filter([
+                'file'        => $filePath,
+                'kredit_id'   => $kreditId ?: null,
+                'rekening_id' => $rekeningId ?: null,
+            ], static fn($v) => $v !== '' && $v !== null));
+
+            return $this->response->setJSON([
+                'status'    => true,
+                'completed' => true,
+                'file_path' => $filePath,
+                'file_name' => $fileName,
+                'file_url'  => base_url('pengajuan/stream-berkas?' . $qs),
+            ]);
+        } catch (\Throwable $e) {
+            return $this->response->setJSON(['status' => false, 'message' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Simpan tautan path berkas Rekening Koran ke kredit, kredit_rekening, dan kredit_dokumen
+     */
+    private function tautkanFileRekeningKeDatabase($kreditId, $rekeningId, string $nomorRek, string $filePath, string $clientName, int $fileSize, string $clientMime, string $catatan)
+    {
+        if ($kreditId && $filePath !== '') {
+            try {
+                if ($this->kreditModel->db->fieldExists('berkas_rekening_koran', 'kredit')) {
+                    $this->db->table('kredit')->where('kredit_id', $kreditId)->update([
+                        'berkas_rekening_koran' => $filePath
+                    ]);
+                }
+            } catch (\Throwable $e) {}
+
+            try {
+                $this->dokumenModel->insert([
+                    'kredit_id'         => $kreditId,
+                    'kategori_dokumen'  => 'Rekening Koran',
+                    'nama_file_asli'    => $clientName,
+                    'path_file'         => $filePath,
+                    'ukuran_file_bytes' => $fileSize,
+                    'tipe_file'         => $clientMime,
+                    'catatan_dokumen'   => $catatan
+                ]);
+            } catch (\Throwable $e) {}
+        }
+
+        if ($rekeningId) {
+            try {
+                $this->rekeningModel->update($rekeningId, ['file_rekening' => $filePath]);
+            } catch (\Throwable $e) {}
+        } elseif ($kreditId && $nomorRek !== '') {
+            try {
+                if ($this->rekeningModel->db->fieldExists('file_rekening', 'kredit_rekening')) {
+                    $this->db->table('kredit_rekening')
+                        ->where('kredit_id', $kreditId)
+                        ->where('nomor_rekening', $nomorRek)
+                        ->update(['file_rekening' => $filePath]);
+                }
+            } catch (\Throwable $e) {}
         }
     }
 
@@ -2652,7 +2890,7 @@ class Pengajuan extends BaseController
         $kreditId   = $this->request->getGet('kredit_id');
         $rekeningId = $this->request->getGet('rekening_id');
 
-        // Kumpulkan kandidat path berkas: parameter file, file_rekening baris, berkas kredit, dokumen Tab 5
+        // Kumpulkan kandidat path berkas: parameter file, file_rekening baris, berkas kredit, semua baris kredit_rekening, dokumen Rekening Koran Tab 5
         $paths = [];
         if ($file !== '') {
             $paths[] = $file;
@@ -2670,6 +2908,11 @@ class Pengajuan extends BaseController
             $kr = $this->kreditModel->find($kreditId);
             if (!empty($kr['berkas_rekening_koran'])) {
                 $paths[] = $kr['berkas_rekening_koran'];
+            }
+            foreach ($this->rekeningModel->where('kredit_id', $kreditId)->findAll() as $rekRow) {
+                if (!empty($rekRow['file_rekening'])) {
+                    $paths[] = $rekRow['file_rekening'];
+                }
             }
             foreach ($this->dokumenModel->where('kredit_id', $kreditId)->findAll() as $doc) {
                 $kat   = strtolower($doc['kategori_dokumen'] ?? '');

@@ -82,12 +82,12 @@ $renderFilePreview = function($filePath) {
                     </div>
                 </div>
 
-                <!-- Panel Ringkasan Hasil Pelacakan Ganda (Orang/Pengurus & Perusahaan/Usaha) - Clean Minimalis -->
-                <div id="tab7_summary_box" class="hidden mb-6 p-4 sm:p-5 bg-white rounded-2xl border border-slate-200/90 space-y-4 shadow-2xs">
+                <!-- Panel Ringkasan Hasil AI & Referensi Berita (Fokus di Bagian Atas) -->
+                <div id="tab7_summary_box" class="hidden mb-5 p-4 sm:p-5 bg-white rounded-2xl border border-slate-200/90 space-y-3.5 shadow-2xs">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
                         <div>
                             <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                                Hasil Deteksi Risiko Hukum &amp; Reputasi:
+                                Hasil Deteksi Risiko Hukum &amp; Reputasi (AI):
                             </div>
                             <p id="tab7_ringkasan_risiko" class="text-xs sm:text-sm font-bold text-slate-800 leading-snug mt-0.5"></p>
                         </div>
@@ -105,7 +105,7 @@ $renderFilePreview = function($filePath) {
                     <!-- 2 Kartu Status: Individu/Pengurus vs Perusahaan/Usaha (Minimalis Modern) -->
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                         <!-- Kartu 1: Individu / Pengurus -->
-                        <div id="tab7_card_individu" class="p-3.5 bg-slate-50/60 rounded-xl border border-slate-200 space-y-2">
+                        <div id="tab7_card_individu" class="p-3 bg-slate-50/60 rounded-xl border border-slate-200 space-y-1.5">
                             <div class="flex items-center justify-between gap-2">
                                 <span class="text-xs font-bold text-slate-800 truncate">
                                     <span class="text-slate-500 font-normal">Subjek: </span>
@@ -113,12 +113,12 @@ $renderFilePreview = function($filePath) {
                                 </span>
                                 <span id="tab7_badge_individu" class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 shrink-0">AMAN</span>
                             </div>
-                            <p id="tab7_status_individu" class="text-[11px] text-slate-600 leading-relaxed"></p>
+                            <p id="tab7_status_individu" class="text-[11px] text-slate-600 leading-relaxed line-clamp-3"></p>
                             <div id="tab7_links_individu" class="pt-1 flex flex-wrap items-center gap-1.5"></div>
                         </div>
 
                         <!-- Kartu 2: Perusahaan / Tempat Usaha -->
-                        <div id="tab7_card_perusahaan" class="p-3.5 bg-slate-50/60 rounded-xl border border-slate-200 space-y-2">
+                        <div id="tab7_card_perusahaan" class="p-3 bg-slate-50/60 rounded-xl border border-slate-200 space-y-1.5">
                             <div class="flex items-center justify-between gap-2">
                                 <span class="text-xs font-bold text-slate-800 truncate">
                                     <span class="text-slate-500 font-normal">Usaha: </span>
@@ -126,13 +126,44 @@ $renderFilePreview = function($filePath) {
                                 </span>
                                 <span id="tab7_badge_perusahaan" class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 shrink-0">AMAN</span>
                             </div>
-                            <p id="tab7_status_perusahaan" class="text-[11px] text-slate-600 leading-relaxed"></p>
+                            <p id="tab7_status_perusahaan" class="text-[11px] text-slate-600 leading-relaxed line-clamp-3"></p>
                             <div id="tab7_links_perusahaan" class="pt-1 flex flex-wrap items-center gap-1.5"></div>
                         </div>
                     </div>
                 </div>
 
-                <div class="space-y-5">
+                <!-- Area Bukti & Berita Media Online Compact (Tepat di Bawah Ringkasan AI, Sebelum 5 Form) -->
+                <div id="tab7_area_berita" class="hidden mb-6 p-4 sm:p-5 bg-slate-50/60 rounded-2xl border border-slate-200/90 space-y-3 shadow-2xs">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-200/70">
+                        <div>
+                            <h4 class="text-xs sm:text-sm font-bold text-slate-900">
+                                Referensi Berita Media Online &amp; Putusan MA
+                            </h4>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Ringkasan temuan berita relevan dan tautan resmi Direktori Putusan MA</p>
+                        </div>
+                        <span id="tab7_count_berita" class="self-start sm:self-auto text-[10px] text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full font-bold shrink-0">
+                            Terverifikasi
+                        </span>
+                    </div>
+
+                    <!-- Link Direktori Putusan MA & Pencarian Hukum -->
+                    <div id="tab7_bottom_ma_links" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+
+                    <!-- Daftar Artikel Berita Compact (Grid 2 Kolom, Maks 4 Awal) -->
+                    <div id="tab7_list_berita" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1"></div>
+                    <div id="tab7_toggle_berita_wrap" class="hidden pt-1 text-center"></div>
+                </div>
+
+                <!-- Subheader Pemisah Form Pengusulan (5 Aspek) -->
+                <div class="flex items-center justify-between pb-2.5 mb-4 border-b border-slate-100">
+                    <div>
+                        <h4 class="text-xs font-extrabold text-slate-800 uppercase tracking-wider">Formulir Verifikasi &amp; Dokumentasi (5 Aspek)</h4>
+                        <p class="text-[11px] text-slate-500 mt-0.5">Lengkapi narasi pemeriksaan dan unggah dokumen bukti pendukung pada 5 aspek di bawah</p>
+                    </div>
+                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200 shrink-0">Wajib Diisi Pengusul</span>
+                </div>
+
+                <div class="space-y-4">
                     <!-- 1. SIPP -->
                     <div class="p-4 sm:p-5 bg-slate-50/80 rounded-2xl border border-slate-200 space-y-3">
                         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -378,25 +409,5 @@ $renderFilePreview = function($filePath) {
                         </div>
                     </div>
 
-                    <!-- Area Bukti & Link Referensi (Putusan MA & Berita Media Online) di Bawah 5 Aspek - Clean Minimalis -->
-                    <div id="tab7_area_berita" class="hidden p-4 sm:p-5 bg-white rounded-2xl border border-slate-200/90 space-y-3 shadow-2xs">
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
-                            <div>
-                                <h4 class="text-xs sm:text-sm font-bold text-slate-900">
-                                    Tautan Referensi Putusan MA &amp; Media Online
-                                </h4>
-                                <p class="text-[11px] text-slate-500 mt-0.5">Dokumentasi putusan peradilan dan penelusuran media online terkait subjek</p>
-                            </div>
-                            <span id="tab7_count_berita" class="self-start sm:self-auto text-[10px] text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full font-bold shrink-0">
-                                Terverifikasi
-                            </span>
-                        </div>
-
-                        <!-- Link Direktori Putusan MA & Pencarian Hukum -->
-                        <div id="tab7_bottom_ma_links" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
-
-                        <!-- Daftar Artikel Berita / Kasus yang Ditemukan -->
-                        <div id="tab7_list_berita" class="space-y-1.5 pt-1"></div>
-                    </div>
                 </div>
             </div>

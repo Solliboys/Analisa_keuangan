@@ -828,28 +828,14 @@ function toggleDropdownProsesSlik(e, idx) {
         'display:block'
     ].join(';');
 
-    var isPetugasAktif = (window.PETUGAS_SLIK_AKTIF === 1);
-    var canEdit = (window.CAN_EDIT_SLIK === true);
-    var isUserPengusul = (!window.USER_ROLE || window.USER_ROLE.toLowerCase() === 'pengusul');
+    var isPetugasAktif = (parseInt(window.PETUGAS_SLIK_AKTIF, 10) === 1);
+    var isPetugasRole = Boolean(window.USER_ROLE && window.USER_ROLE.toLowerCase().indexOf('slik') !== -1);
+    var bolehUploadHasil = (!isPetugasAktif || isPetugasRole);
 
-    var btnProses = document.createElement('button');
-    btnProses.type = 'button';
-    btnProses.style.cssText = 'display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:11px 14px;font-size:12px;font-weight:600;background:#ffffff;border:none;cursor:pointer;border-bottom:1px solid #f1f5f9;';
-    
-    if (isPetugasAktif && isUserPengusul && !canEdit) {
-        // Mode Petugas SLIK Aktif: Pengusul kirim permohonan ke Petugas SLIK
-        btnProses.style.color = '#1e40af';
-        btnProses.innerHTML = '<svg width="15" height="15" fill="none" stroke="#2563eb" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg><span>Kirim Pengajuan ke Petugas SLIK</span>';
-        btnProses.onmouseenter = function() { this.style.background = '#eff6ff'; };
-        btnProses.onmouseleave = function() { this.style.background = '#ffffff'; };
-        btnProses.onclick = function(ev) {
-            if (ev && ev.stopPropagation) ev.stopPropagation();
-            _closeSlikDropdown();
-            konfirmasiKirimPengajuanKePetugasSlik(idx);
-        };
-    } else {
-        // Mode Fleksibel (Single AO) atau Petugas SLIK / Superadmin
-        btnProses.style.color = '#1e293b';
+    if (bolehUploadHasil) {
+        var btnProses = document.createElement('button');
+        btnProses.type = 'button';
+        btnProses.style.cssText = 'display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:11px 14px;font-size:12px;font-weight:600;color:#1e293b;background:#ffffff;border:none;cursor:pointer;border-bottom:1px solid #f1f5f9;';
         btnProses.innerHTML = '<svg width="15" height="15" fill="none" stroke="#2563eb" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg><span>Proses (Upload Hasil)</span>';
         btnProses.onmouseenter = function() { this.style.background = '#eff6ff'; };
         btnProses.onmouseleave = function() { this.style.background = '#ffffff'; };
@@ -858,6 +844,7 @@ function toggleDropdownProsesSlik(e, idx) {
             _closeSlikDropdown();
             bukaModalUploadHasilSlik(idx);
         };
+        dd.appendChild(btnProses);
     }
 
     var btnEdit = document.createElement('button');
@@ -872,7 +859,6 @@ function toggleDropdownProsesSlik(e, idx) {
         bukaModalEditPermohonanSlik(idx);
     };
 
-    dd.appendChild(btnProses);
     dd.appendChild(btnEdit);
     document.body.appendChild(dd);
     _slikDropdownEl = dd;
@@ -1216,7 +1202,9 @@ window.exportTxtPermohonanSlik = exportTxtPermohonanSlik;
 // MODAL UPLOAD HASIL SLIK (PDF & TXT)
 // ========================================================
 function bukaModalUploadHasilSlik(idx) {
-    if (!window.CAN_EDIT_SLIK && window.PETUGAS_SLIK_AKTIF === 1) {
+    const isPetugasAktif = (parseInt(window.PETUGAS_SLIK_AKTIF, 10) === 1);
+    const isPetugasRole = Boolean(window.USER_ROLE && window.USER_ROLE.toLowerCase().includes('slik'));
+    if (isPetugasAktif && !isPetugasRole) {
         pesanPetugasSlikAktif();
         return;
     }

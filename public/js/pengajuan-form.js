@@ -2586,6 +2586,57 @@ function terapkanHasilOcrKeFormulir() {
 // FITUR BARU: OCR DIRECT UPLOAD & MODAL DETAIL HASIL EKSTRAKSI
 // =========================================================================
 
+// Helper upload berkas rekening koran secara bertahap (chunk base64) jika upload langsung terkena batas ukuran server
+async function uploadFileRekeningViaChunk(rawFile, kreditId, rekeningId, nomorRekening) {
+    if (!rawFile) return null;
+    const baseUrl = (typeof getBaseUrl === 'function') ? getBaseUrl() : (window.BASE_URL || '');
+    const chunkSize = 512 * 1024;
+    const totalChunks = Math.max(1, Math.ceil(rawFile.size / chunkSize));
+    if (totalChunks > 40) return null;
+
+    const uploadId = 'rk_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+    let lastJson = null;
+
+    for (let i = 0; i < totalChunks; i++) {
+        const start = i * chunkSize;
+        const end = Math.min(rawFile.size, start + chunkSize);
+        const slice = rawFile.slice(start, end);
+        const base64Data = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+                const resStr = String(reader.result || '');
+                const commaIdx = resStr.indexOf(',');
+                resolve(commaIdx >= 0 ? resStr.slice(commaIdx + 1) : resStr);
+            };
+            reader.onerror = reject;
+            reader.readAsDataURL(slice);
+        });
+
+        const fd = new FormData();
+        fd.append('upload_id', uploadId);
+        fd.append('chunk_index', String(i));
+        fd.append('total_chunks', String(totalChunks));
+        fd.append('file_name', rawFile.name || 'rekening_koran.pdf');
+        fd.append('chunk_data', base64Data);
+        if (kreditId) fd.append('kredit_id', kreditId);
+        if (rekeningId) fd.append('rekening_id', rekeningId);
+        if (nomorRekening) fd.append('nomor_rekening', nomorRekening);
+
+        const res = await fetch(baseUrl + '/pengajuan/upload-file-rekening-chunk', {
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            body: fd
+        });
+        const j = await res.json();
+        if (!j || !j.status) {
+            throw new Error(j?.message || 'Gagal mengunggah potongan berkas PDF.');
+        }
+        lastJson = j;
+    }
+
+    return lastJson;
+}
+
 async function handleOcrDirectUpload(input) {
     const rawFile = input?.files?.[0];
     if (!rawFile) return;
@@ -2657,9 +2708,35 @@ async function handleOcrDirectUpload(input) {
         }
 
         if (resJson.status && resJson.data) {
+            // Pastikan file fisik PDF tersimpan di server meski upload awal terkena limit server
+            if (!resJson.file_path && rawFile) {
+                updateProgress(95, 'Menyimpan Berkas PDF Asli...', 'Memastikan file PDF tersimpan permanen di server...');
+                try {
+                    const chunkRes = await uploadFileRekeningViaChunk(rawFile, kid, '', resJson.data.nomor_rekening || '');
+                    if (chunkRes && chunkRes.status && chunkRes.file_path) {
+                        resJson.file_path = chunkRes.file_path;
+                        resJson.file_url = chunkRes.file_url || '';
+                    }
+                } catch (chunkErr) {
+                    console.warn('Chunk upload rekening gagal:', chunkErr);
+                }
+            }
+
             updateProgress(100, 'Ekstraksi Selesai!', 'Data mutasi bank berhasil diekstrak dan masuk ke tabel.');
-            const fileUrlToUse = resJson.file_url || (resJson.file_path ? (baseUrl + '/pengajuan/stream-berkas?file=' + encodeURIComponent(resJson.file_path)) : (window.lastUploadedPdfBlobUrl || ''));
+            const streamQs = new URLSearchParams();
+            if (resJson.file_path) streamQs.set('file', resJson.file_path);
+            if (kid) streamQs.set('kredit_id', kid);
+            const fileUrlToUse = resJson.file_url || (resJson.file_path ? (baseUrl + '/pengajuan/stream-berkas?' + streamQs.toString()) : (window.lastUploadedPdfBlobUrl || ''));
             tambahDataRekeningKeTabelLangsung(resJson.data, resJson.file_path, resJson.file_name, fileUrlToUse);
+
+            // Auto-save silent agar baris rekening & file_rekening langsung tersimpan permanen di database
+            if (typeof simpanForm === 'function') {
+                try {
+                    await simpanForm(false, false);
+                } catch (saveErr) {
+                    console.warn('Auto-save rekening dilewati:', saveErr);
+                }
+            }
 
             setTimeout(() => {
                 if (progressContainer) progressContainer.classList.add('hidden');
@@ -2721,6 +2798,20 @@ function tambahDataRekeningKeTabelLangsung(d, filePath, fileName, fileUrl) {
     const krStr = kreditNum > 0 ? formatRupiahString(kreditNum).replace(/^Rp\s*/, '') : '0';
     const dbStr = debitNum > 0 ? formatRupiahString(debitNum).replace(/^Rp\s*/, '') : '0';
 
+    const baseUrl = (typeof getBaseUrl === 'function') ? getBaseUrl() : (window.BASE_URL || '');
+    const kidVal = document.getElementById('kredit_id')?.value || (window.KREDIT_ID_VAL || '');
+    let finalFileUrl = fileUrl || '';
+    if (!finalFileUrl && filePath) {
+        if (filePath.startsWith('http://') || filePath.startsWith('https://')) {
+            finalFileUrl = filePath;
+        } else {
+            const qs = new URLSearchParams();
+            qs.set('file', filePath);
+            if (kidVal) qs.set('kredit_id', kidVal);
+            finalFileUrl = baseUrl + '/pengajuan/stream-berkas?' + qs.toString();
+        }
+    }
+
     const jsonStr = JSON.stringify(d).replace(/"/g, '&quot;');
 
     const rowHtml = `
@@ -2765,12 +2856,12 @@ function tambahDataRekeningKeTabelLangsung(d, filePath, fileName, fileUrl) {
                 <input type="hidden" name="rekening[${idx}][file_rekening]" value="${escapeHtml(filePath || '')}" class="rek-file-path">
                 <div class="inline-flex items-center justify-center gap-1.5">
                     <!-- Tombol 1: Lihat PDF Asli -->
-                    <button type="button" onclick="bukaModalPdfRekening(this)" data-file-url="${escapeHtml(fileUrl || '')}" data-bank="${escapeHtml(namaBank)}" data-norek="${escapeHtml(noRek)}" data-nama="${escapeHtml(atasNama)}" title="Lihat berkas asli Rekening Koran (PDF / Gambar)" class="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-rose-400 hover:bg-rose-50 text-rose-600 rounded-lg text-[11px] font-bold transition cursor-pointer shadow-2xs">
+                    <button type="button" onclick="bukaModalPdfRekening(this)" data-file-url="${escapeHtml(finalFileUrl)}" data-bank="${escapeHtml(namaBank)}" data-norek="${escapeHtml(noRek)}" data-nama="${escapeHtml(atasNama)}" title="Lihat berkas asli Rekening Koran (PDF / Gambar)" class="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-rose-400 hover:bg-rose-50 text-rose-600 rounded-lg text-[11px] font-bold transition cursor-pointer shadow-2xs">
                         <svg class="w-3.5 h-3.5 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
                         <span>Lihat PDF</span>
                     </button>
                     <!-- Tombol 2: Detail Format Gambar 2 -->
-                    <button type="button" onclick="bukaModalDetailEkstraksiRekening(this)" data-extracted="${jsonStr}" data-file-url="${escapeHtml(fileUrl || '')}" title="Lihat format analisa mutasi bulanan perbankan" class="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-blue-500 hover:bg-blue-50 text-blue-600 rounded-lg text-[11px] font-bold transition cursor-pointer shadow-2xs">
+                    <button type="button" onclick="bukaModalDetailEkstraksiRekening(this)" data-extracted="${jsonStr}" data-file-url="${escapeHtml(finalFileUrl)}" title="Lihat format analisa mutasi bulanan perbankan" class="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-blue-500 hover:bg-blue-50 text-blue-600 rounded-lg text-[11px] font-bold transition cursor-pointer shadow-2xs">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
                         <span>Detail</span>
                     </button>
@@ -2826,9 +2917,18 @@ function bukaModalPdfRekening(btn) {
         if (!fileUrl && tr) {
             const inpPath = tr.querySelector('.rek-file-path') || tr.querySelector('input[name*="[file_rekening]"]');
             if (inpPath && inpPath.value) {
-                fileUrl = inpPath.value;
-                if (!fileUrl.startsWith('http://') && !fileUrl.startsWith('https://')) {
-                    fileUrl = (window.BASE_URL || '') + fileUrl.replace(/^\/+/, '');
+                const rawPath = inpPath.value;
+                if (rawPath.startsWith('http://') || rawPath.startsWith('https://')) {
+                    fileUrl = rawPath;
+                } else {
+                    const baseUrl = (typeof getBaseUrl === 'function') ? getBaseUrl() : (window.BASE_URL || '');
+                    const kidTmp = document.getElementById('kredit_id')?.value || (window.KREDIT_ID_VAL || '');
+                    const rekIdTmp = tr.getAttribute('data-rek-id') || tr.dataset.rekId || '';
+                    const qs = new URLSearchParams();
+                    qs.set('file', rawPath);
+                    if (kidTmp) qs.set('kredit_id', kidTmp);
+                    if (rekIdTmp) qs.set('rekening_id', rekIdTmp);
+                    fileUrl = baseUrl + '/pengajuan/stream-berkas?' + qs.toString();
                 }
             }
             if (!bank) bank = tr.querySelector('.rek-bank')?.value || tr.querySelector('input[name*="[nama_bank]"]')?.value || '';
@@ -2973,6 +3073,91 @@ function bukaModalPdfRekening(btn) {
     modal.classList.remove('hidden');
 }
 window.bukaModalPdfRekening = bukaModalPdfRekening;
+
+// Unggah & tautkan ulang PDF rekening koran langsung dari modal viewer (untuk data lama yang file fisiknya hilang)
+async function handleReuploadPdfRekeningDariModal(input) {
+    const file = input?.files?.[0];
+    if (!file) return;
+
+    const ext = (file.name || '').split('.').pop().toLowerCase();
+    if (!['pdf', 'jpg', 'jpeg', 'png', 'webp'].includes(ext)) {
+        if (typeof showToast === 'function') showToast('Hanya mendukung format PDF atau Gambar (JPG/PNG/WebP).', 'error');
+        input.value = '';
+        return;
+    }
+
+    const baseUrl = (typeof getBaseUrl === 'function') ? getBaseUrl() : (window.BASE_URL || '');
+    const kid = document.getElementById('kredit_id')?.value || (window.KREDIT_ID_VAL || '');
+    const info = currentActiveRekeningBankInfo || {};
+    const tr = window.activePdfRekeningRow || null;
+    const rekId = info.rekId || (tr ? (tr.getAttribute('data-rek-id') || tr.dataset.rekId || '') : '');
+    const nomorRek = info.norek || (tr ? (tr.querySelector('.rek-norek')?.value || tr.querySelector('input[name*="[nomor_rekening]"]')?.value || '') : '');
+
+    if (typeof showToast === 'function') showToast('Mengunggah & menautkan berkas PDF rekening koran...', 'info');
+
+    try {
+        let resJson = null;
+        try {
+            const fd = new FormData();
+            fd.append('file_rekening', file);
+            if (kid) fd.append('kredit_id', kid);
+            if (rekId) fd.append('rekening_id', rekId);
+            if (nomorRek) fd.append('nomor_rekening', nomorRek);
+            const res = await fetch(baseUrl + '/pengajuan/upload-file-rekening-saja', {
+                method: 'POST',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                body: fd
+            });
+            resJson = await res.json();
+        } catch (errDirect) {
+            resJson = null;
+        }
+
+        if (!resJson || !resJson.status || !resJson.file_path) {
+            resJson = await uploadFileRekeningViaChunk(file, kid, rekId, nomorRek);
+        }
+
+        if (!resJson || !resJson.status || !resJson.file_path) {
+            throw new Error(resJson?.message || 'Gagal mengunggah ulang berkas rekening.');
+        }
+
+        const newUrl = resJson.file_url || (baseUrl + '/pengajuan/stream-berkas?file=' + encodeURIComponent(resJson.file_path) + (kid ? '&kredit_id=' + encodeURIComponent(kid) : '') + (rekId ? '&rekening_id=' + encodeURIComponent(rekId) : ''));
+
+        if (tr) {
+            const inpPath = tr.querySelector('.rek-file-path') || tr.querySelector('input[name*="[file_rekening]"]');
+            if (inpPath) inpPath.value = resJson.file_path;
+            const btnPdf = tr.querySelector('button[onclick*="bukaModalPdfRekening"]');
+            if (btnPdf) btnPdf.setAttribute('data-file-url', newUrl);
+            const btnDet = tr.querySelector('button[onclick*="bukaModalDetailEkstraksiRekening"]');
+            if (btnDet) btnDet.setAttribute('data-file-url', newUrl);
+        }
+
+        currentActiveRekeningFileUrl = newUrl;
+        const iframe = document.getElementById('iframePdfRekening');
+        const img = document.getElementById('imgPreviewRekening');
+        const btnTab = document.getElementById('btnBukaTabBaruPdf');
+        if (btnTab) btnTab.href = newUrl;
+
+        const isImg = ['jpg', 'jpeg', 'png', 'webp'].includes(ext);
+        if (isImg) {
+            if (iframe) { iframe.src = ''; iframe.classList.add('hidden'); }
+            if (img) { img.src = newUrl; img.classList.remove('hidden'); }
+        } else {
+            if (img) { img.src = ''; img.classList.add('hidden'); }
+            if (iframe) { iframe.src = newUrl; iframe.classList.remove('hidden'); }
+        }
+
+        if (typeof simpanForm === 'function') {
+            try { await simpanForm(false, false); } catch (e) {}
+        }
+        if (typeof showToast === 'function') showToast('Berkas PDF rekening koran berhasil ditautkan ulang!', 'success');
+    } catch (e) {
+        if (typeof showToast === 'function') showToast(e.message || 'Gagal mengunggah ulang PDF.', 'error');
+    } finally {
+        input.value = '';
+    }
+}
+window.handleReuploadPdfRekeningDariModal = handleReuploadPdfRekeningDariModal;
 
 function tutupModalPdfRekening() {
     const modal = document.getElementById('modalPdfRekening');
@@ -5386,7 +5571,7 @@ function hapusBarisTabel(btn) {
     btn.closest('tr, .p-4')?.remove();
 }
 
-// Helper Kompresi Gambar Sisi Klien Menggunakan Canvas
+// Helper Kompresi Gambar Sisi Klien Menggunakan Canvas (Ringan & Jernih untuk Dokumen)
 async function compressImageIfNeeded(file) {
     if (!file || !file.type || !file.type.startsWith('image/')) return file;
     return new Promise((resolve) => {
@@ -5397,9 +5582,10 @@ async function compressImageIfNeeded(file) {
                 const canvas = document.createElement('canvas');
                 let width = img.width;
                 let height = img.height;
-                const maxDim = 1600;
+                const maxDim = 1280;
 
-                if (width > maxDim || height > maxDim) {
+                const wasResized = (width > maxDim || height > maxDim);
+                if (wasResized) {
                     if (width > height) {
                         height = Math.round((height * maxDim) / width);
                         width = maxDim;
@@ -5412,19 +5598,32 @@ async function compressImageIfNeeded(file) {
                 canvas.width = width;
                 canvas.height = height;
                 const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, width, height);
                 ctx.drawImage(img, 0, 0, width, height);
 
                 canvas.toBlob((blob) => {
-                    if (blob && blob.size < file.size) {
-                        const compressedFile = new File([blob], file.name.replace(/\.[^/.]+$/, ".jpg"), {
+                    if (blob && blob.size > 450 * 1024) {
+                        canvas.toBlob((blob2) => {
+                            const bestBlob = (blob2 && blob2.size < blob.size) ? blob2 : blob;
+                            if (bestBlob && (bestBlob.size < file.size || wasResized)) {
+                                resolve(new File([bestBlob], file.name.replace(/\.[^/.]+$/, ".jpg"), {
+                                    type: 'image/jpeg',
+                                    lastModified: Date.now()
+                                }));
+                            } else {
+                                resolve(file);
+                            }
+                        }, 'image/jpeg', 0.58);
+                    } else if (blob && (blob.size < file.size || wasResized)) {
+                        resolve(new File([blob], file.name.replace(/\.[^/.]+$/, ".jpg"), {
                             type: 'image/jpeg',
                             lastModified: Date.now()
-                        });
-                        resolve(compressedFile);
+                        }));
                     } else {
                         resolve(file);
                     }
-                }, 'image/jpeg', 0.75);
+                }, 'image/jpeg', 0.72);
             };
             img.onerror = () => resolve(file);
             img.src = e.target.result;
@@ -5434,14 +5633,24 @@ async function compressImageIfNeeded(file) {
     });
 }
 
-// Upload Dokumen AJAX dengan Kompresi Gambar & Validasi PDF
+// Upload Dokumen AJAX dengan Validasi PDF/Gambar & Kompresi Gambar Otomatis
 async function prosesUploadDokumen(input) {
     const file = input.files[0];
     if (!file) return;
 
-    // Validasi ukuran dokumen PDF maksimal 5MB
-    if (file.type === 'application/pdf' && file.size > 5 * 1024 * 1024) {
-        showToast('Ukuran file PDF melebihi 5MB. Silakan kompres terlebih dahulu.', 'error');
+    const extCheck = (file.name || '').split('.').pop().toLowerCase();
+    const mimeCheck = (file.type || '').toLowerCase();
+    const isPdf = (extCheck === 'pdf' || mimeCheck === 'application/pdf');
+    const isImg = (['jpg', 'jpeg', 'png', 'webp'].includes(extCheck) || mimeCheck.startsWith('image/'));
+    if (!isPdf && !isImg) {
+        showToast('Hanya format PDF dan Gambar (JPG, PNG, WebP) yang diizinkan.', 'error');
+        input.value = '';
+        return;
+    }
+
+    // Validasi ukuran dokumen PDF maksimal 10MB
+    if (isPdf && file.size > 10 * 1024 * 1024) {
+        showToast('Ukuran file PDF melebihi 10MB. Silakan pilih berkas yang lebih ringkas.', 'error');
         input.value = '';
         return;
     }
@@ -6949,26 +7158,31 @@ function renderHasilWebcheckDiHalaman(data, info) {
         bottomMaLinks.innerHTML = bottomMaCardsHtml;
     }
 
-    // 4. Render Daftar Bukti Berita / Kasus Hukum di Bawah 5 Aspek (#tab7_area_berita)
-    const beritaList = data.berita_terkait || [];
+    // 4. Render Daftar Bukti Berita / Kasus Hukum Compact di Bagian Atas (#tab7_area_berita)
+    const beritaList = (data.berita_terkait || []).slice().sort((a, b) => (b.is_adverse ? 1 : 0) - (a.is_adverse ? 1 : 0));
     window._lastWebcheckBerita = beritaList;
 
     const areaBeritaTab7 = document.getElementById('tab7_area_berita');
     const listBeritaTab7 = document.getElementById('tab7_list_berita');
     const countBeritaTab7 = document.getElementById('tab7_count_berita');
+    const toggleWrapTab7 = document.getElementById('tab7_toggle_berita_wrap');
 
     if (areaBeritaTab7 && listBeritaTab7) {
         areaBeritaTab7.classList.remove('hidden');
+        if (toggleWrapTab7) {
+            toggleWrapTab7.innerHTML = '';
+            toggleWrapTab7.classList.add('hidden');
+        }
 
         if (beritaList.length > 0) {
             const adverseCount = beritaList.filter(b => b.is_adverse).length;
             if (countBeritaTab7) {
                 if (adverseCount > 0) {
                     countBeritaTab7.className = 'self-start sm:self-auto text-[10px] text-rose-800 bg-rose-100 border border-rose-300 px-2.5 py-1 rounded-full font-extrabold shrink-0';
-                    countBeritaTab7.innerText = `⚠️ ${adverseCount} Indikasi Masalah dari ${beritaList.length} Temuan Berita`;
+                    countBeritaTab7.innerText = `⚠️ ${adverseCount} Indikasi Masalah (${beritaList.length} Berita)`;
                 } else {
                     countBeritaTab7.className = 'self-start sm:self-auto text-[10px] text-blue-800 bg-blue-100 border border-blue-200 px-2.5 py-1 rounded-full font-extrabold shrink-0';
-                    countBeritaTab7.innerText = `📰 ${beritaList.length} Artikel Terkait Ditemukan`;
+                    countBeritaTab7.innerText = `📰 ${beritaList.length} Berita Terkait`;
                 }
             }
 
@@ -6978,49 +7192,79 @@ function renderHasilWebcheckDiHalaman(data, info) {
                 const tgl = item.date ? item.date.replace(/GMT.*$/, '').trim() : '';
                 const isAdverse = Boolean(item.is_adverse);
                 const isPrs = (item.target_type === 'perusahaan');
+                const hiddenCls = idx >= 4 ? 'tab7-berita-extra hidden' : '';
                 const badgeSubjek = isPrs
-                    ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">🏢 Perusahaan: ${item.target_name || '-'}</span>`
-                    : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">👤 Individu: ${item.target_name || '-'}</span>`;
+                    ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 truncate max-w-[140px]">🏢 ${escapeHtml(item.target_name || 'Perusahaan')}</span>`
+                    : `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-50 text-blue-700 border border-blue-200 truncate max-w-[140px]">👤 ${escapeHtml(item.target_name || 'Individu')}</span>`;
                 const badgeAdverse = isAdverse
-                    ? `<span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200">⚠️ Indikasi Perkara / Masalah Hukum</span>`
-                    : `<span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Liputan Umum</span>`;
+                    ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0">⚠️ Indikasi Masalah</span>`
+                    : `<span class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">Umum</span>`;
 
                 bHtml += `
-                    <div class="p-3 bg-white rounded-xl border ${isAdverse ? 'border-rose-300 bg-rose-50/20' : 'border-blue-100'} shadow-2xs hover:border-blue-300 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div class="text-xs leading-snug min-w-0 flex-1 space-y-1">
-                            <div class="flex flex-wrap items-center gap-1.5">
+                    <div class="${hiddenCls} p-2.5 bg-white rounded-xl border ${isAdverse ? 'border-rose-300 bg-rose-50/20' : 'border-slate-200'} shadow-2xs hover:border-blue-300 transition flex flex-col justify-between gap-1.5">
+                        <div class="space-y-1 min-w-0">
+                            <div class="flex flex-wrap items-center gap-1">
                                 ${badgeSubjek}
                                 ${badgeAdverse}
                             </div>
-                            <a href="${item.link}" target="_blank" rel="noopener noreferrer" class="font-bold text-slate-800 hover:text-blue-600 block">
-                                ${idx + 1}. ${item.title}
+                            <a href="${item.link}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(item.title || '')}" class="text-[11px] font-bold text-slate-800 hover:text-blue-600 leading-snug line-clamp-2 block">
+                                ${idx + 1}. ${escapeHtml(item.title || '')}
                             </a>
-                            <div class="text-[10px] text-slate-500 flex flex-wrap items-center gap-2">
-                                <span class="font-semibold text-slate-700">🏛️ Sumber: ${sumber}</span>
-                                ${tgl ? `<span>• 📅 ${tgl}</span>` : ''}
-                            </div>
                         </div>
-                        <a href="${item.link}" target="_blank" rel="noopener noreferrer" class="self-start sm:self-center shrink-0 inline-flex items-center gap-1 px-3 py-1.5 ${isAdverse ? 'bg-rose-600 hover:bg-rose-700 text-white' : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200'} text-[11px] font-bold rounded-lg transition shadow-2xs">
-                            <span>🔗 Buka Bukti / Link ↗</span>
-                        </a>
+                        <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+                            <span class="text-[10px] text-slate-500 truncate min-w-0">
+                                <strong class="text-slate-700">${escapeHtml(sumber)}</strong>${tgl ? ` &bull; ${escapeHtml(tgl)}` : ''}
+                            </span>
+                            <a href="${item.link}" target="_blank" rel="noopener noreferrer" class="shrink-0 inline-flex items-center gap-1 px-2 py-1 ${isAdverse ? 'bg-rose-600 hover:bg-rose-700 text-white' : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200'} text-[10px] font-bold rounded-md transition whitespace-nowrap">
+                                <span>Buka ↗</span>
+                            </a>
+                        </div>
                     </div>
                 `;
             });
             listBeritaTab7.innerHTML = bHtml;
+
+            if (beritaList.length > 4 && toggleWrapTab7) {
+                toggleWrapTab7.classList.remove('hidden');
+                toggleWrapTab7.innerHTML = `
+                    <button type="button" id="btnToggleBeritaTab7" onclick="toggleSemuaBeritaTab7()" data-expanded="0"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-blue-700 bg-white hover:bg-blue-50 border border-blue-200 rounded-lg transition shadow-2xs cursor-pointer">
+                        <span>Lihat semua ${beritaList.length} berita ▾</span>
+                    </button>
+                `;
+            }
         } else {
             if (countBeritaTab7) {
                 countBeritaTab7.className = 'self-start sm:self-auto text-[10px] text-emerald-800 bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-full font-extrabold shrink-0';
-                countBeritaTab7.innerText = '🟢 Nihil Berita Kriminal / Sengketa';
+                countBeritaTab7.innerText = '🟢 Nihil Berita Negatif';
             }
             listBeritaTab7.innerHTML = `
-                <div class="p-3 bg-white rounded-xl border border-emerald-200 text-xs text-emerald-800 font-semibold flex items-center gap-2">
+                <div class="md:col-span-2 p-3 bg-white rounded-xl border border-emerald-200 text-[11px] text-emerald-800 font-semibold flex items-center gap-2">
                     <span>✅</span>
-                    <span>Tidak ditemukan artikel berita kriminal, penangkapan kepolisian, maupun sengketa kepailitan di media arus utama untuk subjek individu maupun perusahaan di atas. Anda tetap dapat mengeklik tombol Bukti MA di atas untuk verifikasi langsung pada Direktori Putusan Mahkamah Agung RI.</span>
+                    <span>Tidak ditemukan berita kriminal atau sengketa hukum di media arus utama untuk subjek di atas. Gunakan tautan Bukti MA di atas untuk verifikasi lanjutan.</span>
                 </div>
             `;
         }
     }
 }
+
+function toggleSemuaBeritaTab7() {
+    const btn = document.getElementById('btnToggleBeritaTab7');
+    const extras = document.querySelectorAll('#tab7_list_berita .tab7-berita-extra');
+    if (!btn || extras.length === 0) return;
+
+    const isExpanded = btn.getAttribute('data-expanded') === '1';
+    const total = (window._lastWebcheckBerita || []).length;
+    extras.forEach(el => {
+        el.classList.toggle('hidden', isExpanded);
+    });
+    btn.setAttribute('data-expanded', isExpanded ? '0' : '1');
+    const span = btn.querySelector('span');
+    if (span) {
+        span.innerText = isExpanded ? `Lihat semua ${total} berita ▾` : 'Sembunyikan berita lainnya ▴';
+    }
+}
+window.toggleSemuaBeritaTab7 = toggleSemuaBeritaTab7;
 
 function bukaModalAiWebcheck() {
     const debtorName = document.getElementById('nama_debitur')?.value || document.getElementById('nama_debitur_tab2')?.value || '';
