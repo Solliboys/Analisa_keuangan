@@ -911,6 +911,6 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
     window.NAMA_DEBITUR_VAL = '<?= esc($namaDebiturVal) ?>';
     window.NO_ID_VAL = '<?= esc($noIdVal) ?>';
     window.JENIS_DEBITUR_VAL = '<?= esc($kredit['jenis_debitur'] ?? 'Individu') ?>';
-    window.BASE_URL = '<?= base_url() ?>';
+    window.BASE_URL = '<?= rtrim(base_url(), '/') ?>';
 </script>
 <script src="<?= base_url('js/pengajuan-slik.js?v=' . (@filemtime(FCPATH . 'js/pengajuan-slik.js') ?: 1)) ?>"></script>

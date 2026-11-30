@@ -603,10 +603,10 @@ class Pengajuan extends BaseController
         if (!empty($input['hasil_slik'])) {
             $dataKredit['hasil_slik'] = $input['hasil_slik'];
         }
-        if (isset($input['berkas_slik_pdf'])) {
+        if (!empty($input['berkas_slik_pdf'])) {
             $dataKredit['berkas_slik_pdf'] = $input['berkas_slik_pdf'];
         }
-        if (isset($input['berkas_slik_txt'])) {
+        if (!empty($input['berkas_slik_txt'])) {
             $dataKredit['berkas_slik_txt'] = $input['berkas_slik_txt'];
         }
         if (!empty($input['slik_permohonan_nik'])) {
@@ -878,6 +878,21 @@ class Pengajuan extends BaseController
 
         // Jika bukan Petugas SLIK dan izin pengisian dinonaktifkan, jangan ubah data SLIK yang sudah ada
         if (!$isPetugasSlik && $ijinPengusul === 0) {
+            return;
+        }
+
+        // Jika tidak ada baris fasilitas SLIK valid yang dikirim pada request ini,
+        // jangan hapus data SLIK yang sudah tersimpan di database saat Simpan Draft / auto-save
+        $hasValidSlikInput = false;
+        if (isset($input['slik']) && is_array($input['slik'])) {
+            foreach ($input['slik'] as $rowCheck) {
+                if (!empty($rowCheck['bank_lembaga']) || !empty($rowCheck['nama_debitur'])) {
+                    $hasValidSlikInput = true;
+                    break;
+                }
+            }
+        }
+        if (!$hasValidSlikInput && empty($input['slik_clear_all'])) {
             return;
         }
 
@@ -2513,7 +2528,7 @@ class Pengajuan extends BaseController
             }
         }
 
-        // Otomatis ekstrak data fasilitas dari berkas hasil SLIK (prioritas TXT JSON resmi OJK, fallback ke PDF)
+        // Otomatis ekstrak data fasilitas dari berkas hasil SLIK (prioritas TXT JSON resmi OJK -> PDF regex -> AI Vision)
         $extractedFacilities = [];
         $namaDeb = '';
         if ($kreditId) {
@@ -2525,6 +2540,12 @@ class Pengajuan extends BaseController
         }
         if (empty($extractedFacilities) && $pdfPath && file_exists(FCPATH . $pdfPath)) {
             $extractedFacilities = $this->parseSlikFacilitiesFromPdf(FCPATH . $pdfPath, $namaDeb);
+            if (empty($extractedFacilities)) {
+                $aiSlik = (new \App\Services\GeminiAiService())->ekstrakSlikPdf(FCPATH . $pdfPath, $namaDeb);
+                if (!empty($aiSlik['status']) && !empty($aiSlik['facilities'])) {
+                    $extractedFacilities = $aiSlik['facilities'];
+                }
+            }
         }
         if (!empty($extractedFacilities) && $kreditId) {
             $this->simpanFasilitasSlikTerEkstrak($kreditId, $extractedFacilities);
@@ -2966,6 +2987,8 @@ class Pengajuan extends BaseController
         $candidates = [
             FCPATH . $file,
             WRITEPATH . $writableRel,
+            FCPATH . 'uploads/slik/' . $base,
+            WRITEPATH . 'uploads/slik/' . $base,
             FCPATH . 'uploads/rekening_koran/' . $base,
             WRITEPATH . 'uploads/rekening_koran/' . $base,
             FCPATH . 'uploads/dokumen/' . $base,
@@ -3061,10 +3084,11 @@ class Pengajuan extends BaseController
             return $this->response->setJSON(['status' => false, 'message' => 'Unauthorized']);
         }
 
-        $kreditId   = $this->request->getPost('kredit_id');
-        $activeIdx  = $this->request->getPost('active_index');
-        $pdfPathReq = trim((string)($this->request->getPost('pdf_path') ?? ''));
-        $txtPathReq = trim((string)($this->request->getPost('txt_path') ?? ''));
+        $kreditId     = $this->request->getPost('kredit_id');
+        $activeIdx    = $this->request->getPost('active_index');
+        $pdfPathReq   = trim((string)($this->request->getPost('pdf_path') ?? ''));
+        $txtPathReq   = trim((string)($this->request->getPost('txt_path') ?? ''));
+        $forceReparse = (bool)$this->request->getPost('force_reparse');
 
         $kredit = $kreditId ? $this->kreditModel->find($kreditId) : null;
         $namaDebitur = $kredit['nama_debitur'] ?? '';
@@ -3118,19 +3142,8 @@ class Pengajuan extends BaseController
         $hasPdfFile  = ($resolvedPdf !== null && is_file($resolvedPdf));
         $hasAnyFile  = ($hasTxtFile || $hasPdfFile);
 
-        $facilities = [];
-        if ($hasTxtFile) {
-            $facilities = $this->parseSlikFacilitiesFromTxt($resolvedTxt, $namaDebitur);
-        }
-        if (empty($facilities) && $hasPdfFile) {
-            $facilities = $this->parseSlikFacilitiesFromPdf($resolvedPdf, $namaDebitur);
-        }
-        if (!empty($facilities) && $kreditId) {
-            $this->simpanFasilitasSlikTerEkstrak($kreditId, $facilities);
-        }
-
-        // Fallback jika sudah ada data fasilitas di tabel slik
-        if (empty($facilities) && $kreditId) {
+        // Jalur cepat: jika DB sudah menyimpan rincian fasilitas & bukan force_reparse, langsung kembalikan
+        if (!$forceReparse && $kreditId) {
             $existing = $this->slikModel->where('kredit_id', $kreditId)->findAll();
             if (!empty($existing)) {
                 foreach ($existing as &$ex) {
@@ -3143,12 +3156,59 @@ class Pengajuan extends BaseController
                     }
                 }
                 unset($ex);
-                $facilities = $existing;
+                return $this->response->setJSON([
+                    'status'     => true,
+                    'has_file'   => $hasAnyFile,
+                    'is_clean'   => false,
+                    'message'    => 'Data ringkasan SLIK berhasil dimuat.',
+                    'facilities' => $existing,
+                    'pdf_path'   => $pdfPath,
+                    'txt_path'   => $txtPath
+                ]);
             }
         }
 
+        $facilities    = [];
+        $verifiedClean = false;
+        $parseErrorMsg = '';
+
+        // 1. Coba parse file TXT JSON resmi OJK
+        if ($hasTxtFile) {
+            $facilities = $this->parseSlikFacilitiesFromTxt($resolvedTxt, $namaDebitur);
+            if (empty($facilities)) {
+                $rawTxtCheck = preg_replace('/^\xEF\xBB\xBF/', '', (string)@file_get_contents($resolvedTxt));
+                $decTxtCheck = json_decode($rawTxtCheck, true);
+                if (is_array($decTxtCheck) && (isset($decTxtCheck['individual']) || isset($decTxtCheck['perusahaan']) || isset($decTxtCheck['fasilitas']))) {
+                    $verifiedClean = true;
+                }
+            }
+        }
+
+        // 2. Fallback parser regex PDF lama
+        if (empty($facilities) && $hasPdfFile) {
+            $facilities = $this->parseSlikFacilitiesFromPdf($resolvedPdf, $namaDebitur);
+        }
+
+        // 3. Fallback AI membaca langsung PDF iDeb SLIK OJK
+        if (empty($facilities) && !$verifiedClean && $hasPdfFile) {
+            $aiRes = (new \App\Services\GeminiAiService())->ekstrakSlikPdf($resolvedPdf, $namaDebitur);
+            if (!empty($aiRes['status'])) {
+                if (!empty($aiRes['facilities'])) {
+                    $facilities = $aiRes['facilities'];
+                } elseif (!empty($aiRes['is_clean'])) {
+                    $verifiedClean = true;
+                }
+            } else {
+                $parseErrorMsg = (string)($aiRes['message'] ?? 'PDF SLIK tidak dapat diekstrak secara otomatis.');
+            }
+        }
+
+        if (!empty($facilities) && $kreditId) {
+            $this->simpanFasilitasSlikTerEkstrak($kreditId, $facilities);
+        }
+
         if (empty($facilities)) {
-            if ($hasAnyFile) {
+            if ($hasAnyFile && $verifiedClean) {
                 return $this->response->setJSON([
                     'status'     => true,
                     'has_file'   => true,
@@ -3157,6 +3217,18 @@ class Pengajuan extends BaseController
                     'facilities' => [],
                     'pdf_path'   => $pdfPath,
                     'txt_path'   => $txtPath,
+                ]);
+            }
+            if ($hasAnyFile) {
+                return $this->response->setJSON([
+                    'status'       => false,
+                    'has_file'     => true,
+                    'is_clean'     => false,
+                    'parse_failed' => true,
+                    'pdf_path'     => $pdfPath,
+                    'txt_path'     => $txtPath,
+                    'message'      => 'Berkas PDF SLIK ditemukan, namun rincian fasilitas gagal dibaca otomatis' . ($parseErrorMsg !== '' ? ' (' . $parseErrorMsg . ')' : '') . '. Klik Ekstrak Ulang (AI) atau periksa langsung melalui Lihat PDF SLIK.',
+                    'facilities'   => []
                 ]);
             }
             return $this->response->setJSON([

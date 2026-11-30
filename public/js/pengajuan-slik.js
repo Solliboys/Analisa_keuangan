@@ -126,7 +126,7 @@ window.konfirmasiKirimPengajuanKePetugasSlik = konfirmasiKirimPengajuanKePetugas
  */
 async function eksekusiKirimKePetugasSlik(idxTarget = null) {
     const kid = document.getElementById('kredit_id')?.value || (window.KREDIT_ID_VAL || '');
-    const baseUrl = (typeof getBaseUrl === 'function') ? getBaseUrl() : (window.BASE_URL || '');
+    const baseUrl = ((typeof getBaseUrl === 'function') ? getBaseUrl() : (window.BASE_URL || '')).replace(/\/+$/, '');
     
     // Tampilkan loading modal
     if (typeof Swal !== 'undefined') {
@@ -1354,7 +1354,7 @@ async function submitFormUploadHasilSlik(e) {
     const filePdf = inputPdf?.files?.[0];
 
     const kid = document.getElementById('kredit_id')?.value || (window.KREDIT_ID_VAL || '');
-    const baseUrl = (typeof getBaseUrl === 'function') ? getBaseUrl() : (window.BASE_URL || '');
+    const baseUrl = ((typeof getBaseUrl === 'function') ? getBaseUrl() : (window.BASE_URL || '')).replace(/\/+$/, '');
 
     // 2. Update status & hasil langsung di baris tabel di UI
     const badgeCell = document.getElementById('status-badge-cell-' + currentActiveSlikIndex);
@@ -1462,6 +1462,9 @@ async function submitFormUploadHasilSlik(e) {
         }
 
         // Panggil simpanForm agar seluruh data form tersimpan permanen di database
+        if (typeof sinkronkanHiddenFasilitasSlik === 'function') {
+            sinkronkanHiddenFasilitasSlik();
+        }
         if (typeof simpanForm === 'function') {
             simpanForm(false, false);
         }
@@ -1551,18 +1554,22 @@ function tampilkanTabelRingkasanSlik() {
     }
 }
 
-async function muatRingkasanSlikDariServer(idx) {
+async function muatRingkasanSlikDariServer(idx, forceReparse = false) {
     const loadingEl = document.getElementById('loadingRingkasanSlik');
     if (loadingEl) {
         loadingEl.classList.remove('hidden');
         loadingEl.classList.add('flex');
     }
 
+    if (forceReparse) {
+        window.slikFasilitasArray = [];
+    }
+
     if (!window.slikFasilitasArray || window.slikFasilitasArray.length === 0) {
         tampilkanStateRingkasanSlik(`
             <div class="flex items-center justify-center gap-2 text-xs text-blue-600 font-semibold py-4">
                 <svg class="w-4 h-4 animate-spin text-blue-600" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-                <span>Memuat ringkasan data SLIK dari berkas...</span>
+                <span>Memuat &amp; membaca rincian data SLIK dari berkas...</span>
             </div>
         `);
     } else {
@@ -1570,7 +1577,7 @@ async function muatRingkasanSlikDariServer(idx) {
     }
 
     const kid = document.getElementById('kredit_id')?.value || (window.KREDIT_ID_VAL || '');
-    const baseUrl = (typeof getBaseUrl === 'function') ? getBaseUrl() : (window.BASE_URL || '');
+    const baseUrl = ((typeof getBaseUrl === 'function') ? getBaseUrl() : (window.BASE_URL || '')).replace(/\/+$/, '');
 
     let rowItem = window.daftarPermohonanSlikArray.find(r => parseInt(r.index) === parseInt(idx));
     if (!rowItem && window.daftarPermohonanSlikArray[idx]) rowItem = window.daftarPermohonanSlikArray[idx];
@@ -1588,6 +1595,7 @@ async function muatRingkasanSlikDariServer(idx) {
         formData.append('active_index', idx);
         if (pdfPath) formData.append('pdf_path', pdfPath);
         if (txtPath) formData.append('txt_path', txtPath);
+        if (forceReparse) formData.append('force_reparse', '1');
 
         const res = await fetch(baseUrl + '/pengajuan/ambil-ringkasan-slik', {
             method: 'POST',
@@ -1619,7 +1627,23 @@ async function muatRingkasanSlikDariServer(idx) {
                     <span class="text-slate-500 font-normal text-xs leading-relaxed text-center">${data.message || 'Berkas hasil SLIK telah terunggah dan tidak ditemukan pinjaman berjalan.'}</span>
                     <div class="mt-3 flex flex-wrap items-center justify-center gap-2">
                         ${data.pdf_path ? `<button type="button" onclick="bukaModalPdfSlik(${idx})" class="px-3.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-semibold rounded-lg transition cursor-pointer">Lihat PDF SLIK</button>` : ''}
-                        <button type="button" onclick="muatRingkasanSlikDariServer(${idx})" class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition cursor-pointer">Muat Ulang</button>
+                        <button type="button" onclick="muatRingkasanSlikDariServer(${idx}, true)" class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition cursor-pointer">Ekstrak Ulang PDF</button>
+                    </div>
+                </div>
+            `);
+        } else if (!data.status && data.parse_failed) {
+            window.slikFasilitasArray = [];
+            hitungMetrikRingkasanSlik();
+            tampilkanStateRingkasanSlik(`
+                <div class="flex flex-col items-center justify-center gap-2 max-w-md mx-auto">
+                    <div class="w-10 h-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                    </div>
+                    <span class="text-amber-800 font-bold text-sm">Rincian PDF SLIK Belum Terbaca Otomatis</span>
+                    <span class="text-slate-500 font-normal text-xs leading-relaxed text-center">${data.message || 'Berkas PDF SLIK tersedia namun rincian fasilitas gagal dibaca otomatis.'}</span>
+                    <div class="mt-3 flex flex-wrap items-center justify-center gap-2">
+                        <button type="button" onclick="muatRingkasanSlikDariServer(${idx}, true)" class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg transition cursor-pointer shadow-2xs">Ekstrak Ulang (AI)</button>
+                        ${data.pdf_path ? `<button type="button" onclick="bukaModalPdfSlik(${idx})" class="px-3.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-semibold rounded-lg transition cursor-pointer">Lihat PDF SLIK</button>` : ''}
                     </div>
                 </div>
             `);
@@ -1639,7 +1663,7 @@ async function muatRingkasanSlikDariServer(idx) {
                         <span class="text-slate-800 font-bold text-sm">Berkas Hasil SLIK Belum Tersedia</span>
                         <span class="text-slate-500 font-normal text-xs leading-relaxed text-center">${descTxt}</span>
                         <div class="mt-3 flex flex-wrap items-center justify-center gap-2">
-                            <button type="button" onclick="muatRingkasanSlikDariServer(${idx})" class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition cursor-pointer">Coba Muat Ulang</button>
+                            <button type="button" onclick="muatRingkasanSlikDariServer(${idx}, true)" class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition cursor-pointer">Coba Muat Ulang</button>
                             ${btnUploadHtml}
                         </div>
                     </div>
@@ -1657,7 +1681,7 @@ async function muatRingkasanSlikDariServer(idx) {
                 <div class="flex flex-col items-center justify-center gap-1.5 max-w-md mx-auto">
                     <span class="text-rose-600 font-bold text-sm">Gagal memuat data SLIK</span>
                     <span class="text-slate-400 font-normal text-xs">Terjadi gangguan jaringan saat memuat data.</span>
-                    <button type="button" onclick="muatRingkasanSlikDariServer(${idx})" class="mt-3 px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition cursor-pointer">
+                    <button type="button" onclick="muatRingkasanSlikDariServer(${idx}, true)" class="mt-3 px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition cursor-pointer">
                         Coba Muat Ulang
                     </button>
                 </div>
