@@ -146,16 +146,16 @@ class LaporanKeuanganPdf
         $y = $this->renderHeaderAndTitle('Ringkasan Eksekutif, Verifikasi & Analisa Agunan');
 
         $k = $this->kredit;
-        $namaDebitur = $k['nama_debitur'] ?? 'PT Sumber Makmur Sejahtera';
-        $jenisDebitur = $k['jenis_debitur'] ?? 'Badan Usaha';
-        $npwp = $k['npwp_usaha'] ?? $k['npwp_pribadi'] ?? '01.234.567.8-901.000';
-        $bidangUsaha = $k['bidang_usaha'] ?? 'Perdagangan & Distribusi';
-        $alamat = $k['alamat_usaha'] ?? $k['alamat_domisili'] ?? 'Jakarta Barat';
+        $namaDebitur = !empty($k['nama_debitur']) ? $k['nama_debitur'] : (!empty($k['nama_usaha']) ? $k['nama_usaha'] : '-');
+        $jenisDebitur = !empty($k['jenis_debitur']) ? $k['jenis_debitur'] : 'Badan Usaha';
+        $npwp = !empty($k['npwp_usaha']) ? $k['npwp_usaha'] : (!empty($k['npwp_pribadi']) ? $k['npwp_pribadi'] : '-');
+        $bidangUsaha = !empty($k['bidang_usaha']) ? $k['bidang_usaha'] : (!empty($k['jenis_usaha']) ? $k['jenis_usaha'] : '-');
+        $alamat = !empty($k['alamat_usaha']) ? $k['alamat_usaha'] : (!empty($k['alamat_domisili']) ? $k['alamat_domisili'] : '-');
 
-        $plafon = (float)($k['plafon_pengajuan'] ?? 600000000);
+        $plafon = (float)($k['plafon_pengajuan'] ?? 0);
         $tenor  = (int)($k['tenor_bulan'] ?? 12);
         $bunga  = (float)($k['bunga_per_tahun'] ?? 12);
-        $tujuan = $k['tujuan_pembiayaan'] ?? 'Modal Kerja Operasional Usaha';
+        $tujuan = !empty($k['tujuan_pembiayaan']) ? $k['tujuan_pembiayaan'] : '-';
 
         // 1. Profil & Fasilitas Box
         $y += 2;
@@ -215,21 +215,38 @@ class LaporanKeuanganPdf
         $this->text(165, $y + 3.6, 'Keterangan', 8.0, true, 71, 85, 105);
         $y += 5.2;
 
+        $parseKol = static function ($raw): array {
+            $rawStr = trim((string)$raw);
+            $upper  = strtoupper($rawStr);
+            if ($upper === 'DPK' || strpos($upper, 'DALAM PERHATIAN') !== false || strpos($rawStr, '2') !== false) return [2, 'DPK'];
+            if (strpos($upper, 'KURANG') !== false || strpos($rawStr, '3') !== false) return [3, 'Kurang Lancar'];
+            if (strpos($upper, 'DIRAGUKAN') !== false || strpos($rawStr, '4') !== false) return [4, 'Diragukan'];
+            if (strpos($upper, 'MACET') !== false || strpos($rawStr, '5') !== false) return [5, 'Macet'];
+            return [1, 'Lancar'];
+        };
+
         $totBaki = 0;
         $maxKol  = 1;
+        $maxKolLabel = 'Lancar';
+        foreach ($slik as $sAll) {
+            $totBaki += (float)($sAll['outstanding'] ?? 0);
+            [$kAll, $kAllLbl] = $parseKol($sAll['kelancaran'] ?? '1');
+            if ($kAll > $maxKol) {
+                $maxKol = $kAll;
+                $maxKolLabel = $kAllLbl;
+            }
+        }
         if (!empty($slik)) {
             foreach (array_slice($slik, 0, 3) as $s) {
                 $baki = (float)($s['outstanding'] ?? 0);
                 $plf  = (float)($s['plafon'] ?? 0);
-                $totBaki += $baki;
-                $kol = (int)preg_replace('/[^0-9]/', '', $s['kelancaran'] ?? '1') ?: 1;
-                if ($kol > $maxKol) $maxKol = $kol;
+                [$kol, $kolLabel] = $parseKol($s['kelancaran'] ?? '1');
 
                 $this->text(18, $y + 3.5, substr($s['bank_lembaga'] ?? 'Bank Lain', 0, 24), 8.2, false);
                 $this->text(70, $y + 3.5, $this->rp($plf), 8.2, false, 15, 23, 42, 'R', 30);
                 $this->text(105, $y + 3.5, $this->rp($baki), 8.2, false, 15, 23, 42, 'R', 30);
                 $kolColor = ($kol <= 2) ? [22, 101, 52] : [185, 28, 28];
-                $this->text(140, $y + 3.5, 'Kol ' . $kol . ' (Lancar)', 8.2, true, $kolColor[0], $kolColor[1], $kolColor[2]);
+                $this->text(140, $y + 3.5, 'Kol ' . $kol . ' (' . $kolLabel . ')', 8.2, true, $kolColor[0], $kolColor[1], $kolColor[2]);
                 $this->text(165, $y + 3.5, substr($s['keterangan'] ?? 'Terverifikasi', 0, 16), 8.0, false, 100, 116, 139);
                 $y += 4.8;
             }
@@ -240,9 +257,9 @@ class LaporanKeuanganPdf
 
         // Subtotal SLIK
         $this->rect(15, $y, 180, 5, 219, 234, 254);
-        $this->text(18, $y + 3.6, 'Total Sisa Utang Bank Lain', 8.2, true, 30, 64, 175);
+        $this->text(18, $y + 3.6, count($slik) > 3 ? ('Total Sisa Utang Bank (' . count($slik) . ' Fasilitas)') : 'Total Sisa Utang Bank Lain', 8.2, true, 30, 64, 175);
         $this->text(105, $y + 3.6, $this->rp($totBaki), 8.5, true, 30, 64, 175, 'R', 30);
-        $this->text(140, $y + 3.6, 'Kol Terburuk: Kol ' . $maxKol, 8.2, true, 30, 64, 175);
+        $this->text(140, $y + 3.6, !empty($slik) ? ('Terburuk: Kol ' . $maxKol . ' (' . $maxKolLabel . ')') : 'Bersih', 8.2, true, 30, 64, 175);
         $y += 7.5;
 
         // 3. Rekening Koran & Mutasi Bank (Tahap 6)
@@ -261,14 +278,18 @@ class LaporanKeuanganPdf
         $totMutasiKredit = 0;
         $totRataKredit   = 0;
         if (!empty($rek)) {
+            foreach ($rek as $rAll) {
+                $mkAll = (float)($rAll['total_mutasi_kredit'] ?? 0);
+                $rkAll = (float)($rAll['rata_rata_kredit'] ?? ($mkAll / max(1, (int)($rAll['jumlah_bulan'] ?? 3))));
+                $totMutasiKredit += $mkAll;
+                $totRataKredit   += $rkAll;
+            }
             foreach (array_slice($rek, 0, 2) as $r) {
                 $mk = (float)($r['total_mutasi_kredit'] ?? 0);
-                $rk = (float)($r['rata_rata_kredit'] ?? ($mk / 3));
-                $totMutasiKredit += $mk;
-                $totRataKredit   += $rk;
+                $rk = (float)($r['rata_rata_kredit'] ?? ($mk / max(1, (int)($r['jumlah_bulan'] ?? 3))));
 
-                $this->text(18, $y + 3.5, substr($r['nama_bank'] ?? 'Bank BCA', 0, 20), 8.2, false);
-                $this->text(65, $y + 3.5, substr($r['nomor_rekening'] ?? '8821-0029-11', 0, 18), 8.2, false);
+                $this->text(18, $y + 3.5, substr(!empty($r['nama_bank']) ? $r['nama_bank'] : '-', 0, 20), 8.2, false);
+                $this->text(65, $y + 3.5, substr(!empty($r['nomor_rekening']) ? $r['nomor_rekening'] : '-', 0, 18), 8.2, false);
                 $this->text(110, $y + 3.5, $this->rp($mk), 8.2, false, 15, 23, 42, 'R', 35);
                 $this->text(150, $y + 3.5, $this->rp($rk), 8.2, true, 15, 23, 42, 'R', 35);
                 $y += 4.8;
@@ -282,7 +303,7 @@ class LaporanKeuanganPdf
         }
 
         $this->rect(15, $y, 180, 5, 219, 234, 254);
-        $this->text(18, $y + 3.6, 'Total Uang Masuk (Mutasi Penjualan)', 8.2, true, 30, 64, 175);
+        $this->text(18, $y + 3.6, count($rek) > 2 ? ('Total Uang Masuk (' . count($rek) . ' Rekening)') : 'Total Uang Masuk (Mutasi Penjualan)', 8.2, true, 30, 64, 175);
         $this->text(110, $y + 3.6, $this->rp($totMutasiKredit), 8.5, true, 30, 64, 175, 'R', 35);
         $this->text(150, $y + 3.6, $this->rp($totRataKredit), 8.5, true, 30, 64, 175, 'R', 35);
         $y += 7.5;
@@ -303,14 +324,18 @@ class LaporanKeuanganPdf
         $totMv = 0;
         $totLv = 0;
         if (!empty($agn)) {
+            foreach ($agn as $aAll) {
+                $mvAll = (float)($aAll['nilai_pasar_mv'] ?? 0);
+                $lvAll = (float)($aAll['nilai_likuidasi_lv'] ?? ($mvAll * 0.7));
+                $totMv += $mvAll;
+                $totLv += $lvAll;
+            }
             foreach (array_slice($agn, 0, 2) as $a) {
                 $mv = (float)($a['nilai_pasar_mv'] ?? 0);
                 $lv = (float)($a['nilai_likuidasi_lv'] ?? ($mv * 0.7));
-                $totMv += $mv;
-                $totLv += $lv;
 
-                $this->text(18, $y + 3.5, substr($a['jenis_agunan'] ?? 'Tanah & Bangunan', 0, 20), 8.2, false);
-                $this->text(65, $y + 3.5, substr($a['nomor_sertifikat'] ?? 'SHM No. 12891', 0, 18), 8.2, false);
+                $this->text(18, $y + 3.5, substr(!empty($a['jenis_agunan']) ? $a['jenis_agunan'] : '-', 0, 20), 8.2, false);
+                $this->text(65, $y + 3.5, substr(!empty($a['nomor_sertifikat']) ? $a['nomor_sertifikat'] : '-', 0, 18), 8.2, false);
                 $this->text(110, $y + 3.5, $this->rp($mv), 8.2, false, 15, 23, 42, 'R', 35);
                 $this->text(150, $y + 3.5, $this->rp($lv), 8.2, false, 15, 23, 42, 'R', 35);
                 $y += 4.8;
@@ -322,26 +347,43 @@ class LaporanKeuanganPdf
 
         $coverage = ($plafon > 0 && $totMv > 0) ? round(($totMv / $plafon) * 100, 1) : 0;
         $this->rect(15, $y, 180, 5, 219, 234, 254);
-        $this->text(18, $y + 3.6, 'Total Nilai Jaminan (Perlindungan: ' . $coverage . '%)', 8.2, true, 30, 64, 175);
+        $this->text(18, $y + 3.6, (count($agn) > 2 ? ('Total ' . count($agn) . ' Agunan ') : 'Total Nilai Jaminan ') . '(Perlindungan: ' . $coverage . '%)', 8.2, true, 30, 64, 175);
         $this->text(110, $y + 3.6, $this->rp($totMv), 8.5, true, 30, 64, 175, 'R', 35);
         $this->text(150, $y + 3.6, $this->rp($totLv), 8.5, true, 30, 64, 175, 'R', 35);
         $y += 7.5;
 
-        // 5. Web Check & Legalitas (Tahap 3 & 5)
+        // 5. Web Check & Legalitas (Tahap 6)
+        $wb = $this->extra['dataWebcheck'] ?? [];
         $this->rect(15, $y, 180, 6, 29, 78, 216);
-        $this->text(18, $y + 4.3, 'V. CEK KEABSAHAN DOKUMEN & LEGALITAS USAHA', 9.0, true, 255, 255, 255);
+        $this->text(18, $y + 4.3, 'V. CEK KEABSAHAN DOKUMEN & LEGALITAS USAHA (WEB CHECK)', 9.0, true, 255, 255, 255);
         $y += 7.5;
 
-        $wbH = 15;
-        $this->rect(15, $y, 180, $wbH, 240, 253, 244);
-        $this->line(15, $y, 195, $y, 187, 247, 208);
-        $this->line(15, $y + $wbH, 195, $y + $wbH, 187, 247, 208);
-        $this->line(15, $y, 15, $y + $wbH, 187, 247, 208);
-        $this->line(195, $y, 195, $y + $wbH, 187, 247, 208);
+        $wbSipp = trim((string)($wb['sipp_keterangan'] ?? ''));
+        $wbInet = trim((string)($wb['internet_keterangan'] ?? ''));
+        $wbWatch = trim((string)($wb['watchlist_keterangan'] ?? ($wb['negatif_keterangan'] ?? '')));
+        $wbAll = strtolower($wbSipp . ' ' . $wbInet . ' ' . $wbWatch);
+        $hasWbRisk = ($wbAll !== '' && preg_match('/\b(pailit|pkpu|terdakwa|tersangka|pidana|perkara aktif|blacklist|daftar hitam|fraud|temuan negatif)\b/i', $wbAll) && !preg_match('/tidak\s+ditemukan|bebas\s+dari|nihil/i', $wbAll));
+        $wbFill = empty($wb) ? [248, 250, 252] : ($hasWbRisk ? [254, 242, 242] : [240, 253, 244]);
+        $wbBdr  = empty($wb) ? [203, 213, 225] : ($hasWbRisk ? [254, 202, 202] : [187, 247, 208]);
+        $wbTxt  = empty($wb) ? [71, 85, 105]   : ($hasWbRisk ? [153, 27, 27]   : [22, 101, 52]);
 
-        $this->text(18, $y + 4.8, 'Mahkamah Agung (MA) & SIPP : Bebas dari perkara kepailitan, PKPU & sengketa perdata.', 8.2, false, 22, 101, 52);
-        $this->text(18, $y + 9.5, 'Cek Internet & Media Online  : Reputasi usaha aktif, tidak ada catatan negatif media.', 8.2, false, 22, 101, 52);
-        $this->text(18, $y + 13.8, 'Daftar Hitam & Watchlist      : Clear (Status Lolos Verifikasi Kepatuhan & AML/CFT).', 8.2, true, 22, 101, 52);
+        $wbH = 15;
+        $this->rect(15, $y, 180, $wbH, $wbFill[0], $wbFill[1], $wbFill[2]);
+        $this->line(15, $y, 195, $y, $wbBdr[0], $wbBdr[1], $wbBdr[2]);
+        $this->line(15, $y + $wbH, 195, $y + $wbH, $wbBdr[0], $wbBdr[1], $wbBdr[2]);
+        $this->line(15, $y, 15, $y + $wbH, $wbBdr[0], $wbBdr[1], $wbBdr[2]);
+        $this->line(195, $y, 195, $y + $wbH, $wbBdr[0], $wbBdr[1], $wbBdr[2]);
+
+        if (!empty($wb)) {
+            $sippLine  = 'Mahkamah Agung (MA) & SIPP : ' . substr($wbSipp !== '' ? $wbSipp : 'Belum diisi', 0, 58);
+            $inetLine  = 'Cek Internet & Media Online  : ' . substr($wbInet !== '' ? $wbInet : 'Belum diisi', 0, 58);
+            $watchLine = 'Daftar Hitam & Watchlist      : ' . substr($wbWatch !== '' ? $wbWatch : 'Belum diisi', 0, 58);
+            $this->text(18, $y + 4.8, $sippLine, 8.0, false, $wbTxt[0], $wbTxt[1], $wbTxt[2]);
+            $this->text(18, $y + 9.5, $inetLine, 8.0, false, $wbTxt[0], $wbTxt[1], $wbTxt[2]);
+            $this->text(18, $y + 13.8, $watchLine, 8.0, true, $wbTxt[0], $wbTxt[1], $wbTxt[2]);
+        } else {
+            $this->text(18, $y + 8.5, 'Data hasil penelusuran Web Check & Legal Check belum diisi pada pengajuan ini.', 8.2, false, $wbTxt[0], $wbTxt[1], $wbTxt[2]);
+        }
 
         $this->renderFooter(1, $totalPages);
     }
@@ -574,7 +616,7 @@ class LaporanKeuanganPdf
             'header' => 'AKTIVITAS PENDANAAN',
             'rows' => [
                 ['desc' => 'Pembayaran Pokok Utang Bank', 'sub' => '', 'val' => $this->rpParen($ak['cicilan_pokok'] ?? 0), 'type' => 'normal'],
-                ['desc' => 'Kas Bersih Aktivitas Pendanaan', 'sub' => '', 'val' => $this->rpParen(abs($ak['kas_pendanaan'] ?? 0)), 'type' => 'highlight'],
+                ['desc' => 'Kas Bersih Aktivitas Pendanaan', 'sub' => '', 'val' => $this->rp($ak['kas_pendanaan'] ?? 0), 'type' => 'highlight'],
             ]
         ];
 
@@ -620,16 +662,16 @@ class LaporanKeuanganPdf
         $y += 7.5;
 
         // Hitung Rasio
-        $pendapatan  = (float)($lr['pendapatan'] ?? 1);
+        $pendapatan  = (float)($lr['pendapatan'] ?? 0);
         $labaBersih  = (float)($lr['laba_bersih'] ?? 0);
         $npm         = ($pendapatan > 0) ? round(($labaBersih / $pendapatan) * 100, 2) : 0;
 
         $asetLancarVal = (float)($nr['total_aset_lancar'] ?? 0);
-        $utangLancarVal= (float)($nr['utang_usaha'] ?? 1);
+        $utangLancarVal= (float)($nr['utang_usaha'] ?? 0) + (float)($nr['utang_bank_pendek'] ?? 0);
         $cr            = ($utangLancarVal > 0) ? round(($asetLancarVal / $utangLancarVal) * 100, 1) : 0;
 
         $totLiabVal    = (float)($nr['total_liabilitas'] ?? 0);
-        $totEkuitasVal = (float)($nr['total_ekuitas'] ?? 1);
+        $totEkuitasVal = (float)($nr['total_ekuitas'] ?? 0);
         $der           = ($totEkuitasVal > 0) ? round($totLiabVal / $totEkuitasVal, 2) : 0;
 
         $cardW = 58;
@@ -799,7 +841,7 @@ class LaporanKeuanganPdf
             'header' => 'AKTIVITAS PENDANAAN',
             'rows' => [
                 ['desc' => 'Pembayaran Pokok Bank', 'val' => $this->rpParen($ak['cicilan_pokok'] ?? 0), 'type' => 'normal'],
-                ['desc' => 'Kas Bersih Pendanaan', 'val' => $this->rpParen(abs($ak['kas_pendanaan'] ?? 0)), 'type' => 'highlight'],
+                ['desc' => 'Kas Bersih Pendanaan', 'val' => $this->rp($ak['kas_pendanaan'] ?? 0), 'type' => 'highlight'],
             ]
         ];
 

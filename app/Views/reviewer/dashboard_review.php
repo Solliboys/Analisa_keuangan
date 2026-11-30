@@ -141,7 +141,8 @@
         <!-- 5-Column Metric Cards (Wow & Clean) -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 sm:gap-5 tabular-nums">
             <!-- Card 1: Total Berkas Masuk -->
-            <div class="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs hover:shadow-md hover:border-slate-300 transition-all duration-200 relative overflow-hidden group">
+            <div onclick="filterByStatusCard('semua')" role="button" tabindex="0" title="Tampilkan semua pengajuan"
+                 class="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs hover:shadow-md hover:border-slate-300 transition-all duration-200 relative overflow-hidden group cursor-pointer">
                 <div class="flex items-center justify-between gap-3">
                     <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Berkas Masuk</span>
                     <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -156,7 +157,8 @@
             </div>
 
             <!-- Card 2: Menunggu Review -->
-            <div class="bg-gradient-to-br from-blue-50/80 via-white to-blue-50/40 rounded-2xl p-5 border border-blue-200/90 shadow-sm shadow-blue-500/5 hover:shadow-md hover:border-blue-300 transition-all duration-200 relative overflow-hidden group">
+            <div onclick="filterByStatusCard('menunggu')" role="button" tabindex="0" title="Filter status Menunggu Review"
+                 class="bg-gradient-to-br from-blue-50/80 via-white to-blue-50/40 rounded-2xl p-5 border border-blue-200/90 shadow-sm shadow-blue-500/5 hover:shadow-md hover:border-blue-300 transition-all duration-200 relative overflow-hidden group cursor-pointer">
                 <div class="flex items-center justify-between gap-3">
                     <span class="text-[11px] font-bold text-blue-700 uppercase tracking-wider flex items-center gap-1.5">
                         <span class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
@@ -173,7 +175,8 @@
             </div>
 
             <!-- Card 3: Pengajuan Disetujui -->
-            <div class="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs hover:shadow-md hover:border-slate-300 transition-all duration-200 relative overflow-hidden group">
+            <div onclick="filterByStatusCard('disetujui')" role="button" tabindex="0" title="Filter status Disetujui"
+                 class="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs hover:shadow-md hover:border-slate-300 transition-all duration-200 relative overflow-hidden group cursor-pointer">
                 <div class="flex items-center justify-between gap-3">
                     <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
                         <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
@@ -189,25 +192,27 @@
                 </div>
             </div>
 
-            <!-- Card 4: Perlu Revisi -->
-            <div class="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs hover:shadow-md hover:border-slate-300 transition-all duration-200 relative overflow-hidden group">
+            <!-- Card 4: Bersyarat -->
+            <div onclick="filterByStatusCard('bersyarat')" role="button" tabindex="0" title="Filter status Bersyarat"
+                 class="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs hover:shadow-md hover:border-amber-300 transition-all duration-200 relative overflow-hidden group cursor-pointer">
                 <div class="flex items-center justify-between gap-3">
                     <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                        <span class="w-2 h-2 rounded-full bg-purple-500"></span>
-                        <span>Perlu Revisi</span>
+                        <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                        <span>Bersyarat</span>
                     </span>
-                    <div class="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                    <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
                     </div>
                 </div>
-                <div class="text-2xl sm:text-3xl font-extrabold text-purple-700 mt-2"><?= number_format($total_revisi ?? 0) ?></div>
+                <div class="text-2xl sm:text-3xl font-extrabold text-amber-700 mt-2"><?= number_format($total_bersyarat ?? 0) ?></div>
                 <div class="mt-1">
-                    <span class="text-xs text-purple-700 font-semibold bg-purple-50 px-2 py-0.5 rounded-md border border-purple-200/60 inline-flex items-center gap-1">Perbaikan staf</span>
+                    <span class="text-xs text-amber-700 font-semibold bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/60 inline-flex items-center gap-1">Disetujui bersyarat</span>
                 </div>
             </div>
 
             <!-- Card 5: Pengajuan Ditolak -->
-            <div class="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs hover:shadow-md hover:border-slate-300 transition-all duration-200 relative overflow-hidden group">
+            <div onclick="filterByStatusCard('ditolak')" role="button" tabindex="0" title="Filter status Ditolak"
+                 class="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs hover:shadow-md hover:border-slate-300 transition-all duration-200 relative overflow-hidden group cursor-pointer">
                 <div class="flex items-center justify-between gap-3">
                     <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
                         <span class="w-2 h-2 rounded-full bg-rose-500"></span>
@@ -254,11 +259,11 @@
                         <select id="filterStatus" onchange="filterTabelPengajuan()"
                                 class="w-full h-9 appearance-none pl-3 pr-8 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-700/10 focus:border-blue-700 transition cursor-pointer">
                             <option value="semua">Semua Status</option>
+                            <option value="menunggu">Menunggu Review</option>
                             <option value="diajukan">Diajukan</option>
                             <option value="menunggu_ceo">Menunggu CEO</option>
                             <option value="disetujui">Disetujui</option>
                             <option value="bersyarat">Bersyarat</option>
-                            <option value="revisi">Perlu Revisi</option>
                             <option value="ditolak">Ditolak</option>
                         </select>
                         <div class="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
@@ -476,6 +481,13 @@
         let currentPage = 1;
         const pageSize = 5;
 
+        function filterByStatusCard(statusKey) {
+            const filterStatusElem = document.getElementById('filterStatus');
+            if (!filterStatusElem) return;
+            filterStatusElem.value = (filterStatusElem.value === statusKey && statusKey !== 'semua') ? 'semua' : statusKey;
+            filterTabelPengajuan();
+        }
+
         function filterTabelPengajuan() {
             currentPage = 1;
             renderPagination();
@@ -484,6 +496,12 @@
         function goToPage(page) {
             currentPage = page;
             renderPagination();
+        }
+
+        function isStatusMatched(rowStatus, selectedStatus) {
+            if (selectedStatus === 'semua') return true;
+            if (selectedStatus === 'menunggu') return rowStatus === 'diajukan' || rowStatus === 'menunggu_ceo';
+            return rowStatus === selectedStatus;
         }
 
         function renderPagination() {
@@ -509,7 +527,7 @@
                 const rowText = row.innerText.toLowerCase();
 
                 const matchTipe = (selectedTipe === 'semua' || rowTipe === selectedTipe);
-                const matchStatus = (selectedStatus === 'semua' || rowStatus === selectedStatus);
+                const matchStatus = isStatusMatched(rowStatus, selectedStatus);
                 const matchSearch = (!term || rowText.includes(term));
 
                 if (matchTipe && matchStatus && matchSearch) {
@@ -526,7 +544,7 @@
                 const cardText = card.innerText.toLowerCase();
 
                 const matchTipe = (selectedTipe === 'semua' || cardTipe === selectedTipe);
-                const matchStatus = (selectedStatus === 'semua' || cardStatus === selectedStatus);
+                const matchStatus = isStatusMatched(cardStatus, selectedStatus);
                 const matchSearch = (!term || cardText.includes(term));
 
                 if (matchTipe && matchStatus && matchSearch) {
@@ -825,10 +843,21 @@
                 }
 
                 const a = data.analisa || {};
-                const skor = parseInt(a.skor_kelayakan_ai || 0);
-                const rekomendasi = a.rekomendasi_keputusan_ai || 'Perlu Evaluasi Lanjutan';
-                const rekomendasiPlafon = a.rekomendasi_plafon_ai ? 'Rp ' + new Intl.NumberFormat('id-ID').format(a.rekomendasi_plafon_ai) : '-';
-                const analisisRisiko = a.analisis_risiko_ai || 'Analisis risiko normal.';
+                const e5 = data.eval_5c || {};
+                const skor = parseInt(e5.skor_ai ?? a.skor_kelayakan_ai ?? 0);
+                const rekomendasi = e5.rekom_ai || a.rekomendasi_keputusan_ai || 'Perlu Evaluasi Lanjutan';
+                const plafonAiVal = e5.plafon_ai ?? a.rekomendasi_plafon_ai;
+                const rekomendasiPlafon = plafonAiVal !== undefined && plafonAiVal !== null ? 'Rp ' + new Intl.NumberFormat('id-ID').format(plafonAiVal) : '-';
+                const analisisRisiko = e5.risiko_ai || a.analisis_risiko_ai || 'Analisis risiko sesuai pedoman 5C Superadmin.';
+
+                const pillars = e5.pillars || {};
+                const pillarChips = Object.values(pillars).map(p => {
+                    const cls = p.score >= 75 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : (p.score >= 60 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-rose-50 text-rose-700 border-rose-200');
+                    return `<div class="p-2 rounded-lg border ${cls} text-center">
+                        <div class="text-[10px] font-bold">${p.code} (${p.bobot}%)</div>
+                        <div class="text-xs font-extrabold">${p.score}/100</div>
+                    </div>`;
+                }).join('');
 
                 let badgeSkorClass = 'bg-emerald-100 text-emerald-800 border-emerald-300';
                 if (skor < 60) badgeSkorClass = 'bg-rose-100 text-rose-800 border-rose-300';
@@ -837,7 +866,7 @@
                 Swal.fire({
                     title: `<div class="flex items-center justify-center gap-2 text-indigo-700 text-base font-extrabold uppercase">
                                 <svg class="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-                                Review Analisa AI (Gemini 5C)
+                                Review Analisa AI (5C Superadmin)
                             </div>`,
                     html: `
                         <div class="text-left space-y-4 text-xs">
@@ -861,6 +890,8 @@
                                     <div class="text-[11px] font-semibold text-slate-600 mt-0.5">${rekomendasi}</div>
                                 </div>
                             </div>
+
+                            ${pillarChips ? `<div class="grid grid-cols-5 gap-1.5">${pillarChips}</div>` : ''}
 
                             <!-- Evaluasi Risiko 5C -->
                             <div>

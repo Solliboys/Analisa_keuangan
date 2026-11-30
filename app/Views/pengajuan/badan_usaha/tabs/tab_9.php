@@ -502,8 +502,8 @@
     window.ESTIMASI_ANGSURAN_BARU = <?= (float)$estimasiAngsuranBaru ?>;
     window.TOTAL_AVG_KREDIT_REK = <?= (float)$totRekKreditBU ?>;
     window.TOTAL_AVG_DEBIT_REK = <?= (float)$totRekDebitBU ?>;
-    window.daftarHpp = <?= !empty($listDetailHppBU) ? json_encode($listDetailHppBU) : '[]' ?>;
-    window.daftarUtang = <?= !empty($listDetailUtang) ? json_encode($listDetailUtang) : '[]' ?>;
+    window.daftarHpp = <?= !empty($listDetailHppBU) ? json_encode($listDetailHppBU, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) : '[]' ?>;
+    window.daftarUtang = <?= !empty($listDetailUtang) ? json_encode($listDetailUtang, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) : '[]' ?>;
     if (typeof initDaftarUtang === 'function') {
         initDaftarUtang();
     }

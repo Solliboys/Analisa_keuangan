@@ -93,7 +93,7 @@ if (!function_exists('hitungStatistikStatusKredit')) {
      * Menghitung ringkasan jumlah pengajuan berdasarkan key status terpadu.
      *
      * @param array $rows
-     * @return array{draft: int, menunggu: int, diajukan: int, menunggu_ceo: int, disetujui: int, ditolak: int, revisi: int}
+     * @return array{draft: int, menunggu: int, diajukan: int, menunggu_ceo: int, disetujui: int, bersyarat: int, ditolak: int, revisi: int}
      */
     function hitungStatistikStatusKredit(array $rows): array
     {
@@ -103,6 +103,7 @@ if (!function_exists('hitungStatistikStatusKredit')) {
             'diajukan'     => 0,
             'menunggu_ceo' => 0,
             'disetujui'    => 0,
+            'bersyarat'    => 0,
             'ditolak'      => 0,
             'revisi'       => 0,
         ];
@@ -118,8 +119,10 @@ if (!function_exists('hitungStatistikStatusKredit')) {
             } elseif ($key === 'menunggu_ceo') {
                 $stats['menunggu_ceo']++;
                 $stats['menunggu']++;
-            } elseif ($key === 'disetujui' || $key === 'bersyarat') {
+            } elseif ($key === 'disetujui') {
                 $stats['disetujui']++;
+            } elseif ($key === 'bersyarat') {
+                $stats['bersyarat']++;
             } elseif ($key === 'ditolak') {
                 $stats['ditolak']++;
             } elseif ($key === 'revisi') {
@@ -128,5 +131,35 @@ if (!function_exists('hitungStatistikStatusKredit')) {
         }
 
         return $stats;
+    }
+}
+
+if (!function_exists('isPengajuanTerkunciUntukPengusul')) {
+    /**
+     * Mengembalikan true jika pengajuan sudah memiliki keputusan final CEO
+     * "Disetujui" atau "Ditolak" sehingga Pengusul tidak bisa mengedit/menghapusnya lagi.
+     * Status "Disetujui Bersyarat" / "Bersyarat" tetap diperbolehkan untuk diedit.
+     *
+     * @param array|string|null $rowOrStatus
+     * @param string|null       $ceoDecision
+     * @return bool
+     */
+    function isPengajuanTerkunciUntukPengusul($rowOrStatus, ?string $ceoDecision = null): bool
+    {
+        $ceoKey = ($ceoDecision !== null && trim($ceoDecision) !== '')
+            ? getStatusPengajuanMeta($ceoDecision)['key']
+            : null;
+
+        if ($ceoKey !== null) {
+            if ($ceoKey === 'bersyarat') {
+                return false;
+            }
+            if (in_array($ceoKey, ['disetujui', 'ditolak'], true)) {
+                return true;
+            }
+        }
+
+        $meta = getStatusPengajuanMeta($rowOrStatus);
+        return in_array($meta['key'], ['disetujui', 'ditolak'], true);
     }
 }

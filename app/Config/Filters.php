@@ -36,6 +36,7 @@ class Filters extends BaseFilters
         'performance'   => PerformanceMetrics::class,
         // Guard autentikasi & otorisasi berbasis role
         'auth'          => \App\Filters\AuthFilter::class,
+        'csrfinjector'  => \App\Filters\CsrfInjectorFilter::class,
     ];
 
     /**
@@ -75,12 +76,13 @@ class Filters extends BaseFilters
     public array $globals = [
         'before' => [
             // 'honeypot',
-            // 'csrf',
+            'csrf',
             // 'invalidchars',
         ],
         'after' => [
             // 'honeypot',
             'secureheaders',
+            'csrfinjector',
         ],
     ];
 

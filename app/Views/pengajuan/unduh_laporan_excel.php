@@ -24,6 +24,14 @@ function vParen($val) {
     if ($val === null || $val === '') return '(Rp 0)';
     return '(Rp ' . number_format(abs((float)$val), 0, ',', '.') . ')';
 }
+function xlsSafe($val): string {
+    $str = (string)($val ?? '');
+    $trimmed = ltrim($str);
+    if ($trimmed !== '' && !is_numeric($str) && in_array($trimmed[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+        $str = "'" . $str;
+    }
+    return esc($str);
+}
 
 echo "\xEF\xBB\xBF"; // UTF-8 BOM
 ?>
@@ -44,7 +52,7 @@ echo "\xEF\xBB\xBF"; // UTF-8 BOM
 <body>
     <table>
         <tr><td colspan="4" class="title-row">LAPORAN LENGKAP ANALISA KREDIT &amp; KEUANGAN</td></tr>
-        <tr><td colspan="4" class="sub-title">Perusahaan: <strong><?= esc($namaDebitur) ?></strong> | No. Aplikasi: <?= esc($noApp) ?> | Periode: <?= esc($tahun) ?></td></tr>
+        <tr><td colspan="4" class="sub-title">Perusahaan: <strong><?= xlsSafe($namaDebitur) ?></strong> | No. Aplikasi: <?= xlsSafe($noApp) ?> | Periode: <?= xlsSafe($tahun) ?></td></tr>
         <tr><td colspan="4">&nbsp;</td></tr>
     </table>
 
@@ -52,19 +60,19 @@ echo "\xEF\xBB\xBF"; // UTF-8 BOM
     <table>
         <tr class="header-section"><td colspan="4">I. DATA PEMOHON &amp; PINJAMAN YANG DIAJUKAN</td></tr>
         <tr>
-            <td style="width: 25%; background: #f8fafc;">Nama Pemohon</td><td style="width: 25%; font-weight: bold;"><?= esc($namaDebitur) ?></td>
+            <td style="width: 25%; background: #f8fafc;">Nama Pemohon</td><td style="width: 25%; font-weight: bold;"><?= xlsSafe($namaDebitur) ?></td>
             <td style="width: 25%; background: #f8fafc;">Jumlah Pinjaman Diajukan</td><td style="width: 25%; font-weight: bold; color: #1d4ed8;"><?= v($kredit['plafon_pengajuan'] ?? 0) ?></td>
         </tr>
         <tr>
-            <td style="background: #f8fafc;">Bentuk Badan Usaha</td><td><?= esc($kredit['jenis_debitur'] ?? 'Badan Usaha') ?></td>
-            <td style="background: #f8fafc;">Jangka Waktu</td><td><?= esc($kredit['tenor_bulan'] ?? 12) ?> Bulan (Bunga <?= esc($kredit['bunga_per_tahun'] ?? 12) ?>% per tahun)</td>
+            <td style="background: #f8fafc;">Bentuk Badan Usaha</td><td><?= xlsSafe($kredit['jenis_debitur'] ?? 'Badan Usaha') ?></td>
+            <td style="background: #f8fafc;">Jangka Waktu</td><td><?= (int)($kredit['tenor_bulan'] ?? 12) ?> Bulan (Bunga <?= (float)($kredit['bunga_per_tahun'] ?? 12) ?>% per tahun)</td>
         </tr>
         <tr>
-            <td style="background: #f8fafc;">NPWP Usaha</td><td><?= esc($kredit['npwp_usaha'] ?? $kredit['npwp_pribadi'] ?? '-') ?></td>
-            <td style="background: #f8fafc;">Tujuan Pinjaman</td><td><?= esc($kredit['tujuan_pembiayaan'] ?? 'Modal Kerja Operasional') ?></td>
+            <td style="background: #f8fafc;">NPWP Usaha</td><td><?= xlsSafe(!empty($kredit['npwp_usaha']) ? $kredit['npwp_usaha'] : (!empty($kredit['npwp_pribadi']) ? $kredit['npwp_pribadi'] : '-')) ?></td>
+            <td style="background: #f8fafc;">Tujuan Pinjaman</td><td><?= xlsSafe(!empty($kredit['tujuan_pembiayaan']) ? $kredit['tujuan_pembiayaan'] : '-') ?></td>
         </tr>
         <tr>
-            <td style="background: #f8fafc;">Bidang Usaha</td><td><?= esc($kredit['bidang_usaha'] ?? 'Perdagangan & Distribusi') ?></td>
+            <td style="background: #f8fafc;">Bidang Usaha</td><td><?= xlsSafe(!empty($kredit['bidang_usaha']) ? $kredit['bidang_usaha'] : (!empty($kredit['jenis_usaha']) ? $kredit['jenis_usaha'] : '-')) ?></td>
             <td style="background: #f8fafc;">Status Data</td><td style="color: #15803d; font-weight: bold;">Lengkap &amp; Terverifikasi</td>
         </tr>
     </table>
@@ -80,15 +88,29 @@ echo "\xEF\xBB\xBF"; // UTF-8 BOM
         </tr>
         <?php 
         $totBaki = 0;
+        $kolMapLabel = static function ($raw): array {
+            $rawStr = trim((string)$raw);
+            $upper  = strtoupper($rawStr);
+            if ($upper === 'DPK' || strpos($upper, 'DALAM PERHATIAN') !== false || strpos($rawStr, '2') !== false) return [2, 'DPK'];
+            if (strpos($upper, 'KURANG') !== false || strpos($rawStr, '3') !== false) return [3, 'Kurang Lancar'];
+            if (strpos($upper, 'DIRAGUKAN') !== false || strpos($rawStr, '4') !== false) return [4, 'Diragukan'];
+            if (strpos($upper, 'MACET') !== false || strpos($rawStr, '5') !== false) return [5, 'Macet'];
+            return [1, 'Lancar'];
+        };
+        $worstKol = [1, 'Lancar'];
         if (!empty($slikList)):
             foreach ($slikList as $s): 
                 $totBaki += (float)($s['outstanding'] ?? 0);
+                [$kolNum, $kolText] = $kolMapLabel($s['kelancaran'] ?? '1');
+                if ($kolNum > $worstKol[0]) {
+                    $worstKol = [$kolNum, $kolText];
+                }
         ?>
         <tr>
-            <td><?= esc($s['bank_lembaga'] ?? 'Bank Lain') ?></td>
+            <td><?= xlsSafe($s['bank_lembaga'] ?? 'Bank Lain') ?></td>
             <td class="num-right"><?= v($s['plafon'] ?? 0) ?></td>
             <td class="num-right"><?= v($s['outstanding'] ?? 0) ?></td>
-            <td>Kol <?= esc($s['kelancaran'] ?? '1') ?> (Lancar)</td>
+            <td>Kol <?= $kolNum ?> (<?= esc($kolText) ?>)</td>
         </tr>
         <?php endforeach; else: ?>
         <tr>
@@ -98,7 +120,7 @@ echo "\xEF\xBB\xBF"; // UTF-8 BOM
         <tr class="highlight-row">
             <td colspan="2">TOTAL SISA UTANG BANK LAIN</td>
             <td class="num-right"><?= v($totBaki) ?></td>
-            <td>Lancar</td>
+            <td><?= !empty($slikList) ? ('Kol ' . $worstKol[0] . ' (' . esc($worstKol[1]) . ')') : 'Bersih / Tidak Ada Pinjaman' ?></td>
         </tr>
     </table>
 
@@ -120,8 +142,8 @@ echo "\xEF\xBB\xBF"; // UTF-8 BOM
                 $totRata += (float)($r['rata_rata_kredit'] ?? ($mk/3));
         ?>
         <tr>
-            <td><?= esc($r['nama_bank'] ?? 'Bank') ?></td>
-            <td><?= esc($r['nomor_rekening'] ?? '-') ?></td>
+            <td><?= xlsSafe($r['nama_bank'] ?? 'Bank') ?></td>
+            <td><?= xlsSafe($r['nomor_rekening'] ?? '-') ?></td>
             <td class="num-right"><?= v($mk) ?></td>
             <td class="num-right"><?= v($r['rata_rata_kredit'] ?? ($mk/3)) ?></td>
         </tr>
@@ -155,8 +177,8 @@ echo "\xEF\xBB\xBF"; // UTF-8 BOM
                 $totMv += $mv; $totLv += $lv;
         ?>
         <tr>
-            <td><?= esc($a['jenis_agunan'] ?? 'Tanah & Bangunan') ?></td>
-            <td><?= esc($a['nomor_sertifikat'] ?? '-') ?></td>
+            <td><?= xlsSafe($a['jenis_agunan'] ?? 'Tanah & Bangunan') ?></td>
+            <td><?= xlsSafe($a['nomor_sertifikat'] ?? '-') ?></td>
             <td class="num-right"><?= v($mv) ?></td>
             <td class="num-right"><?= v($lv) ?></td>
         </tr>
@@ -234,7 +256,8 @@ echo "\xEF\xBB\xBF"; // UTF-8 BOM
 
         <tr style="background-color: #f1f5f9; font-weight: bold;"><td colspan="2">Arus Kas Pinjaman &amp; Modal (Pendanaan)</td></tr>
         <tr><td>Bayar Pokok Pinjaman ke Bank</td><td class="num-right"><?= vParen($ak['cicilan_pokok'] ?? 0) ?></td></tr>
-        <tr class="highlight-row"><td>Total Kas Pendanaan &amp; Modal (Kas Pendanaan)</td><td class="num-right"><?= vParen(abs($ak['kas_pendanaan'] ?? 0)) ?></td></tr>
+        <?php $kasPendVal = (float)($ak['kas_pendanaan'] ?? 0); ?>
+        <tr class="highlight-row"><td>Total Kas Pendanaan &amp; Modal (Kas Pendanaan)</td><td class="num-right"><?= ($kasPendVal < 0) ? vParen($kasPendVal) : v($kasPendVal) ?></td></tr>
 
         <tr class="highlight-row"><td>Kenaikan (Penurunan) Kas Bersih (Kas Operasi + Kas Investasi + Kas Pendanaan)</td><td class="num-right"><?= v($ak['kenaikan_bersih_kas'] ?? 0) ?></td></tr>
         <tr><td>Uang Kas di Awal Tahun</td><td class="num-right"><?= v($ak['saldo_awal_kas'] ?? 0) ?></td></tr>

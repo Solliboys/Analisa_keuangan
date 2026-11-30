@@ -93,6 +93,7 @@
 
             <!-- FORM PENGATURAN IDENTITAS & KONTAK -->
             <form id="formPengaturan" action="<?= base_url('dashboard/update-pengaturan') ?>" method="POST" enctype="multipart/form-data" class="space-y-6 w-full">
+                <?= csrf_field() ?>
                 
                 <!-- CARD 1: IDENTITAS APLIKASI & LEMBAGA -->
                 <div class="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs w-full">

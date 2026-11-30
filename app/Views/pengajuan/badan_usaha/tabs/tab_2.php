@@ -53,8 +53,8 @@ $valNamaUsaha = $kredit['nama_usaha'] ?? ($kredit['nama_debitur'] ?? '');
                        placeholder="Contoh: PT Sumber Pangan Makmur Abadi"
                        class="w-full text-sm font-semibold text-slate-800 border border-slate-200 rounded-xl px-3.5 py-2.5 bg-slate-50/50 hover:bg-white focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition shadow-2xs"
                        oninput="syncNamaUsahaKeDebitur(this.value)">
-                <!-- Hidden input untuk kompatibilitas data kredit -->
-                <input type="hidden" name="nama_debitur" id="nama_debitur_hidden" value="<?= esc($kredit['nama_debitur'] ?? $valNamaUsaha) ?>">
+                <!-- Field sinkronisasi internal (tidak duplikat name="nama_debitur" dengan Tab 1) -->
+                <input type="hidden" id="nama_debitur_hidden" value="<?= esc($kredit['nama_debitur'] ?? $valNamaUsaha) ?>">
             </div>
 
             <!-- 2. Bentuk Badan Usaha -->
@@ -63,7 +63,7 @@ $valNamaUsaha = $kredit['nama_usaha'] ?? ($kredit['nama_debitur'] ?? '');
                     <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                     Bentuk Badan Usaha <span class="text-rose-500 font-extrabold">*</span>
                 </label>
-                <select name="jenis_debitur" id="jenis_debitur_bu" class="w-full text-xs font-semibold text-slate-800 border border-slate-200 rounded-xl px-3.5 py-2.5 bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition shadow-2xs cursor-pointer">
+                <select name="jenis_debitur" id="jenis_debitur_bu" onchange="const j=document.getElementById('jenis_debitur'); if(j) j.value=this.value; if(typeof sinkronisasiDataDebiturKeSlik==='function') sinkronisasiDataDebiturKeSlik(false);" class="w-full text-xs font-semibold text-slate-800 border border-slate-200 rounded-xl px-3.5 py-2.5 bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition shadow-2xs cursor-pointer">
                     <option value="Badan Usaha (PT)" <?= stripos($rawJd, 'PT') !== false ? 'selected' : '' ?>>PT (Perseroan Terbatas)</option>
                     <option value="Badan Usaha (CV)" <?= stripos($rawJd, 'CV') !== false ? 'selected' : '' ?>>CV (Persekutuan Komanditer)</option>
                     <option value="Badan Usaha (Koperasi)" <?= stripos($rawJd, 'Koperasi') !== false ? 'selected' : '' ?>>Koperasi</option>
@@ -82,6 +82,7 @@ $valNamaUsaha = $kredit['nama_usaha'] ?? ($kredit['nama_debitur'] ?? '');
                 <input type="text" name="bidang_usaha" id="bidang_usaha_bu" 
                        value="<?= esc($kredit['bidang_usaha'] ?? ($kredit['jenis_usaha'] ?? '')) ?>" 
                        placeholder="Contoh: Perdagangan Hasil Bumi / Konstruksi / Manufaktur"
+                       oninput="const ju=document.getElementById('jenis_usaha_bu'); if(ju) ju.value=this.value;"
                        class="w-full text-xs font-semibold text-slate-800 border border-slate-200 rounded-xl px-3.5 py-2.5 bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition shadow-2xs">
                 <input type="hidden" name="jenis_usaha" id="jenis_usaha_bu" value="<?= esc($kredit['bidang_usaha'] ?? ($kredit['jenis_usaha'] ?? '')) ?>">
             </div>
@@ -247,7 +248,7 @@ $valNamaUsaha = $kredit['nama_usaha'] ?? ($kredit['nama_debitur'] ?? '');
                                    value="<?= esc($k['nik'] ?? '') ?>" 
                                    placeholder="Contoh: 3578012345670001" maxlength="16"
                                    class="inp-karyawan-nik w-full text-xs font-semibold text-slate-800 border border-slate-200 rounded-xl px-3.5 py-2.5 bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition shadow-2xs"
-                                   <?= $isFirst ? 'id="npwp_pribadi"' : '' ?>>
+                                   <?= $isFirst ? 'id="nik_pengurus_utama"' : '' ?>>
                         </div>
 
                         <!-- 3. Jabatan di Perusahaan -->
@@ -421,13 +422,14 @@ $valNamaUsaha = $kredit['nama_usaha'] ?? ($kredit['nama_debitur'] ?? '');
         if (debHid) debHid.value = val;
         const mainDeb = document.getElementById('nama_debitur');
         if (mainDeb) mainDeb.value = val;
+        if (typeof sinkronisasiDataDebiturKeSlik === 'function') {
+            sinkronisasiDataDebiturKeSlik(false);
+        }
     }
 
     function syncDirekturUtama(val) {
-        const debHid = document.getElementById('nama_debitur_hidden');
-        if (debHid && !document.getElementById('nama_usaha_bu')?.value) {
-            debHid.value = val;
-        }
+        // Jangan menimpa nama badan usaha dengan nama direktur jika nama usaha sudah diisi
+        return;
     }
 
     function tambahBarisKaryawan() {

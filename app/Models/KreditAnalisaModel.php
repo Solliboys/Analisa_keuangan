@@ -21,6 +21,7 @@ class KreditAnalisaModel extends Model
         'rekomendasi_keputusan_ai',
         'rekomendasi_plafon_ai',
         'analisis_risiko_ai',
+        'detail_5c_ai',
     ];
 
     protected $useTimestamps = true;

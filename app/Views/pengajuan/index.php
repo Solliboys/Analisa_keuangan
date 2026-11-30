@@ -348,7 +348,8 @@
                                                 $isExecutiveOrAdmin = ($roleUser === 'superadmin' || strpos($roleUser, 'ceo') !== false || strpos($roleUser, 'direk') !== false);
                                                 $isPengusulOwner = (strpos($roleUser, 'pengusul') !== false || strpos($roleUser, 'ao') !== false) && (!empty($row['user_id']) ? (int)$row['user_id'] === $currentUserId : true);
                                                 $isSlikUser = (strpos($roleUser, 'slik') !== false);
-                                                $canDeleteRow = $isExecutiveOrAdmin || $isPengusulOwner;
+                                                $isLockedForPengusul = !$isExecutiveOrAdmin && (strpos($roleUser, 'review') === false) && isPengajuanTerkunciUntukPengusul($row);
+                                                $canDeleteRow = $isExecutiveOrAdmin || ($isPengusulOwner && !$isLockedForPengusul);
                                             ?>
 
                                             <?php if ($isSlikUser): ?>
@@ -377,6 +378,12 @@
                                                        title="Buka Halaman Review Komite">
                                                         Review
                                                     </a>
+                                                <?php elseif ($isLockedForPengusul): ?>
+                                                    <span class="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 text-slate-500 text-xs font-semibold rounded-lg border border-slate-200 select-none"
+                                                          title="Pengajuan sudah diputuskan <?= esc($statusLabel) ?> oleh CEO dan tidak dapat diedit lagi">
+                                                        <svg class="w-3 h-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                                                        <span>Terkunci</span>
+                                                    </span>
                                                 <?php else: ?>
                                                     <a href="<?= base_url('pengajuan/edit/' . $row['kredit_id']) ?>" 
                                                        class="px-2.5 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-bold rounded-lg transition border border-blue-200/50" 

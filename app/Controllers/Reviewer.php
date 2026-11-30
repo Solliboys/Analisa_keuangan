@@ -177,6 +177,14 @@ class Reviewer extends BaseController
         $analisa  = $analisaModel->where('kredit_id', $kreditId)->first() ?? [];
         $dokumen  = $dokumenModel->where('kredit_id', $kreditId)->findAll();
 
+        // Evaluasi & sinkronisasi otomatis hasil AI 5C sesuai prompt Superadmin
+        $aiService = new \App\Services\GeminiAiService();
+        $evaluatedAnalisa = $aiService->evaluateAndPersistKredit((int)$kreditId, false, true);
+        if (is_array($evaluatedAnalisa)) {
+            $analisa = $evaluatedAnalisa;
+        }
+        $eval5c = $aiService->buildViewModel5C((int)$kreditId, $analisa);
+
         $komiteList = $this->komiteModel->where('kredit_id', $kreditId)->findAll();
 
         $userRole = strtolower(session()->get('jabatan') ?? '');
@@ -257,6 +265,7 @@ class Reviewer extends BaseController
             'keuangan'           => $keuangan,
             'webcheck'           => $webcheck,
             'analisa'            => $analisa,
+            'eval_5c'            => $eval5c,
             'dokumen'            => $dokumen,
             'komite'                  => $komiteList,
             'keputusan_reviewer'      => $keputusanReviewer,
@@ -596,99 +605,46 @@ class Reviewer extends BaseController
             return $this->response->setJSON(['status' => false, 'message' => 'Anda tidak memiliki hak akses untuk pengajuan ini.']);
         }
 
-        $analisaModel = new \App\Models\KreditAnalisaModel();
-        $analisa = $analisaModel->where('kredit_id', $kreditId)->first();
-
-        // Jika belum ada analisa AI, generate otomatis
-        if (!$analisa || empty($analisa['skor_kelayakan_ai'])) {
-            $agunanModel   = new \App\Models\AgunanModel();
-            $keuanganModel = new \App\Models\KreditKeuanganDscModel();
-
-            $agunanList = $agunanModel->where('kredit_id', $kreditId)->findAll();
-            $totalMV = 0;
-            $totalLV = 0;
-            $rincianAgunanArr = [];
-            foreach ($agunanList as $ag) {
-                $mv = (float)($ag['nilai_pasar_mv'] ?? 0);
-                $lv = (float)($ag['nilai_likuidasi_lv'] ?? ($mv * 0.6));
-                $totalMV += $mv;
-                $totalLV += $lv;
-                $jns = !empty($ag['jenis_agunan']) ? $ag['jenis_agunan'] : (!empty($ag['jenis_jaminan']) ? $ag['jenis_jaminan'] : 'Properti/Kendaraan');
-                $dok = !empty($ag['dokumen_agunan']) ? $ag['dokumen_agunan'] : (!empty($ag['bukti_kepemilikan']) ? $ag['bukti_kepemilikan'] : 'SHM/BPKB');
-                if ($mv > 0) {
-                    $rincianAgunanArr[] = "{$jns} ({$dok}) MV Rp " . number_format($mv, 0, ',', '.');
-                }
-            }
-            $rincianAgunan = !empty($rincianAgunanArr) ? implode('; ', $rincianAgunanArr) : ($kredit['jenis_jaminan'] ?? 'Agunan Properti / Kendaraan');
-
-            $keu = $keuanganModel->where('kredit_id', $kreditId)->first() ?? [];
-            $omzet = (float)($keu['pendapatan_rata_rata_bulanan'] ?? ($keu['pendapatan_bersih_bulan'] ?? 0));
-            $angsuran = (float)($keu['angsuran_bulanan_usulan'] ?? 0);
-            $labaBersih = (float)($keu['laba_bersih_operasional'] ?? ($omzet * 0.2));
-            $dsc = $angsuran > 0 ? round($labaBersih / $angsuran, 2) : 1.35;
-
-            $plafon = (float)($kredit['plafon_pengajuan'] ?? 0);
-            $covMV = $plafon > 0 ? round(($totalMV / $plafon) * 100, 1) : 0;
-            $covLV = $plafon > 0 ? round(($totalLV / $plafon) * 100, 1) : 0;
-
-            $totalAset = (float)($keu['neraca_total_aset'] ?? ($keu['total_aset'] ?? $totalMV));
-            $totalUtang = (float)($keu['neraca_total_liabilitas'] ?? ($keu['total_utang'] ?? 0));
-            $modalBersih = $totalAset - $totalUtang;
-            $darStr = $totalAset > 0 ? round(($totalUtang / $totalAset) * 100, 1) . '%' : '0%';
-
-            $service = new \App\Services\GeminiAiService();
-            $aiResult = $service->analisaKredit([
-                'nama_debitur'              => $kredit['nama_debitur'] ?? '',
-                'jenis_debitur'             => $kredit['jenis_debitur'] ?? 'Perorangan',
-                'nama_usaha'                => $kredit['nama_usaha'] ?? '',
-                'bidang_usaha'              => $kredit['bidang_usaha'] ?? ($kredit['jenis_usaha'] ?? 'Perdagangan / Jasa'),
-                'lama_usaha'                => $kredit['lama_usaha'] ?? '',
-                'tujuan_pembiayaan'         => $kredit['tujuan_pembiayaan'] ?? 'Modal Kerja',
-                'plafon_pengajuan'          => $plafon,
-                'tenor_bulan'               => (int)($kredit['tenor_bulan'] ?? 12),
-                'skema_pembayaran'          => $kredit['skema_pembayaran'] ?? 'Installment',
-                'bunga_per_bulan'           => (float)($kredit['bunga_per_bulan'] ?? 2),
-                'rincian_agunan'            => $rincianAgunan,
-                'total_mv'                  => $totalMV,
-                'total_lv'                  => $totalLV,
-                'coverage_mv'               => $covMV,
-                'coverage_lv'               => $covLV,
-                'omzet'                     => $omzet,
-                'laba_bersih'               => $labaBersih,
-                'angsuran'                  => $angsuran,
-                'rasio_dsc'                 => $dsc,
-                'total_aset'                => $totalAset,
-                'total_utang'               => $totalUtang,
-                'modal_bersih'              => $modalBersih,
-                'rasio_dar'                 => $darStr,
-                'kesimpulan_kolektibilitas' => $kredit['kesimpulan_kolektibilitas'] ?? ($kredit['ringkasan_slik'] ?? 'Kolektibilitas 1 (Lancar)'),
-                'ringkasan_slik'            => $kredit['ringkasan_slik'] ?? '',
-                'webcheck_status'           => 'Hasil Web Check (SIPP Pengadilan & DTTOT): Bersih, tidak ada perkara hukum aktif.'
-            ]);
-
-            if ($aiResult['status'] ?? false) {
-                $dataSave = [
-                    'kredit_id'                => $kreditId,
-                    'skor_kelayakan_ai'        => $aiResult['skor_kelayakan_ai'] ?? 80,
-                    'rekomendasi_keputusan_ai' => $aiResult['rekomendasi_keputusan_ai'] ?? 'Direkomendasikan Disetujui',
-                    'rekomendasi_plafon_ai'    => $aiResult['rekomendasi_plafon_ai'] ?? $plafon,
-                    'analisis_risiko_ai'       => $aiResult['analisis_risiko_ai'] ?? 'Evaluasi risiko komprehensif 5C.'
-                ];
-                if ($analisa) {
-                    $analisaModel->update($analisa['analisa_id'], $dataSave);
-                } else {
-                    $analisaModel->insert($dataSave);
-                }
-                $analisa = $dataSave;
-            }
-        }
+        $aiService = new \App\Services\GeminiAiService();
+        $analisa = $aiService->evaluateAndPersistKredit((int)$kreditId, false, true);
+        $eval5c  = $aiService->buildViewModel5C((int)$kreditId, $analisa);
 
         return $this->response->setJSON([
             'status'         => true,
             'nomor_aplikasi' => $kredit['nomor_aplikasi'],
             'nama_debitur'   => $kredit['nama_debitur'],
             'plafon'         => (float)($kredit['plafon_pengajuan'] ?? 0),
-            'analisa'        => $analisa
+            'analisa'        => $analisa,
+            'eval_5c'        => $eval5c,
+        ]);
+    }
+
+    /**
+     * Refresh / jalankan ulang analisa AI 5C sesuai prompt Superadmin pada data kredit terkini
+     */
+    public function refreshAi($kreditId = null)
+    {
+        if (!session()->get('logged_in')) {
+            return $this->response->setStatusCode(401)->setJSON(['status' => false, 'message' => 'Sesi login telah berakhir.']);
+        }
+        if (!$this->isAuthorizedReviewer()) {
+            return $this->response->setStatusCode(403)->setJSON(['status' => false, 'message' => 'Akses khusus Reviewer / CEO / Superadmin.']);
+        }
+
+        $kredit = $this->kreditModel->find($kreditId);
+        if (!$kredit) {
+            return $this->response->setJSON(['status' => false, 'message' => 'Data pengajuan kredit tidak ditemukan.']);
+        }
+
+        $aiService = new \App\Services\GeminiAiService();
+        $analisa   = $aiService->evaluateAndPersistKredit((int)$kreditId, true, true);
+        $eval5c    = $aiService->buildViewModel5C((int)$kreditId, $analisa);
+
+        return $this->response->setJSON([
+            'status'  => true,
+            'message' => 'Analisa AI 5C berhasil diperbarui sesuai prompt 5C Superadmin.',
+            'analisa' => $analisa,
+            'eval_5c' => $eval5c,
         ]);
     }
 

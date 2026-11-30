@@ -1,21 +1,22 @@
 <?php
-$renderFilePreview = function($filePath) {
+$renderFilePreview = function($filePath) use ($kredit_id) {
     if (empty($filePath)) {
         return '<span class="text-[11px] text-slate-400 italic">Belum ada file bukti yang diunggah</span>';
     }
-    $url = base_url($filePath);
+    $url = base_url('pengajuan/stream-berkas?file=' . rawurlencode((string)$filePath) . (!empty($kredit_id) ? ('&kredit_id=' . (int)$kredit_id) : ''));
+    $safeUrl = esc($url, 'attr');
     $nama = basename($filePath);
     $ext = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
     $isImg = in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif']);
     if ($isImg) {
         return '
         <div class="flex items-center gap-2.5 mt-1 p-1 bg-white border border-slate-200 rounded-xl shadow-2xs">
-            <a href="' . $url . '" target="_blank" class="block shrink-0 group relative overflow-hidden rounded-lg">
-                <img src="' . $url . '" class="w-11 h-11 object-cover rounded-lg border border-slate-200 group-hover:scale-105 transition" alt="Foto Bukti">
+            <a href="' . $safeUrl . '" target="_blank" rel="noopener noreferrer" class="block shrink-0 group relative overflow-hidden rounded-lg">
+                <img src="' . $safeUrl . '" class="w-11 h-11 object-cover rounded-lg border border-slate-200 group-hover:scale-105 transition" alt="Foto Bukti">
                 <span class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-[9px] font-bold transition">🔍 Lihat</span>
             </a>
             <div class="min-w-0 flex-1 pr-1">
-                <a href="' . $url . '" target="_blank" class="text-xs font-bold text-blue-600 hover:underline block truncate" title="' . esc($nama) . '">
+                <a href="' . $safeUrl . '" target="_blank" rel="noopener noreferrer" class="text-xs font-bold text-blue-600 hover:underline block truncate" title="' . esc($nama) . '">
                     ' . esc($nama) . '
                 </a>
                 <span class="text-[10px] text-emerald-600 font-semibold flex items-center gap-1">
@@ -27,10 +28,10 @@ $renderFilePreview = function($filePath) {
         return '
         <div class="flex items-center gap-2 mt-1 p-1 bg-white border border-slate-200 rounded-xl shadow-2xs">
             <div class="w-9 h-9 rounded-lg bg-rose-50 text-rose-600 border border-rose-200 flex items-center justify-center font-extrabold text-[11px] shrink-0">
-                PDF
+                DOC
             </div>
             <div class="min-w-0 flex-1 pr-1">
-                <a href="' . $url . '" target="_blank" class="text-xs font-bold text-blue-600 hover:underline block truncate" title="' . esc($nama) . '">
+                <a href="' . $safeUrl . '" target="_blank" rel="noopener noreferrer" class="text-xs font-bold text-blue-600 hover:underline block truncate" title="' . esc($nama) . '">
                     ' . esc($nama) . '
                 </a>
                 <span class="text-[10px] text-slate-500 font-medium block">Dokumen Terunggah</span>

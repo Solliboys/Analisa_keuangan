@@ -131,7 +131,12 @@
                                     </button>
 
                                     <!-- Tombol Lihat File (Popup Modal) -->
-                                    <button type="button" onclick="previewDokumenModal('<?= base_url($doc['path_file']) ?>', '<?= esc(addslashes($namaFileDisplay)) ?>', '<?= esc($rawKat) ?>')" class="inline-flex items-center gap-1 px-3 py-1.5 text-blue-600 hover:text-blue-800 font-bold text-[11px] border border-blue-200 rounded-lg hover:bg-blue-50 transition shadow-2xs cursor-pointer">
+                                    <?php $docStreamUrl = base_url('pengajuan/stream-berkas?file=' . rawurlencode((string)($doc['path_file'] ?? '')) . '&kredit_id=' . (int)($kredit_id ?? 0)); ?>
+                                    <button type="button"
+                                            data-url="<?= esc($docStreamUrl, 'attr') ?>"
+                                            data-name="<?= esc($namaFileDisplay, 'attr') ?>"
+                                            data-category="<?= esc($rawKat, 'attr') ?>"
+                                            onclick="previewDokumenModal(this.dataset.url, this.dataset.name, this.dataset.category)" class="inline-flex items-center gap-1 px-3 py-1.5 text-blue-600 hover:text-blue-800 font-bold text-[11px] border border-blue-200 rounded-lg hover:bg-blue-50 transition shadow-2xs cursor-pointer">
                                         <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
                                         <span>Lihat File</span>
                                     </button>
@@ -360,12 +365,19 @@ async function uploadBerkasDokumenTab5(input) {
             if (emptyState) emptyState.remove();
 
             const list = document.getElementById('listDokumenTerunggah');
-            const ext = (data.nama_file.split('.').pop() || 'DOC').toUpperCase();
+            const escH = (typeof window.escapeHtml === 'function')
+                ? window.escapeHtml
+                : (s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;'));
+            const docIdSafe = parseInt(data.dokumen_id, 10) || 0;
+            const ext = escH(((data.nama_file || '').split('.').pop() || 'DOC').toUpperCase());
+            const namaFileSafe = escH(data.nama_file || 'Dokumen');
             const kategoriLabel = data.kategori || kategoriPilihan;
-            const ukuranText = data.ukuran_kb ? `${data.ukuran_kb} KB` : `${(file.size / 1024).toFixed(1)} KB`;
+            const kategoriSafe = escH(kategoriLabel);
+            const pathSafe = escH(data.path || '');
+            const ukuranText = escH(data.ukuran_kb ? `${data.ukuran_kb} KB` : `${(file.size / 1024).toFixed(1)} KB`);
 
             const itemHtml = `
-                <div class="p-3 bg-white border border-slate-200/90 rounded-2xl flex flex-col gap-2.5 text-xs hover:border-blue-300 hover:shadow-xs transition" id="docRow_${data.dokumen_id}">
+                <div class="p-3 bg-white border border-slate-200/90 rounded-2xl flex flex-col gap-2.5 text-xs hover:border-blue-300 hover:shadow-xs transition" id="docRow_${docIdSafe}">
                     <!-- Baris Atas: Info File & Tombol Aksi (Hapus di sebelah kiri Lihat File) -->
                     <div class="flex items-start justify-between gap-3">
                         <div class="flex items-start gap-2.5 min-w-0">
@@ -373,11 +385,11 @@ async function uploadBerkasDokumenTab5(input) {
                                 ${ext}
                             </div>
                             <div class="min-w-0">
-                                <div class="font-bold text-slate-800 text-xs sm:text-sm leading-snug truncate" title="${data.nama_file}">
-                                    ${data.nama_file}
+                                <div class="font-bold text-slate-800 text-xs sm:text-sm leading-snug truncate" title="${namaFileSafe}">
+                                    ${namaFileSafe}
                                 </div>
                                 <div class="flex flex-wrap items-center gap-2 mt-0.5">
-                                    <input type="hidden" id="kategoriDokumen_${data.dokumen_id}" value="${kategoriLabel}">
+                                    <input type="hidden" id="kategoriDokumen_${docIdSafe}" value="${kategoriSafe}">
                                     <span class="text-[10px] text-emerald-600 font-semibold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60">
                                         Baru saja diunggah &bull; ${ukuranText}
                                     </span>
@@ -388,11 +400,11 @@ async function uploadBerkasDokumenTab5(input) {
                         <!-- Aksi: Hapus (Tempat Sampah di sebelah kiri) & Lihat File -->
                         <div class="flex items-center gap-1.5 shrink-0">
                             <!-- Tombol Hapus (Tempat Sampah di sebelah kiri Lihat File) -->
-                            <button type="button" onclick="hapusDokumen(${data.dokumen_id})" class="inline-flex items-center justify-center p-1.5 text-rose-500 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition shadow-2xs cursor-pointer" title="Hapus Berkas Dokumen">
+                            <button type="button" onclick="hapusDokumen(${docIdSafe})" class="inline-flex items-center justify-center p-1.5 text-rose-500 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition shadow-2xs cursor-pointer" title="Hapus Berkas Dokumen">
                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                             </button>
                             <!-- Tombol Lihat File (Popup Modal) -->
-                            <button type="button" onclick="previewDokumenModal('${data.path}', '${(data.nama_file || '').replace(/'/g, "\\'")}', '${kategoriLabel}')" class="inline-flex items-center gap-1 px-3 py-1.5 text-blue-600 hover:text-blue-800 font-bold text-[11px] border border-blue-200 rounded-lg hover:bg-blue-50 transition shadow-2xs cursor-pointer">
+                            <button type="button" data-url="${pathSafe}" data-name="${namaFileSafe}" data-category="${kategoriSafe}" onclick="previewDokumenModal(this.dataset.url, this.dataset.name, this.dataset.category)" class="inline-flex items-center gap-1 px-3 py-1.5 text-blue-600 hover:text-blue-800 font-bold text-[11px] border border-blue-200 rounded-lg hover:bg-blue-50 transition shadow-2xs cursor-pointer">
                                 <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
                                 <span>Lihat File</span>
                             </button>
@@ -406,11 +418,11 @@ async function uploadBerkasDokumenTab5(input) {
                                 <svg class="w-2.5 h-2.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
                                 Keterangan Dokumen
                             </label>
-                            <span id="saveStatusCatatan_${data.dokumen_id}" class="text-[9px] text-emerald-600 font-semibold hidden">Tersimpan ✓</span>
+                            <span id="saveStatusCatatan_${docIdSafe}" class="text-[9px] text-emerald-600 font-semibold hidden">Tersimpan ✓</span>
                         </div>
                         <textarea rows="1" 
                                   placeholder="Tulis keterangan dokumen (misal: KTP Istri, KTP Pribadi, Sertifikat Rumah No. 123, dll)..." 
-                                  oninput="simpanCatatanDokumen(${data.dokumen_id}, this.value)"
+                                  oninput="simpanCatatanDokumen(${docIdSafe}, this.value)"
                                   class="w-full text-[11px] font-normal text-slate-700 bg-slate-50/70 hover:bg-white focus:bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg py-1.5 px-2.5 transition resize-y min-h-[30px] max-h-[80px] placeholder:text-[10px] placeholder:text-slate-400 leading-normal"></textarea>
                     </div>
                 </div>
@@ -443,22 +455,39 @@ function previewDokumenModal(url, fileName, category) {
 
     if (!modal || !bodyEl) return;
 
+    const rawUrl = String(url || '').trim();
+    const safeUrl = (/^(https?:\/\/|\/|uploads\/)/i.test(rawUrl) && !/^javascript:/i.test(rawUrl)) ? rawUrl : '#';
+
     if (titleEl) titleEl.textContent = fileName || 'Pratinjau Dokumen';
-    if (subEl) subEl.textContent = fileName || url;
+    if (subEl) subEl.textContent = fileName || safeUrl;
     if (badgeEl) badgeEl.textContent = category || 'DOKUMEN';
-    if (dlBtn) dlBtn.href = url;
-    if (newTabBtn) newTabBtn.href = url;
+    if (dlBtn) dlBtn.href = safeUrl;
+    if (newTabBtn) newTabBtn.href = safeUrl;
 
-    // Detect extension
-    const cleanUrl = (url || '').split('?')[0];
-    const ext = (cleanUrl.split('.').pop() || '').toLowerCase();
+    let pathHint = '';
+    try {
+        const parsedU = new URL(safeUrl, window.location.origin);
+        pathHint = parsedU.searchParams.get('file') || parsedU.pathname || '';
+    } catch (e) {
+        pathHint = safeUrl.split('?')[0];
+    }
+    const ext = (pathHint.split('.').pop() || String(fileName || '').split('.').pop() || '').toLowerCase();
 
-    if (['jpg', 'jpeg', 'png', 'webp', 'gif', 'svg'].includes(ext)) {
-        bodyEl.innerHTML = `<div class="p-2 flex items-center justify-center w-full h-full"><img src="${url}" alt="${fileName || 'Foto Bukti'}" class="max-h-[72vh] max-w-full object-contain rounded-lg shadow-sm"></div>`;
-    } else if (ext === 'pdf') {
-        bodyEl.innerHTML = `<iframe src="${url}#toolbar=1" class="w-full h-[72vh] border-0 rounded-lg"></iframe>`;
+    bodyEl.innerHTML = '';
+    if (['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(ext)) {
+        const wrap = document.createElement('div');
+        wrap.className = 'p-2 flex items-center justify-center w-full h-full';
+        const img = document.createElement('img');
+        img.src = safeUrl;
+        img.alt = fileName || 'Foto Bukti';
+        img.className = 'max-h-[72vh] max-w-full object-contain rounded-lg shadow-sm';
+        wrap.appendChild(img);
+        bodyEl.appendChild(wrap);
     } else {
-        bodyEl.innerHTML = `<iframe src="${url}" class="w-full h-[72vh] border-0 rounded-lg"></iframe>`;
+        const iframe = document.createElement('iframe');
+        iframe.src = ext === 'pdf' ? (safeUrl + '#toolbar=1') : safeUrl;
+        iframe.className = 'w-full h-[72vh] border-0 rounded-lg';
+        bodyEl.appendChild(iframe);
     }
 
     modal.classList.remove('hidden');

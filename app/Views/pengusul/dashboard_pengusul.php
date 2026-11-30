@@ -324,6 +324,7 @@
                                         <?= date('d M Y', strtotime($row['created_at'])) ?>
                                     </td>
                                     <td class="py-3 px-4 text-right whitespace-nowrap">
+                                        <?php $isLockedPengusul = isPengajuanTerkunciUntukPengusul($row); ?>
                                         <div class="inline-flex items-center justify-end gap-1.5">
                                             <button type="button"
                                                     onclick="bukaModalHasilReview(<?= $row['kredit_id'] ?>)"
@@ -331,17 +332,25 @@
                                                     title="Lihat Keputusan & Catatan Reviewer">
                                                 Keputusan
                                             </button>
-                                            <a href="<?= base_url('pengajuan/edit/' . $row['kredit_id']) ?>"
-                                               class="px-2.5 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200/80 text-[11px] font-semibold rounded-md transition"
-                                               title="Buka / Edit Analisa">
-                                                Edit
-                                            </a>
-                                            <button type="button"
-                                                    onclick="hapusPengajuan(<?= $row['kredit_id'] ?>, '<?= esc($row['nomor_aplikasi']) ?>')"
-                                                    class="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition cursor-pointer"
-                                                    title="Hapus Pengajuan">
-                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                                            </button>
+                                            <?php if (!$isLockedPengusul): ?>
+                                                <a href="<?= base_url('pengajuan/edit/' . $row['kredit_id']) ?>"
+                                                   class="px-2.5 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200/80 text-[11px] font-semibold rounded-md transition"
+                                                   title="Buka / Edit Analisa">
+                                                    Edit
+                                                </a>
+                                                <button type="button"
+                                                        onclick="hapusPengajuan(<?= $row['kredit_id'] ?>, '<?= esc($row['nomor_aplikasi']) ?>')"
+                                                        class="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition cursor-pointer"
+                                                        title="Hapus Pengajuan">
+                                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                                </button>
+                                            <?php else: ?>
+                                                <span class="inline-flex items-center gap-1 px-2 py-1 bg-slate-100 text-slate-500 border border-slate-200 text-[11px] font-semibold rounded-md select-none"
+                                                      title="Pengajuan sudah diputuskan <?= esc($stInfo['label']) ?> oleh CEO dan tidak dapat diedit lagi">
+                                                    <svg class="w-3 h-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                                                    <span>Terkunci</span>
+                                                </span>
+                                            <?php endif; ?>
                                         </div>
                                     </td>
                                 </tr>
@@ -402,21 +411,30 @@
                             </div>
 
                             <div class="flex items-center justify-end gap-2 pt-1">
+                                <?php $isLockedPengusul = isPengajuanTerkunciUntukPengusul($row); ?>
                                 <button type="button"
                                         onclick="bukaModalHasilReview(<?= $row['kredit_id'] ?>)"
                                         class="px-2.5 py-1.5 bg-white text-slate-700 hover:bg-slate-50 border border-slate-200 text-xs font-semibold rounded-md transition shadow-xs cursor-pointer">
                                     Keputusan
                                 </button>
-                                <a href="<?= base_url('pengajuan/edit/' . $row['kredit_id']) ?>"
-                                   class="px-3 py-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 text-xs font-semibold rounded-md transition">
-                                    Edit
-                                </a>
-                                <button type="button"
-                                        onclick="hapusPengajuan(<?= $row['kredit_id'] ?>, '<?= esc($row['nomor_aplikasi']) ?>')"
-                                        class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition cursor-pointer"
-                                        title="Hapus Pengajuan">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                                </button>
+                                <?php if (!$isLockedPengusul): ?>
+                                    <a href="<?= base_url('pengajuan/edit/' . $row['kredit_id']) ?>"
+                                       class="px-3 py-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 text-xs font-semibold rounded-md transition">
+                                        Edit
+                                    </a>
+                                    <button type="button"
+                                            onclick="hapusPengajuan(<?= $row['kredit_id'] ?>, '<?= esc($row['nomor_aplikasi']) ?>')"
+                                            class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition cursor-pointer"
+                                            title="Hapus Pengajuan">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                    </button>
+                                <?php else: ?>
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-100 text-slate-500 border border-slate-200 text-xs font-semibold rounded-md select-none"
+                                          title="Pengajuan sudah diputuskan <?= esc($stInfo['label']) ?> oleh CEO dan tidak dapat diedit lagi">
+                                        <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                                        <span>Terkunci</span>
+                                    </span>
+                                <?php endif; ?>
                             </div>
                         </div>
                     <?php endforeach; ?>

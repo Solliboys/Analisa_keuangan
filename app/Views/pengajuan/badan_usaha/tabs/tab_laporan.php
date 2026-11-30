@@ -354,6 +354,19 @@ if (!function_exists('badgeSumberData')) {
                 <span id="bu_ak_kas_operasi" class="text-blue-700 font-bold whitespace-nowrap shrink-0 tabular-nums">—</span>
             </div>
 
+            <!-- Aktivitas Investasi (tampil jika ada pembelian aset / capex) -->
+            <div id="container_bu_ak_investasi" style="display: none;" class="space-y-2 pt-2">
+                <div class="text-xs font-bold text-blue-700 uppercase tracking-wider">Arus Kas Pembelian Aset (Investasi)</div>
+                <div class="flex justify-between items-start sm:items-center gap-3 py-0.5">
+                    <span class="text-slate-600 font-medium min-w-0 leading-snug">Pembelian Aset Tetap / Peralatan</span>
+                    <span class="font-bold text-slate-900 whitespace-nowrap shrink-0 tabular-nums" id="bu_ak_beli_aset">—</span>
+                </div>
+                <div class="bg-blue-50/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 font-bold text-blue-900">
+                    <span class="leading-snug">Total Kas Bersih Investasi</span>
+                    <span id="bu_ak_kas_investasi" class="text-blue-700 font-bold whitespace-nowrap shrink-0 tabular-nums">—</span>
+                </div>
+            </div>
+
             <!-- II. Aktivitas Pendanaan -->
             <div class="text-xs font-bold text-blue-700 uppercase tracking-wider pt-2" id="judul_bu_ak_pendanaan">Arus Kas Utang &amp; Modal (Pendanaan)</div>
             <div class="flex justify-between items-start sm:items-center gap-3 py-0.5">
@@ -670,9 +683,12 @@ async function unduhLaporanPDF(target) {
         return;
     }
 
-    const namaDebitur = document.querySelector('[name="nama_debitur"]')?.value || 'PT Sumber Makmur Sejahtera';
-    const noApp       = document.querySelector('[name="nomor_aplikasi"]')?.value || 'NC-2024-AK8921';
-    const refDokumen  = 'REF: FIN-EST/' + ('<?= date("Y") ?>') + '/' + (noApp.replace(/[^a-zA-Z0-9]/g, '').slice(-6).toUpperCase() || 'BU-8921');
+    const namaDebiturRaw = document.querySelector('[name="nama_debitur"]')?.value || 'PT Sumber Makmur Sejahtera';
+    const noAppRaw       = document.querySelector('[name="nomor_aplikasi"]')?.value || 'NC-2024-AK8921';
+    const refDokumenRaw  = 'REF: FIN-EST/' + ('<?= date("Y") ?>') + '/' + (noAppRaw.replace(/[^a-zA-Z0-9]/g, '').slice(-6).toUpperCase() || 'BU-8921');
+    const namaDebitur    = escapeHtmlText(namaDebiturRaw);
+    const noApp          = escapeHtmlText(noAppRaw);
+    const refDokumen     = escapeHtmlText(refDokumenRaw);
     const tahun       = '<?= date("Y") ?>';
     const karyawanJml = window._jumlahKaryawan || 2;
 
@@ -1306,9 +1322,11 @@ async function unduhLaporanExcel() {
         return;
     }
 
-    const namaDebitur = document.querySelector('[name="nama_debitur"]')?.value || 'PT Sumber Makmur Sejahtera';
-    const noApp       = document.querySelector('[name="nomor_aplikasi"]')?.value || 'NC-<?= date("Y") ?>';
-    const tahun       = '<?= date("Y") ?>';
+    const namaDebiturRaw = document.querySelector('[name="nama_debitur"]')?.value || 'PT Sumber Makmur Sejahtera';
+    const noAppRaw       = document.querySelector('[name="nomor_aplikasi"]')?.value || 'NC-<?= date("Y") ?>';
+    const namaDebitur    = escapeHtmlText(namaDebiturRaw);
+    const noApp          = escapeHtmlText(noAppRaw);
+    const tahun          = '<?= date("Y") ?>';
 
     // Ambil nilai teks langsung dari DOM
     function v(id) {
@@ -1418,7 +1436,7 @@ async function unduhLaporanExcel() {
 
     const blob = new Blob([excelHTML], { type: 'application/vnd.ms-excel;charset=utf-8' });
     const link = document.createElement('a');
-    const safeName = namaDebitur.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const safeName = namaDebiturRaw.replace(/[^a-zA-Z0-9_-]/g, '_');
     link.href = URL.createObjectURL(blob);
     link.download = `Laporan_Keuangan_${safeName}_${tahun}.xls`;
     document.body.appendChild(link);
@@ -1545,7 +1563,7 @@ function isiDataLaporanBU(data) {
     setT('bu_lr_pajak', rpFmtParen(lr.pajak));
     setT('bu_lr_laba_bersih', rpFmt(lr.laba_bersih));
 
-    const marginPct = nr.margin_laba_bersih !== undefined ? nr.margin_laba_bersih : (lr.pendapatan > 0 ? ((lr.laba_bersih / lr.pendapatan) * 100).toFixed(2) : '18.75');
+    const marginPct = nr.margin_laba_bersih !== undefined ? nr.margin_laba_bersih : (lr.pendapatan > 0 ? ((lr.laba_bersih / lr.pendapatan) * 100).toFixed(2) : '0.00');
     const elInfoRasioLR = document.getElementById('infoRasioLR');
     if (elInfoRasioLR) {
         elInfoRasioLR.textContent = 'Margin Laba Bersih: ' + parseFloat(marginPct).toFixed(2) + '% (Di atas ambang batas risiko 12%)';
@@ -1688,7 +1706,10 @@ function isiDataLaporanBU(data) {
     // --- TAB 4: RASIO KEUANGAN & KAPASITAS BAYAR (DSCR) ---
     const pendapatanBU = parseFloat(lr.pendapatan || 0);
     const bebanBU = parseFloat(lr.hpp || 0) + parseFloat(nominalBebanOpTampil || 0);
-    const labaBersihBU = parseFloat(lr.laba_bersih || (pendapatanBU - bebanBU));
+    // Gunakan Laba Operasional (sebelum beban bunga SLIK) agar tidak memotong bunga SLIK dua kali saat dikurangi cicilan SLIK penuh
+    const labaOperasionalBU = (lr.laba_operasional !== undefined && lr.laba_operasional !== null)
+        ? parseFloat(lr.laba_operasional)
+        : (pendapatanBU - bebanBU);
 
     let cicilanSlikBU = 0;
     if (Array.isArray(window.daftarUtang)) {
@@ -1700,8 +1721,13 @@ function isiDataLaporanBU(data) {
         cicilanSlikBU = window.CICILAN_SLIK_PER_BULAN;
     }
 
-    const surplusTersediaBU = Math.max(0, labaBersihBU - cicilanSlikBU);
-    const angsuranBaruBU = parseFloat(window.ESTIMASI_ANGSURAN_BARU || (window.kredit?.angsuran_dipilih || 0)) || parseNominal(document.getElementById('angsuran_dipilih')?.value || 0) || 1;
+    const surplusTersediaBU = Math.max(0, labaOperasionalBU - cicilanSlikBU);
+    const angsuranDomVal = parseNominal(document.getElementById('angsuran_dipilih')?.value || 0)
+        || parseNominal(document.getElementById('angsuran_installment')?.value || 0)
+        || parseNominal(document.getElementById('angsuran_balloon')?.value || 0);
+    const angsuranBaruBU = angsuranDomVal > 0
+        ? angsuranDomVal
+        : (parseFloat(window.ESTIMASI_ANGSURAN_BARU || (window.kredit?.angsuran_dipilih || 0)) || 0);
     const sisaKasAkhirBU = surplusTersediaBU - angsuranBaruBU;
 
     const dscrBU = angsuranBaruBU > 0 ? (surplusTersediaBU / angsuranBaruBU).toFixed(2) : '0.00';
@@ -1709,15 +1735,15 @@ function isiDataLaporanBU(data) {
 
     const asetLancarBU = parseFloat(nr.total_aset_lancar || 0);
     const utangLancarBU = parseFloat(nr.utang_usaha || 0) + parseFloat(nr.utang_bank_pendek || 0);
-    const crBU = utangLancarBU > 0 ? ((asetLancarBU / utangLancarBU) * 100).toFixed(1) : '150.0';
+    const crBU = utangLancarBU > 0 ? ((asetLancarBU / utangLancarBU) * 100).toFixed(1) : '0.0';
 
     const totalLiabBU = parseFloat(nr.total_liabilitas || 0);
-    const totalEkuitasBU = parseFloat(nr.total_ekuitas || 1);
-    const derBU = totalEkuitasBU > 0 ? (totalLiabBU / totalEkuitasBU).toFixed(2) : '0.50';
+    const totalEkuitasBU = parseFloat(nr.total_ekuitas || 0);
+    const derBU = totalEkuitasBU > 0 ? (totalLiabBU / totalEkuitasBU).toFixed(2) : '0.00';
 
     setT('bu_rk_pendapatan', rpFmt(pendapatanBU));
     setT('bu_rk_beban', rpFmtParen(bebanBU));
-    setT('bu_rk_laba_bersih', rpFmt(labaBersihBU));
+    setT('bu_rk_laba_bersih', rpFmt(labaOperasionalBU));
     setT('bu_rk_cicilan_slik', rpFmtParen(cicilanSlikBU));
     setT('bu_rk_surplus_tersedia', rpFmt(surplusTersediaBU));
     setT('bu_rk_angsuran_baru', rpFmt(angsuranBaruBU));
@@ -1849,9 +1875,15 @@ function generateLaporanKeuangan(isSilent = false) {
     const payload = new FormData();
     payload.append('kredit_id', kreditId);
 
-    // Ambil token CSRF
-    const csrf = document.querySelector('[name="csrf_token"]');
-    if (csrf) payload.append(csrf.name, csrf.value);
+    // Ambil token CSRF (dukungan csrf_test_name maupun meta[name="csrf-token"])
+    const csrfInput = document.querySelector('input[name="csrf_test_name"]') || document.querySelector('[name="csrf_token"]');
+    const csrfMeta  = document.querySelector('meta[name="csrf-token"]');
+    const csrfNameMeta = document.querySelector('meta[name="csrf-token-name"]');
+    if (csrfInput && csrfInput.value) {
+        payload.append(csrfInput.name, csrfInput.value);
+    } else if (csrfMeta && csrfMeta.content) {
+        payload.append(csrfNameMeta?.content || 'csrf_test_name', csrfMeta.content);
+    }
 
     // Jalankan hitungLabaRugi terlebih dahulu agar semua nominal di form ter-update sinkron
     if (typeof hitungLabaRugi === 'function') {
@@ -2239,8 +2271,8 @@ window.sinkronkanLaporanKeuangan = function() {
     let populated = false;
     <?php if ($sudahAda && $lkJ): ?>
         try {
-            const data = <?= json_encode($lkJ) ?>;
-            const karyawan = <?= !empty($kredit['daftar_karyawan']) ? json_encode(json_decode($kredit['daftar_karyawan'], true)) : '[]' ?>;
+            const data = <?= json_encode($lkJ, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+            const karyawan = <?= !empty($kredit['daftar_karyawan']) ? json_encode(json_decode($kredit['daftar_karyawan'], true), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) : '[]' ?>;
             window._jumlahKaryawan = Array.isArray(karyawan) ? karyawan.length : 2;
             isiDataLaporanBU(data);
             populated = true;

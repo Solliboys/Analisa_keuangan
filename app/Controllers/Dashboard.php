@@ -190,7 +190,7 @@ class Dashboard extends BaseController
             $statsSaya     = hitungStatistikStatusKredit($kreditSaya);
             $draftSaya     = $statsSaya['draft'];
             $diajukanSaya  = $statsSaya['menunggu'];
-            $disetujuiSaya = $statsSaya['disetujui'];
+            $disetujuiSaya = $statsSaya['disetujui'] + $statsSaya['bersyarat'];
 
             $data = [
                 'title'               => 'Workspace Account Officer | ' . ($pengaturanSistem['nama_aplikasi'] ?? 'Credit Engine'),
@@ -296,7 +296,7 @@ class Dashboard extends BaseController
                 'total_plafon'        => $totalPlafon,
                 'total_draft'         => $statsSlik['draft'],
                 'total_diajukan'      => $statsSlik['menunggu'],
-                'total_disetujui'     => $statsSlik['disetujui'],
+                'total_disetujui'     => $statsSlik['disetujui'] + $statsSlik['bersyarat'],
                 'total_slik_checked'  => $totalSlikChecked,
                 'total_slik_lancar'   => $totalSlikLancar,
                 'total_slik_tunggakan'=> $totalSlikTunggakan,
@@ -416,6 +416,7 @@ class Dashboard extends BaseController
                 'total_plafon'        => $totalPlafon,
                 'total_menunggu'      => $statsRev['menunggu'],
                 'total_disetujui'     => $statsRev['disetujui'],
+                'total_bersyarat'     => $statsRev['bersyarat'],
                 'total_ditolak'       => $statsRev['ditolak'],
                 'total_revisi'        => $statsRev['revisi'],
                 'total_draft'         => $statsRev['draft'],
@@ -536,6 +537,7 @@ class Dashboard extends BaseController
                 'total_plafon'        => $totalPlafon,
                 'total_menunggu'      => $statsCeo['menunggu'],
                 'total_disetujui'     => $statsCeo['disetujui'],
+                'total_bersyarat'     => $statsCeo['bersyarat'],
                 'total_ditolak'       => $statsCeo['ditolak'],
                 'total_revisi'        => $statsCeo['revisi'],
                 'total_draft'         => $statsCeo['draft'],

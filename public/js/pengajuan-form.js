@@ -316,8 +316,8 @@ function tampilkanPeringatanSesi(jenis, dataSesi = null) {
         setTimeout(() => { window.location.href = getBaseUrl() + '/auth'; }, 4000);
 
     } else if (jenis === 'changed') {
-        const namaBarunya  = dataSesi?.nama    || '(pengguna lain)';
-        const roleBarunya  = dataSesi?.jabatan || '(role lain)';
+        const namaBarunya  = escapeHtml(dataSesi?.nama    || '(pengguna lain)');
+        const roleBarunya  = escapeHtml(dataSesi?.jabatan || '(role lain)');
         banner.style.background = '#d97706';
         banner.style.color = '#fff';
         banner.innerHTML = `
@@ -338,7 +338,7 @@ const stepsMetadata = [
     { title: '6. SLIK / CLIK', sub: 'Sedang dikerjakan', defaultSub: 'Cek riwayat kredit', mainTitle: 'Langkah 6: Cek SLIK OJK & Riwayat', desc: 'Riwayat kolektibilitas kredit pada bank atau lembaga keuangan lain.' },
     { title: '7. Web Check', sub: 'Sedang dikerjakan', defaultSub: 'Verifikasi online', mainTitle: 'Langkah 7: Verifikasi Web & Legal Check', desc: 'Pengecekan profiling web, kepatuhan hukum, dan reputasi usaha.' },
     { title: '8. Rekening Koran', sub: 'Sedang dikerjakan', defaultSub: 'Analisis mutasi', mainTitle: 'Langkah 8: Rekapitulasi Mutasi Rekening Koran', desc: 'Pencatatan arus kas masuk (kredit) dan keluar (debit) untuk validasi omzet usaha riil.' },
-    { title: '8. Data Keuangan', sub: 'Sedang dikerjakan', defaultSub: 'Proyeksi keuangan', mainTitle: 'Langkah 8: Analisis Data Keuangan & Pendapatan', desc: 'Perhitungan omset pendapatan, HPP pengeluaran, laba bersih riil, dan ekstra cashflow.' },
+    { title: '9. Data Keuangan', sub: 'Sedang dikerjakan', defaultSub: 'Proyeksi keuangan', mainTitle: 'Langkah 9: Analisis Data Keuangan & Pendapatan', desc: 'Perhitungan omset pendapatan, HPP pengeluaran, laba bersih riil, dan ekstra cashflow.' },
     { title: '10. Opini Pengusul', sub: 'Sedang dikerjakan', defaultSub: 'Catatan kualitatif', mainTitle: 'Langkah 10: Opini & Pertimbangan Pengusul', desc: 'Evaluasi kualitatif dan pertimbangan pengusul terkait kelayakan usaha, kondisi agunan, dan kebutuhan pembiayaan nasabah.' },
     { title: '11. Disbursement', sub: 'Sedang dikerjakan', defaultSub: 'Jadwal pencairan', mainTitle: 'Langkah 11: Simulasi Biaya & Pencairan (Disbursement)', desc: 'Rincian seluruh komponen biaya potong muka dan estimasi dana riil yang diterima debitur saat akad.' }
 ];
@@ -370,7 +370,7 @@ function highlightFieldError(inputEl, message) {
         if (!existingMsg) {
             existingMsg = document.createElement('div');
             existingMsg.className = 'field-error-msg text-[11px] text-rose-600 font-semibold mt-1 flex items-center gap-1 animate-in fade-in duration-150';
-            existingMsg.innerHTML = `<svg class="w-3.5 h-3.5 text-rose-500 shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd"></path></svg> <span>${message}</span>`;
+            existingMsg.innerHTML = `<svg class="w-3.5 h-3.5 text-rose-500 shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd"></path></svg> <span>${escapeHtml(message)}</span>`;
             parent.appendChild(existingMsg);
         } else {
             const span = existingMsg.querySelector('span');
@@ -616,13 +616,15 @@ function validateTab(tabNum) {
         // Tab 7: Web Check & Legal
         const sipp = document.getElementById('sipp_keterangan');
         const internet = document.getElementById('internet_keterangan');
-        const dhn = document.getElementById('dhn_bi_keterangan');
-        const hasFilled = (sipp && sipp.value.trim()) || (internet && internet.value.trim()) || (dhn && dhn.value.trim());
+        const watchlist = document.getElementById('watchlist_keterangan');
+        const lelang = document.getElementById('lelang_keterangan');
+        const negatif = document.getElementById('negatif_keterangan');
+        const fields = [sipp, internet, watchlist, lelang, negatif];
+        const hasFilled = fields.some(el => el && el.value.trim());
         if (!hasFilled) {
             const btnAi = document.getElementById('btnAiWebcheck');
             addError(btnAi, 'Harap jalankan verifikasi Web Check (Klik "Cek Rekam Jejak Otomatis" atau isi keterangan penelusuran)');
-            // Jika pengguna mengetik manual di salah satu keterangan, bersihkan error pada tombol AI
-            [sipp, internet, dhn].forEach(inputEl => {
+            fields.forEach(inputEl => {
                 if (inputEl) {
                     const onTypeClear = () => {
                         if (btnAi) clearFieldError(btnAi);
@@ -636,7 +638,9 @@ function validateTab(tabNum) {
         // Tab 8: Rekening Koran — wajib ada minimal 1 data/berkas rekening koran sebelum lanjut
         const rekItems = document.querySelectorAll('.rekening-item');
         if (rekItems.length === 0) {
-            const btnUploadRek = document.querySelector('#tab-8 button[onclick*="bukaModalUploadOcrRekening"]') || document.getElementById('tab-8');
+            const btnUploadRek = document.getElementById('btnUploadRekeningDirect')
+                || document.querySelector('#tab-8 button[onclick*="bukaModalUploadOcrRekening"]')
+                || document.getElementById('tab-8');
             addError(btnUploadRek, 'Wajib mengunggah minimal 1 berkas mutasi Rekening Koran sebelum melanjutkan ke tahap berikutnya');
         } else {
             const namaBank = document.querySelector('input[name="rekening[0][nama_bank]"]');
@@ -809,7 +813,18 @@ function getStepMeta(tabNum) {
         };
     }
     if (typeof norm === 'number' && norm >= 1 && norm <= stepsMetadata.length) {
-        return stepsMetadata[norm - 1];
+        const baseMeta = stepsMetadata[norm - 1];
+        if (!baseMeta) return null;
+        if (window.IS_BADAN_USAHA && norm >= 4 && norm <= 9) {
+            const displayNum = getDisplayStepNum(norm);
+            const cleanTitle = baseMeta.title.replace(/^\d+\.\s*/, '');
+            const cleanMain = baseMeta.mainTitle.replace(/^Langkah\s+\d+:/i, `Langkah ${displayNum}:`);
+            return Object.assign({}, baseMeta, {
+                title: `${displayNum}. ${cleanTitle}`,
+                mainTitle: cleanMain
+            });
+        }
+        return baseMeta;
     }
     return null;
 }
@@ -2097,13 +2112,22 @@ let currentOcrRekeningData = null;
 let currentOcrRekeningFile = null;
 
 function escapeHtml(str) {
-    if (!str) return '';
+    if (!str && str !== 0) return '';
     return String(str)
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#039;');
+}
+window.escapeHtml = escapeHtml;
+
+function safeExternalUrl(u) {
+    const raw = String(u || '').trim();
+    if (/^(https?:\/\/|\/|uploads\/)/i.test(raw) && !/^javascript:/i.test(raw)) {
+        return raw;
+    }
+    return '#';
 }
 
 function bukaModalUploadOcrRekening() {
@@ -2141,7 +2165,7 @@ function handleOcrFileSelected(input) {
         const sizeStr = file.size > 1024 * 1024 ? `${sizeMb} MB` : `${sizeKb} KB`;
 
         const labelName = document.getElementById('labelOcrFileName');
-        if (labelName) labelName.innerHTML = `<span class="text-indigo-600 font-extrabold">${file.name}</span> (${sizeStr})`;
+        if (labelName) labelName.innerHTML = `<span class="text-indigo-600 font-extrabold">${escapeHtml(file.name)}</span> (${escapeHtml(sizeStr)})`;
 
         const labelInfo = document.getElementById('labelOcrFileInfo');
         if (labelInfo) labelInfo.innerText = 'Berkas siap diekstrak oleh Gemini AI. Klik tombol "Mulai Ekstraksi AI" di bawah.';
@@ -4253,7 +4277,7 @@ function renderListHpp() {
         let countAset = 0;
 
         daftarHpp.forEach((item, index) => {
-            const safeNama = (item.nama || '').replace(/"/g, '&quot;');
+            const safeNama = escapeHtml(item.nama || '');
             const kategori = (item.kategori || 'hpp').toLowerCase();
             const nomVal = parseNominal(item.nominal);
             const nomStr = nomVal > 0 ? nomVal.toLocaleString('id-ID') : '';
@@ -4324,7 +4348,7 @@ function renderListHpp() {
             `;
         } else {
             daftarHpp.forEach((item, index) => {
-            const safeNama = (item.nama || '').replace(/"/g, '&quot;');
+            const safeNama = escapeHtml(item.nama || '');
             const kategori = (item.kategori || 'hpp').toLowerCase();
             const nomVal = parseNominal(item.nominal);
             const nomStr = nomVal > 0 ? nomVal.toLocaleString('id-ID') : '';
@@ -4566,7 +4590,7 @@ function renderListPendapatan() {
     } else {
         let html = '';
         daftarPendapatan.forEach((item, index) => {
-            const safeNama = (item.nama || '').replace(/"/g, '&quot;');
+            const safeNama = escapeHtml(item.nama || '');
             const nomVal = parseNominal(item.nominal);
             const nomStr = nomVal > 0 ? nomVal.toLocaleString('id-ID') : '';
             html += buildNominalKeuanganRowHtml({
@@ -4723,7 +4747,7 @@ function renderListBebanLain() {
     } else {
         let html = '';
         daftarBebanLain.forEach((item, index) => {
-            const safeNama = (item.nama || '').replace(/"/g, '&quot;');
+            const safeNama = escapeHtml(item.nama || '');
             const nomVal = parseNominal(item.nominal);
             const nomStr = nomVal > 0 ? nomVal.toLocaleString('id-ID') : '';
             html += buildNominalKeuanganRowHtml({
@@ -4840,7 +4864,7 @@ function renderListUtang() {
     } else {
         let html = '';
         daftarUtang.forEach((item, index) => {
-            const safeNama = (item.nama || '').replace(/"/g, '&quot;');
+            const safeNama = escapeHtml(item.nama || '');
             const plafonVal = parseNominal(item.plafon);
             const plafonStr = plafonVal > 0 ? plafonVal.toLocaleString('id-ID') : '';
             const bakiDebetVal = parseNominal(item.baki_debet !== undefined ? item.baki_debet : item.plafon);
@@ -5170,9 +5194,13 @@ function renderListBuktiPendapatanLain() {
         const ext = name.split('.').pop().toUpperCase() || 'DOC';
         const sizeText = item.size || 'Baru saja diunggah • 30.3 KB';
         const descText = item.desc || '';
-        const fullUrl = item.path.startsWith('http') ? item.path : (getBaseUrl() + '/' + item.path);
-        const safeName = name.replace(/["'<>]/g, '');
-        const safeDesc = descText.replace(/["'<>]/g, '');
+        const kIdUrl = document.getElementById('kredit_id')?.value || '';
+        const fullUrl = item.path.startsWith('http')
+            ? item.path
+            : (getBaseUrl() + '/pengajuan/stream-berkas?file=' + encodeURIComponent(item.path) + (kIdUrl ? ('&kredit_id=' + encodeURIComponent(kIdUrl)) : ''));
+        const safeName = escapeHtml(name);
+        const safeDesc = escapeHtml(descText);
+        const safeUrl  = escapeHtml(fullUrl);
 
         html += `
                     <div class="p-3 bg-white border border-slate-200/90 rounded-2xl flex flex-col gap-2.5 text-xs hover:border-blue-300 hover:shadow-xs transition" id="buktiRow_${index}">
@@ -5180,7 +5208,7 @@ function renderListBuktiPendapatanLain() {
                         <div class="flex items-start justify-between gap-3">
                             <div class="flex items-start gap-2.5 min-w-0">
                                 <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-extrabold text-[11px] shrink-0 border border-blue-100 mt-0.5">
-                                    ${ext}
+                                    ${escapeHtml(ext)}
                                 </div>
                                 <div class="min-w-0">
                                     <div class="font-bold text-slate-800 text-xs sm:text-sm leading-snug truncate" title="${safeName}">
@@ -5189,7 +5217,7 @@ function renderListBuktiPendapatanLain() {
                                     <div class="flex flex-wrap items-center gap-2 mt-0.5">
                                         <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 inline-flex items-center gap-1">
                                             <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
-                                            ${sizeText}
+                                            ${escapeHtml(sizeText)}
                                         </span>
                                     </div>
                                 </div>
@@ -5203,7 +5231,7 @@ function renderListBuktiPendapatanLain() {
                                 </button>
 
                                 <!-- Tombol Lihat File (Popup Modal) -->
-                                <button type="button" onclick="previewDokumenModal('${fullUrl}', '${(item.nama_file || '').replace(/'/g, "\\'")}', 'Bukti Pendapatan')" class="inline-flex items-center gap-1 px-3 py-1.5 text-blue-600 hover:text-blue-800 font-bold text-[11px] border border-blue-200 rounded-lg hover:bg-blue-50 transition shadow-2xs cursor-pointer">
+                                <button type="button" data-url="${safeUrl}" data-name="${safeName}" onclick="previewDokumenModal(this.dataset.url, this.dataset.name, 'Bukti Pendapatan')" class="inline-flex items-center gap-1 px-3 py-1.5 text-blue-600 hover:text-blue-800 font-bold text-[11px] border border-blue-200 rounded-lg hover:bg-blue-50 transition shadow-2xs cursor-pointer">
                                     <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
                                     <span>Lihat File</span>
                                 </button>
@@ -5403,22 +5431,26 @@ async function uploadBuktiOts(input) {
                         <svg class="w-3.5 h-3.5 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                     `;
 
+                    const safeOtsId = parseInt(data.dokumen_id, 10) || 0;
+                    const safeOtsName = escapeHtml(data.nama_file || 'Bukti OTS');
+                    const safeOtsPath = escapeHtml(data.path || '');
+                    const safeOtsKb   = escapeHtml(data.ukuran_kb || '0');
                     const itemHtml = `
-                        <div id="otsDocRow_${data.dokumen_id}" class="ots-doc-item flex items-center justify-between p-2.5 bg-white border border-slate-200 rounded-xl hover:border-blue-300 transition shadow-2xs text-xs">
+                        <div id="otsDocRow_${safeOtsId}" class="ots-doc-item flex items-center justify-between p-2.5 bg-white border border-slate-200 rounded-xl hover:border-blue-300 transition shadow-2xs text-xs">
                             <div class="flex items-center gap-2.5 min-w-0">
                                 <div class="w-7 h-7 rounded-lg ${accentBg} flex items-center justify-center shrink-0 border">
                                     ${fileIcon}
                                 </div>
                                 <div class="min-w-0">
-                                    <p class="font-bold text-slate-800 text-[11px] truncate max-w-[170px] sm:max-w-xs" title="${data.nama_file}">${data.nama_file}</p>
-                                    <span class="text-[10px] text-emerald-600 font-semibold bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200/60">Terunggah &bull; ${data.ukuran_kb || '0'} KB</span>
+                                    <p class="font-bold text-slate-800 text-[11px] truncate max-w-[170px] sm:max-w-xs" title="${safeOtsName}">${safeOtsName}</p>
+                                    <span class="text-[10px] text-emerald-600 font-semibold bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200/60">Terunggah &bull; ${safeOtsKb} KB</span>
                                 </div>
                             </div>
                             <div class="flex items-center gap-1.5 shrink-0">
-                                <button type="button" onclick="hapusBuktiOts(${data.dokumen_id})" class="inline-flex items-center justify-center p-1.5 text-rose-500 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition cursor-pointer" title="Hapus Bukti OTS">
+                                <button type="button" onclick="hapusBuktiOts(${safeOtsId})" class="inline-flex items-center justify-center p-1.5 text-rose-500 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition cursor-pointer" title="Hapus Bukti OTS">
                                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                                 </button>
-                                <button type="button" onclick="previewDokumenModal('${data.path}', '${(data.nama_file || '').replace(/'/g, "\\'")}', 'Bukti OTS')" class="inline-flex items-center gap-1 px-2.5 py-1 font-bold text-[11px] border rounded-lg transition ${accentBtn} cursor-pointer">
+                                <button type="button" data-url="${safeOtsPath}" data-name="${safeOtsName}" onclick="previewDokumenModal(this.dataset.url, this.dataset.name, 'Bukti OTS')" class="inline-flex items-center gap-1 px-2.5 py-1 font-bold text-[11px] border rounded-lg transition ${accentBtn} cursor-pointer">
                                     <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
                                     <span>Lihat</span>
                                 </button>
@@ -5494,22 +5526,38 @@ function previewDokumenModal(url, fileName, category) {
 
     if (!modal || !bodyEl) return;
 
+    const safeUrl = safeExternalUrl(url);
+
     if (titleEl) titleEl.textContent = fileName || 'Pratinjau Dokumen';
-    if (subEl) subEl.textContent = fileName || url;
+    if (subEl) subEl.textContent = fileName || safeUrl;
     if (badgeEl) badgeEl.textContent = category || 'DOKUMEN';
-    if (dlBtn) dlBtn.href = url;
-    if (newTabBtn) newTabBtn.href = url;
+    if (dlBtn) dlBtn.href = safeUrl;
+    if (newTabBtn) newTabBtn.href = safeUrl;
 
-    // Detect extension
-    const cleanUrl = (url || '').split('?')[0];
-    const ext = (cleanUrl.split('.').pop() || '').toLowerCase();
+    let pathHint = '';
+    try {
+        const parsedU = new URL(safeUrl, window.location.origin);
+        pathHint = parsedU.searchParams.get('file') || parsedU.pathname || '';
+    } catch (e) {
+        pathHint = safeUrl.split('?')[0];
+    }
+    const ext = (pathHint.split('.').pop() || String(fileName || '').split('.').pop() || '').toLowerCase();
 
-    if (['jpg', 'jpeg', 'png', 'webp', 'gif', 'svg'].includes(ext)) {
-        bodyEl.innerHTML = `<div class="p-2 flex items-center justify-center w-full h-full"><img src="${url}" alt="${fileName || 'Foto Bukti'}" class="max-h-[72vh] max-w-full object-contain rounded-lg shadow-sm"></div>`;
-    } else if (ext === 'pdf') {
-        bodyEl.innerHTML = `<iframe src="${url}#toolbar=1" class="w-full h-[72vh] border-0 rounded-lg"></iframe>`;
+    bodyEl.innerHTML = '';
+    if (['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(ext)) {
+        const wrap = document.createElement('div');
+        wrap.className = 'p-2 flex items-center justify-center w-full h-full';
+        const img = document.createElement('img');
+        img.src = safeUrl;
+        img.alt = fileName || 'Foto Bukti';
+        img.className = 'max-h-[72vh] max-w-full object-contain rounded-lg shadow-sm';
+        wrap.appendChild(img);
+        bodyEl.appendChild(wrap);
     } else {
-        bodyEl.innerHTML = `<iframe src="${url}" class="w-full h-[72vh] border-0 rounded-lg"></iframe>`;
+        const iframe = document.createElement('iframe');
+        iframe.src = ext === 'pdf' ? (safeUrl + '#toolbar=1') : safeUrl;
+        iframe.className = 'w-full h-[72vh] border-0 rounded-lg';
+        bodyEl.appendChild(iframe);
     }
 
     modal.classList.remove('hidden');
@@ -5701,10 +5749,10 @@ function tambahBarisBiayaLain(keterangan = '', nominal = 0) {
     row.className = 'baris-biaya-lain flex items-center gap-2.5 p-2.5 bg-slate-50/70 border border-slate-200 rounded-xl transition hover:border-slate-300 animate-in fade-in duration-150';
     row.innerHTML = `
                 <div class="flex-1">
-                    <input type="text" name="biaya_lain[${idx}][keterangan]" value="${keterangan}" placeholder="Keterangan (misal: Biaya Notaris, Asuransi, dll)" class="w-full text-xs font-semibold text-slate-800 border border-slate-200 rounded-lg px-3 py-2 bg-white focus:border-blue-500 focus:outline-none h-[38px]">
+                    <input type="text" name="biaya_lain[${escapeHtml(idx)}][keterangan]" value="${escapeHtml(keterangan)}" placeholder="Keterangan (misal: Biaya Notaris, Asuransi, dll)" class="w-full text-xs font-semibold text-slate-800 border border-slate-200 rounded-lg px-3 py-2 bg-white focus:border-blue-500 focus:outline-none h-[38px]">
                 </div>
                 <div class="w-40 sm:w-48">
-                    <input type="text" name="biaya_lain[${idx}][nominal]" value="${nomStr}" placeholder="Rp 0" class="biaya-lain-nominal w-full text-xs font-bold text-slate-800 text-right border border-slate-200 rounded-lg px-3 py-2 bg-white focus:border-blue-500 focus:outline-none rupiah-input h-[38px]" oninput="formatRupiah(this); hitungDisbursement();">
+                    <input type="text" name="biaya_lain[${escapeHtml(idx)}][nominal]" value="${escapeHtml(nomStr)}" placeholder="Rp 0" class="biaya-lain-nominal w-full text-xs font-bold text-slate-800 text-right border border-slate-200 rounded-lg px-3 py-2 bg-white focus:border-blue-500 focus:outline-none rupiah-input h-[38px]" oninput="formatRupiah(this); hitungDisbursement();">
                 </div>
                 <button type="button" onclick="hapusBarisBiayaLain(this)" class="w-9 h-[38px] flex items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition cursor-pointer shrink-0" title="Hapus Biaya">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
@@ -5916,24 +5964,28 @@ async function prosesUploadDokumen(input) {
             const emptyState = document.getElementById('emptyDokumenState');
             if (emptyState) emptyState.remove();
 
-            // Tambahkan ke list dokumen
+            // Tambahkan ke list dokumen secara aman
             const list = document.getElementById('listDokumenTerunggah');
-            const ext = (data.nama_file.split('.').pop() || 'DOC').toUpperCase();
+            const docIdSafe = parseInt(data.dokumen_id, 10) || 0;
+            const ext = escapeHtml(((data.nama_file || '').split('.').pop() || 'DOC').toUpperCase());
             const kategoriSelect = document.getElementById('kategoriUpload');
             const kategoriLabel = data.kategori || (kategoriSelect ? kategoriSelect.value : 'KTP & NPWP');
-            const ukuranText = data.ukuran_kb ? `${data.ukuran_kb} KB` : `${(file.size / 1024).toFixed(1)} KB`;
+            const safeNamaFile = escapeHtml(data.nama_file || 'Dokumen');
+            const safeKategori = escapeHtml(kategoriLabel);
+            const safePath = escapeHtml(data.path || '');
+            const ukuranText = escapeHtml(data.ukuran_kb ? `${data.ukuran_kb} KB` : `${(file.size / 1024).toFixed(1)} KB`);
 
             const itemHtml = `
-                        <div class="p-3.5 bg-white border border-slate-200/90 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs hover:border-blue-300 hover:shadow-xs transition" id="docRow_${data.dokumen_id}">
+                        <div class="p-3.5 bg-white border border-slate-200/90 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs hover:border-blue-300 hover:shadow-xs transition" id="docRow_${docIdSafe}">
                             <div class="flex items-start sm:items-center gap-3">
                                 <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-extrabold text-xs shrink-0 border border-blue-100">
                                     ${ext}
                                 </div>
                                 <div>
-                                    <div class="font-bold text-slate-800 text-sm leading-snug">${data.nama_file}</div>
+                                    <div class="font-bold text-slate-800 text-sm leading-snug">${safeNamaFile}</div>
                                     <div class="flex flex-wrap items-center gap-2 mt-1">
-                                        <input type="hidden" id="kategoriDokumen_${data.dokumen_id}" value="${kategoriLabel}">
-                                            <select onchange="ubahKategoriDokumen(${data.dokumen_id}, this.value)" class="bg-transparent font-extrabold text-indigo-800 focus:outline-none cursor-pointer">
+                                        <input type="hidden" id="kategoriDokumen_${docIdSafe}" value="${safeKategori}">
+                                            <select onchange="ubahKategoriDokumen(${docIdSafe}, this.value)" class="bg-transparent font-extrabold text-indigo-800 focus:outline-none cursor-pointer">
                                                 <option value="KTP & NPWP" ${kategoriLabel.includes('KTP') ? 'selected' : ''}>KTP & NPWP</option>
                                                 <option value="Sertifikat Agunan" ${kategoriLabel.includes('Agunan') || kategoriLabel.includes('Sertifikat') ? 'selected' : ''}>Sertifikat Agunan</option>
                                                 <option value="Rekening Koran" ${kategoriLabel.includes('Rekening') ? 'selected' : ''}>Rekening Koran</option>
@@ -5950,10 +6002,10 @@ async function prosesUploadDokumen(input) {
                                 </div>
                             </div>
                             <div class="flex items-center gap-2 shrink-0">
-                                <button type="button" onclick="hapusDokumen(${data.dokumen_id})" class="inline-flex items-center justify-center p-2 text-rose-500 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition shadow-2xs cursor-pointer" title="Hapus Berkas Dokumen">
+                                <button type="button" onclick="hapusDokumen(${docIdSafe})" class="inline-flex items-center justify-center p-2 text-rose-500 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition shadow-2xs cursor-pointer" title="Hapus Berkas Dokumen">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                                 </button>
-                                <button type="button" onclick="previewDokumenModal('${data.path}', '${(data.nama_file || '').replace(/'/g, "\\'")}', '${kategoriLabel}')" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-blue-600 hover:text-blue-800 font-bold text-xs border border-blue-200 rounded-xl hover:bg-blue-50 transition shadow-2xs cursor-pointer">
+                                <button type="button" data-url="${safePath}" data-name="${safeNamaFile}" data-category="${safeKategori}" onclick="previewDokumenModal(this.dataset.url, this.dataset.name, this.dataset.category)" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-blue-600 hover:text-blue-800 font-bold text-xs border border-blue-200 rounded-xl hover:bg-blue-50 transition shadow-2xs cursor-pointer">
                                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
                                     <span>Lihat File</span>
                                 </button>
@@ -6343,47 +6395,42 @@ function eksekusiAnalisaKalkulasi() {
     }
     if (label) label.innerText = 'Menghitung...';
 
-    // 3. Hitung skor & rekomendasi keputusan berbasis rumus standar rasio kredit (rule-based finansial)
+    // 3. Simulasi angsuran Tab 1 hanya menghitung pratinjau tanpa menimpa skor AI 5C resmi
     const plafon = parseNominal(document.getElementById('plafon_pengajuan')?.value || 0);
     const dscEl = document.getElementById('valRasioDSC');
-    let dscVal = dscEl ? parseFloat(dscEl.innerText.replace(',', '.')) : 1.5;
-    if (isNaN(dscVal) || dscVal <= 0) dscVal = 1.5;
+    const parsedDsc = dscEl ? parseFloat(dscEl.innerText.replace(',', '.')) : 0;
+    const dscVal = (!isNaN(parsedDsc) && parsedDsc > 0) ? parsedDsc : 0;
 
-    let skor = 82;
-    let keputusan = 'Disetujui Penuh';
+    let skorLabel = 'Menunggu Data Keuangan';
+    let keputusan = 'Menunggu Evaluasi 5C';
     let plafonRec = plafon;
 
-    if (dscVal >= 1.5) {
-        skor = 88;
-        keputusan = 'Disetujui Penuh';
-    } else if (dscVal >= 1.3) {
-        skor = 82;
-        keputusan = 'Disetujui Penuh';
-    } else if (dscVal >= 1.0) {
-        skor = 74;
-        keputusan = 'Disetujui dengan Penurunan Plafon';
-        plafonRec = Math.round(plafon * 0.85);
-    } else {
-        skor = 65;
-        keputusan = 'Perlu Pertimbangan / Evaluasi Ulang';
-        plafonRec = Math.round(plafon * 0.70);
+    if (dscVal > 0) {
+        if (dscVal >= 1.5) {
+            skorLabel = 'Skor DSC Prima';
+            keputusan = 'Indikasi Layak';
+        } else if (dscVal >= 1.3) {
+            skorLabel = 'Skor DSC Memadai';
+            keputusan = 'Indikasi Layak';
+        } else if (dscVal >= 1.0) {
+            skorLabel = 'Skor DSC Ketat';
+            keputusan = 'Perlu Penyesuaian Plafon';
+            plafonRec = Math.round(plafon * 0.85);
+        } else {
+            skorLabel = 'Skor DSC Rawan';
+            keputusan = 'Perlu Evaluasi Ulang';
+            plafonRec = Math.round(plafon * 0.70);
+        }
     }
 
-    const skorInput = document.getElementById('skor_kelayakan_ai');
-    if (skorInput) skorInput.value = skor;
-    const rkInput = document.getElementById('rekomendasi_keputusan_ai');
-    if (rkInput) rkInput.value = keputusan;
-    const plafonInput = document.getElementById('rekomendasi_plafon_ai');
-    if (plafonInput) plafonInput.value = formatRupiahString(plafonRec);
-
     const badgeSkor = document.getElementById('badgeHasilSkor');
-    if (badgeSkor) badgeSkor.innerText = 'Skor ' + skor + '/100';
+    if (badgeSkor) badgeSkor.innerText = skorLabel;
     const badgeKeputusan = document.getElementById('badgeHasilKeputusan');
     if (badgeKeputusan) {
         badgeKeputusan.innerText = keputusan;
-        if (keputusan.includes('Tolak')) {
+        if (keputusan.includes('Evaluasi') || keputusan.includes('Tolak')) {
             badgeKeputusan.className = 'px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-rose-100 text-rose-800 border border-rose-200';
-        } else if (keputusan.includes('Penurunan') || keputusan.includes('Pertimbangan')) {
+        } else if (keputusan.includes('Penyesuaian') || keputusan.includes('Menunggu')) {
             badgeKeputusan.className = 'px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200';
         } else {
             badgeKeputusan.className = 'px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200';
@@ -6769,7 +6816,12 @@ function bukaModalCekMa() {
     const debtorName = document.getElementById('nama_debitur')?.value || document.getElementById('nama_debitur_tab2')?.value || '';
     const businessName = document.querySelector('input[name="nama_usaha"]')?.value || '';
     const alamat = document.querySelector('textarea[name="alamat_ktp"]')?.value || document.querySelector('textarea[name="alamat_usaha"]')?.value || document.querySelector('input[name="alamat_usaha"]')?.value || '';
-    const nik = document.getElementById('npwp_pribadi')?.value || '-';
+    const nik = (
+        document.getElementById('npwp_pribadi')?.value
+        || document.getElementById('nik_pengurus_utama')?.value
+        || document.getElementById('npwp_usaha_bu')?.value
+        || ''
+    ).trim() || '-';
 
     // Ekstrak kota jika ada di alamat KTP
     let kota = '';
@@ -7324,11 +7376,16 @@ function renderHasilWebcheckDiHalaman(data, info) {
     linksVerifikasi.forEach(lk => {
         const isPrs = (lk.kategori === 'perusahaan');
         const icon = isPrs ? '🏢' : '👤';
+        const safeUrl = escapeHtml(safeExternalUrl(lk.url));
+        const safeNewsUrl = escapeHtml(safeExternalUrl(lk.news_url));
+        const safeSubjek = escapeHtml(lk.subjek || '');
+        const safeLabel = escapeHtml(lk.label || '');
+        const safeSource = escapeHtml(lk.source || '');
         const pillBtn = `
-            <a href="${lk.url}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition">
-                <span>⚖️ Cek Putusan MA (${lk.subjek}) ↗</span>
+            <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition">
+                <span>⚖️ Cek Putusan MA (${safeSubjek}) ↗</span>
             </a>
-            <a href="${lk.news_url}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition">
+            <a href="${safeNewsUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition">
                 <span>📰 Cek Berita Hukum ↗</span>
             </a>
         `;
@@ -7339,8 +7396,8 @@ function renderHasilWebcheckDiHalaman(data, info) {
         }
 
         maPillsHtml += `
-            <a href="${lk.url}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 transition shadow-2xs">
-                <span>${icon} ⚖️ ${lk.label}</span>
+            <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 transition shadow-2xs">
+                <span>${icon} ⚖️ ${safeLabel}</span>
                 <svg class="w-3 h-3 text-blue-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
             </a>
         `;
@@ -7351,14 +7408,14 @@ function renderHasilWebcheckDiHalaman(data, info) {
                     <div class="text-[10px] font-extrabold uppercase tracking-wider ${isPrs ? 'text-indigo-600' : 'text-blue-600'}">
                         ${icon} ${isPrs ? 'Pelacakan Perusahaan / Usaha' : 'Pelacakan Individu / Pengurus'}
                     </div>
-                    <div class="text-xs font-bold text-slate-800 truncate">${lk.subjek}</div>
-                    <div class="text-[10px] text-slate-500 truncate">${lk.source}</div>
+                    <div class="text-xs font-bold text-slate-800 truncate">${safeSubjek}</div>
+                    <div class="text-[10px] text-slate-500 truncate">${safeSource}</div>
                 </div>
                 <div class="flex flex-col sm:flex-row items-end sm:items-center gap-1.5 shrink-0">
-                    <a href="${lk.url}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold rounded-lg transition shadow-2xs whitespace-nowrap">
+                    <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold rounded-lg transition shadow-2xs whitespace-nowrap">
                         ⚖️ Bukti MA ↗
                     </a>
-                    <a href="${lk.news_url}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold rounded-lg border border-slate-200 transition whitespace-nowrap">
+                    <a href="${safeNewsUrl}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold rounded-lg border border-slate-200 transition whitespace-nowrap">
                         📰 Google News ↗
                     </a>
                 </div>
@@ -7713,17 +7770,19 @@ function terapkanSemuaHasilWebcheck() {
 }
 
 function renderThumbnailBukti(url, namaFile) {
-    const isImg = /\.(jpg|jpeg|png|webp|gif)$/i.test(namaFile || url);
+    const safeUrl  = escapeHtml(safeExternalUrl(url));
+    const safeNama = escapeHtml(namaFile || 'Dokumen Bukti');
+    const isImg    = /\.(jpg|jpeg|png|webp|gif)$/i.test(namaFile || url);
     if (isImg) {
         return `
                     <div class="flex items-center gap-2 mt-1 p-1 bg-white border border-slate-200 rounded-xl shadow-2xs">
-                        <a href="${url}" target="_blank" class="block shrink-0 group relative overflow-hidden rounded-lg">
-                            <img src="${url}" class="w-11 h-11 object-cover rounded-lg border border-slate-200 group-hover:scale-105 transition" alt="Foto Bukti">
+                        <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="block shrink-0 group relative overflow-hidden rounded-lg">
+                            <img src="${safeUrl}" class="w-11 h-11 object-cover rounded-lg border border-slate-200 group-hover:scale-105 transition" alt="Foto Bukti">
                             <span class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-[9px] font-bold transition">🔍 Lihat</span>
                         </a>
                         <div class="min-w-0 flex-1 pr-1">
-                            <a href="${url}" target="_blank" class="text-xs font-bold text-blue-600 hover:underline block truncate" title="${namaFile}">
-                                ${namaFile}
+                            <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="text-xs font-bold text-blue-600 hover:underline block truncate" title="${safeNama}">
+                                ${safeNama}
                             </a>
                             <span class="text-[10px] text-emerald-600 font-semibold flex items-center gap-1">
                                 <span>✅ Foto Bukti Terunggah</span>
@@ -7735,11 +7794,11 @@ function renderThumbnailBukti(url, namaFile) {
         return `
                     <div class="flex items-center gap-2 mt-1 p-1 bg-white border border-slate-200 rounded-xl shadow-2xs">
                         <div class="w-9 h-9 rounded-lg bg-rose-50 text-rose-600 border border-rose-200 flex items-center justify-center font-extrabold text-[11px] shrink-0">
-                            PDF
+                            DOC
                         </div>
                         <div class="min-w-0 flex-1 pr-1">
-                            <a href="${url}" target="_blank" class="text-xs font-bold text-blue-600 hover:underline block truncate" title="${namaFile}">
-                                ${namaFile}
+                            <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="text-xs font-bold text-blue-600 hover:underline block truncate" title="${safeNama}">
+                                ${safeNama}
                             </a>
                             <span class="text-[10px] text-slate-500 font-medium block">Dokumen Terunggah</span>
                         </div>
@@ -7755,12 +7814,14 @@ async function uploadBuktiWebcheck(inputEl, fieldName) {
     const hiddenEl = document.getElementById(fieldName);
 
     if (previewEl) {
-        previewEl.innerHTML = `<span class="text-xs text-blue-600 animate-pulse font-semibold">Mengunggah file ${file.name}...</span>`;
+        previewEl.innerHTML = `<span class="text-xs text-blue-600 animate-pulse font-semibold">Mengunggah file ${escapeHtml(file.name)}...</span>`;
     }
 
     const formData = new FormData();
     formData.append('file', file);
     formData.append('field', fieldName);
+    const kIdWb = document.getElementById('kredit_id')?.value;
+    if (kIdWb) formData.append('kredit_id', kIdWb);
 
     try {
         const res = await fetch(getBaseUrl() + '/pengajuan/upload-bukti-webcheck', {
@@ -7790,12 +7851,14 @@ async function uploadBuktiDariModal(inputEl, fieldName) {
     const previewModalEl = document.getElementById('modal_preview_' + fieldName);
 
     if (previewModalEl) {
-        previewModalEl.innerHTML = `<span class="text-blue-600 animate-pulse font-semibold">Mengunggah ${file.name}...</span>`;
+        previewModalEl.innerHTML = `<span class="text-blue-600 animate-pulse font-semibold">Mengunggah ${escapeHtml(file.name)}...</span>`;
     }
 
     const formData = new FormData();
     formData.append('file', file);
     formData.append('field', fieldName);
+    const kIdWbM = document.getElementById('kredit_id')?.value;
+    if (kIdWbM) formData.append('kredit_id', kIdWbM);
 
     try {
         const res = await fetch(getBaseUrl() + '/pengajuan/upload-bukti-webcheck', {
@@ -8120,6 +8183,10 @@ document.addEventListener('DOMContentLoaded', () => {
             const hasOpt = Array.from(firstAgunanSel.options).some(opt => opt.value === val);
             if (hasOpt) {
                 firstAgunanSel.value = val;
+                const itemCard = firstAgunanSel.closest('.agunan-item');
+                if (itemCard && typeof sesuaikanFormAgunan === 'function') {
+                    sesuaikanFormAgunan(itemCard);
+                }
             }
         });
 

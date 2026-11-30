@@ -40,7 +40,7 @@ $routes->group('pengajuan', ['filter' => 'auth'], static function ($routes) {
     $routes->post('simpan', 'Pengajuan::simpan');
     $routes->get('cek-sesi', 'Pengajuan::cekSesi');
     $routes->post('cek-sesi', 'Pengajuan::cekSesi');
-    $routes->match(['GET', 'POST'], 'hapus/(:num)', 'Pengajuan::hapus/$1');
+    $routes->post('hapus/(:num)', 'Pengajuan::hapus/$1');
     $routes->post('upload-dokumen', 'Pengajuan::uploadDokumen');
     $routes->post('hapus-dokumen', 'Pengajuan::hapusDokumen');
     $routes->post('update-kategori-dokumen', 'Pengajuan::updateKategoriDokumen');
@@ -83,6 +83,7 @@ $routes->group('reviewer', ['filter' => 'auth:reviewer,superadmin,ceo'], static 
     $routes->get('review/(:num)', 'Reviewer::review/$1');
     $routes->post('simpan-keputusan', 'Reviewer::simpanKeputusan');
     $routes->get('detail-ai/(:num)', 'Reviewer::detailAi/$1');
+    $routes->post('refresh-ai/(:num)', 'Reviewer::refreshAi/$1');
     $routes->get('detail-review/(:num)', 'Reviewer::detailReview/$1');
     $routes->post('setujui/(:num)', 'Reviewer::setujui/$1');
     $routes->post('setujui', 'Reviewer::setujui');

@@ -103,11 +103,14 @@ async function konfirmasiKirimPengajuanKePetugasSlik(idxTarget = null) {
     const namaDebitur = (elNama1?.value || elNama2?.value || window.NAMA_DEBITUR_VAL || "Debitur").trim().toUpperCase();
 
     if (typeof Swal !== 'undefined') {
+        const safeNamaDebitur = (typeof escapeHtmlText === 'function')
+            ? escapeHtmlText(namaDebitur)
+            : String(namaDebitur || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m]);
         Swal.fire({
             title: 'Kirim Pengajuan SLIK ke Petugas SLIK?',
             html: '<div class="text-left text-xs text-slate-600 space-y-3 pt-1">' +
                   '  <div class="p-3 bg-blue-50 border border-blue-200 rounded-xl text-blue-900 leading-relaxed">' +
-                  '    Permohonan pengecekan riwayat fasilitas kredit debitur <b>' + namaDebitur + '</b> akan dikirimkan langsung ke antrean kerja <b>Petugas Verifikator SLIK OJK</b>.' +
+                  '    Permohonan pengecekan riwayat fasilitas kredit debitur <b>' + safeNamaDebitur + '</b> akan dikirimkan langsung ke antrean kerja <b>Petugas Verifikator SLIK OJK</b>.' +
                   '  </div>' +
                   '  <div class="text-[11.5px] text-slate-600 leading-relaxed space-y-1.5 pl-1">' +
                   '    <p>• <b>Petugas SLIK</b> akan melakukan penarikan data iDeb resmi dan mengunggah berkas hasil verifikasi ke sistem.</p>' +
@@ -237,16 +240,24 @@ window.pesanPetugasSlikAktif = pesanPetugasSlikAktif;
 // SINKRONISASI OTOMATIS DATA DEBITUR DARI TAB SEBELUMNYA
 // ========================================================
 function sinkronisasiDataDebiturKeSlik(isInit = false) {
+    const isBu = Boolean(window.IS_BADAN_USAHA || document.getElementById("nama_usaha_bu") || document.getElementById("jenis_debitur_bu"));
     const elNama1 = document.getElementById("nama_debitur");
     const elNama2 = document.getElementById("nama_debitur_tab2");
-    let namaVal = (elNama1?.value || elNama2?.value || "").trim().toUpperCase();
+    const elNamaBu = document.getElementById("nama_usaha_bu");
+    let namaVal = isBu
+        ? ((elNamaBu?.value || elNama1?.value || elNama2?.value || "").trim().toUpperCase())
+        : ((elNama1?.value || elNama2?.value || "").trim().toUpperCase());
 
-    const elNik = document.getElementById("npwp_pribadi");
-    let nikVal = (elNik?.value || "").trim();
+    let nikVal = "";
+    if (isBu) {
+        nikVal = (document.getElementById("npwp_usaha_bu")?.value || document.getElementById("nib_bu")?.value || "").trim();
+    } else {
+        nikVal = (document.getElementById("npwp_pribadi")?.value || "").trim();
+    }
 
-    const elJd = document.getElementById("jenis_debitur");
-    const jdVal = (elJd?.value || "Individu").toLowerCase();
-    const entitas = (jdVal.includes("badan") || jdVal.includes("usaha") || jdVal.includes("pt") || jdVal.includes("cv")) ? "B" : "I";
+    const elJd = (isBu ? document.getElementById("jenis_debitur_bu") : null) || document.getElementById("jenis_debitur");
+    const jdVal = (elJd?.value || (isBu ? "Badan Usaha" : "Individu")).toLowerCase();
+    const entitas = (isBu || jdVal.includes("badan") || jdVal.includes("usaha") || jdVal.includes("pt") || jdVal.includes("cv")) ? "B" : "I";
 
     const row0 = findSlikRowItem(0);
     if (!row0 || !/pemohon|badan usaha/i.test(row0.keterkaitan || '')) {
@@ -300,7 +311,7 @@ window.sinkronisasiDataDebiturKeSlik = sinkronisasiDataDebiturKeSlik;
 
 function pasangListenerSinkronisasiSlik() {
     sinkronisasiDataDebiturKeSlik(true);
-    ["nama_debitur", "nama_debitur_tab2", "npwp_pribadi", "jenis_debitur"].forEach(id => {
+    ["nama_debitur", "nama_debitur_tab2", "nama_usaha_bu", "npwp_pribadi", "npwp_usaha_bu", "nib_bu", "jenis_debitur", "jenis_debitur_bu"].forEach(id => {
         const el = document.getElementById(id);
         if (el) {
             el.addEventListener("input", () => sinkronisasiDataDebiturKeSlik(false));
@@ -362,12 +373,19 @@ function toggleNamaSamaPemohon(checkbox) {
     const elNama = document.getElementById('inputSlikNama');
     const elNoId = document.getElementById('inputSlikNoId');
     const elKeterkaitan = document.getElementById('inputSlikKeterkaitan');
+    const isBu = Boolean(window.IS_BADAN_USAHA || document.getElementById('nama_usaha_bu'));
     if (checkbox.checked) {
-        const namaPemohon = (document.getElementById('nama_debitur')?.value || document.getElementById('nama_debitur_tab2')?.value || document.getElementById('cell-nama-0')?.innerText || '').trim().toUpperCase();
-        const noIdPemohon = (document.getElementById('npwp_pribadi')?.value || document.getElementById('cell-noid-0')?.innerText || '').trim();
+        const namaPemohon = (isBu
+            ? (document.getElementById('nama_usaha_bu')?.value || document.getElementById('nama_debitur')?.value || document.getElementById('cell-nama-0')?.innerText || '')
+            : (document.getElementById('nama_debitur')?.value || document.getElementById('nama_debitur_tab2')?.value || document.getElementById('cell-nama-0')?.innerText || '')
+        ).trim().toUpperCase();
+        const noIdPemohon = (isBu
+            ? (document.getElementById('npwp_usaha_bu')?.value || document.getElementById('nib_bu')?.value || document.getElementById('cell-noid-0')?.innerText || '')
+            : (document.getElementById('npwp_pribadi')?.value || document.getElementById('cell-noid-0')?.innerText || '')
+        ).trim();
         if (elNama && namaPemohon) elNama.value = namaPemohon;
         if (elNoId && noIdPemohon && noIdPemohon !== '-') elNoId.value = noIdPemohon;
-        if (elKeterkaitan) elKeterkaitan.value = 'Pemohon';
+        if (elKeterkaitan) elKeterkaitan.value = isBu ? 'Badan Usaha' : 'Pemohon';
     } else {
         if (elNama) elNama.value = '';
         if (elNoId) elNoId.value = '';
@@ -559,6 +577,8 @@ async function simpanTambahPermohonanSlik() {
             const fData = new FormData();
             const compFileIdE = fileIdE ? await kompresBerkasJikaGambar(fileIdE) : null;
             const compFilePermE = filePermE ? await kompresBerkasJikaGambar(filePermE) : null;
+            const kidE = document.getElementById('kredit_id')?.value || (window.KREDIT_ID_VAL || '');
+            if (kidE) fData.append('kredit_id', kidE);
             if (compFileIdE) fData.append('file_identitas', compFileIdE);
             if (compFilePermE) fData.append('file_permohonan', compFilePermE);
             const baseUrlE = (typeof getBaseUrl === 'function') ? getBaseUrl() : (window.BASE_URL || '');
@@ -592,10 +612,22 @@ async function simpanTambahPermohonanSlik() {
         if (uploadedDocsE.identitas) window.slikDokumenUploaded[editIdx].identitas = uploadedDocsE.identitas;
         if (uploadedDocsE.permohonan) window.slikDokumenUploaded[editIdx].permohonan = uploadedDocsE.permohonan;
 
-        // Update DOM cells
+        // Update DOM cells secara aman (anti-XSS)
         const namaCell = document.getElementById('cell-nama-' + editIdx);
         const noIdCell = document.getElementById('cell-noid-' + editIdx);
-        if (namaCell) namaCell.innerHTML = '<div class="flex items-center gap-1.5"><span>' + nama + '</span><span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200/60 uppercase">' + keterkaitan + '</span></div>';
+        if (namaCell) {
+            namaCell.innerHTML = '';
+            const wrapDiv = document.createElement('div');
+            wrapDiv.className = 'flex items-center gap-1.5';
+            const spNama = document.createElement('span');
+            spNama.textContent = nama;
+            const spKet = document.createElement('span');
+            spKet.className = 'text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200/60 uppercase';
+            spKet.textContent = keterkaitan;
+            wrapDiv.appendChild(spNama);
+            wrapDiv.appendChild(spKet);
+            namaCell.appendChild(wrapDiv);
+        }
         if (noIdCell) noIdCell.textContent = noId;
 
         // Update hidden input & save
@@ -629,6 +661,8 @@ async function simpanTambahPermohonanSlik() {
         const formData = new FormData();
         const compFileId = fileId ? await kompresBerkasJikaGambar(fileId) : null;
         const compFilePerm = filePerm ? await kompresBerkasJikaGambar(filePerm) : null;
+        const kidAdd = document.getElementById('kredit_id')?.value || (window.KREDIT_ID_VAL || '');
+        if (kidAdd) formData.append('kredit_id', kidAdd);
         if (compFileId) formData.append('file_identitas', compFileId);
         if (compFilePerm) formData.append('file_permohonan', compFilePerm);
 
@@ -1129,10 +1163,13 @@ function previewFilePengajuanSlik(docType) {
     if (previewSub) previewSub.textContent = `${doc.name || ''} ${doc.size ? '(' + doc.size + ')' : ''}`;
 
     const cleanBase = (window.BASE_URL || '').replace(/\/+$/, '');
-    const docUrl = doc.url || '';
-    const fullUrl = docUrl.startsWith('http') || docUrl.startsWith('data:') || docUrl.startsWith('blob:') 
-        ? docUrl 
+    const docUrl = String(doc.url || '').trim();
+    let fullUrl = docUrl.startsWith('http://') || docUrl.startsWith('https://') || docUrl.startsWith('blob:')
+        ? docUrl
         : (cleanBase + '/' + docUrl.replace(/^\/+/, ''));
+    if (/^(javascript:|data:text\/html|data:image\/svg)/i.test(fullUrl)) {
+        fullUrl = '#';
+    }
 
     if (previewDownloadBtn) {
         previewDownloadBtn.href = fullUrl;
@@ -1140,25 +1177,61 @@ function previewFilePengajuanSlik(docType) {
         previewDownloadBtn.classList.add('inline-flex');
     }
 
-    const ext = (doc.name || fullUrl).split('.').pop().toLowerCase().split('?')[0];
+    let hintUrl = '';
+    try {
+        const uObj = new URL(fullUrl, window.location.origin);
+        hintUrl = uObj.searchParams.get('file') || uObj.pathname || '';
+    } catch (e) {
+        hintUrl = fullUrl.split('?')[0];
+    }
+    const ext = ((doc.name || hintUrl).split('.').pop() || '').toLowerCase().split('?')[0];
 
-    if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg'].includes(ext)) {
-        container.innerHTML = `<div class="p-2 flex items-center justify-center w-full"><img src="${fullUrl}" alt="${doc.name || 'Dokumen'}" class="max-h-[70vh] max-w-full object-contain rounded-lg shadow-sm" onerror="this.onerror=null; this.parentElement.innerHTML='<div class=\\'text-center p-6 text-slate-500 text-xs\\'><p class=\\'font-semibold mb-1 text-slate-700\\'>Gagal memuat gambar</p><p class=\\'text-slate-400 mb-3\\'>Berkas tidak dapat ditampilkan langsung.</p><a href=\\'${fullUrl}\\' target=\\'_blank\\' class=\\'px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700 inline-block\\'>Buka di Tab Baru ↗</a></div>';"></div>`;
-    } else if (ext === 'pdf') {
-        container.innerHTML = `<iframe src="${fullUrl}" class="w-full h-[70vh] border border-slate-200 rounded-lg shadow-inner"></iframe>`;
-    } else if (['txt', 'csv', 'log'].includes(ext)) {
-        if (doc.file) {
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                const escaped = (e.target.result || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                container.innerHTML = `<pre class="w-full h-[70vh] p-4 bg-slate-900 text-slate-100 rounded-lg text-xs overflow-auto font-mono whitespace-pre-wrap leading-relaxed">${escaped}</pre>`;
-            };
-            reader.readAsText(doc.file);
-        } else {
-            container.innerHTML = `<iframe src="${fullUrl}" class="w-full h-[70vh] border border-slate-200 rounded-lg"></iframe>`;
-        }
+    container.innerHTML = '';
+    if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'].includes(ext)) {
+        const wrap = document.createElement('div');
+        wrap.className = 'p-2 flex items-center justify-center w-full';
+        const img = document.createElement('img');
+        img.src = fullUrl;
+        img.alt = doc.name || 'Dokumen';
+        img.className = 'max-h-[70vh] max-w-full object-contain rounded-lg shadow-sm';
+        img.onerror = function() {
+            wrap.innerHTML = '';
+            const errDiv = document.createElement('div');
+            errDiv.className = 'text-center p-6 text-slate-500 text-xs';
+            const p1 = document.createElement('p');
+            p1.className = 'font-semibold mb-1 text-slate-700';
+            p1.textContent = 'Gagal memuat gambar';
+            const p2 = document.createElement('p');
+            p2.className = 'text-slate-400 mb-3';
+            p2.textContent = 'Berkas tidak dapat ditampilkan langsung.';
+            const a = document.createElement('a');
+            a.href = fullUrl;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.className = 'px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700 inline-block';
+            a.textContent = 'Buka di Tab Baru ↗';
+            errDiv.appendChild(p1);
+            errDiv.appendChild(p2);
+            errDiv.appendChild(a);
+            wrap.appendChild(errDiv);
+        };
+        wrap.appendChild(img);
+        container.appendChild(wrap);
+    } else if (['txt', 'csv', 'log'].includes(ext) && doc.file) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const pre = document.createElement('pre');
+            pre.className = 'w-full h-[70vh] p-4 bg-slate-900 text-slate-100 rounded-lg text-xs overflow-auto font-mono whitespace-pre-wrap leading-relaxed';
+            pre.textContent = e.target.result || '';
+            container.innerHTML = '';
+            container.appendChild(pre);
+        };
+        reader.readAsText(doc.file);
     } else {
-        container.innerHTML = `<iframe src="${fullUrl}" class="w-full h-[70vh] border border-slate-200 rounded-lg"></iframe>`;
+        const iframe = document.createElement('iframe');
+        iframe.src = fullUrl;
+        iframe.className = 'w-full h-[70vh] border border-slate-200 rounded-lg shadow-inner';
+        container.appendChild(iframe);
     }
 
     previewModal.classList.remove('hidden');

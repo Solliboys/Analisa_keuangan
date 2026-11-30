@@ -100,6 +100,403 @@ class Pengajuan extends BaseController
         return $prefix . '-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(2)));
     }
 
+    /**
+     * Ambil status keputusan CEO/Direktur terakhir pada tabel komite untuk kredit tertentu.
+     */
+    private function getKeputusanCeoTerakhir(int $kreditId): ?string
+    {
+        if ($kreditId <= 0) {
+            return null;
+        }
+        $ceoKm = $this->komiteModel
+            ->where('kredit_id', $kreditId)
+            ->groupStart()
+                ->where('role_approver', 'Direktur Utama / CEO')
+                ->orLike('role_approver', 'CEO')
+                ->orLike('role_approver', 'Direktur')
+            ->groupEnd()
+            ->orderBy('komite_id', 'DESC')
+            ->first();
+
+        return !empty($ceoKm['status_approval']) ? (string)$ceoKm['status_approval'] : null;
+    }
+
+    /**
+     * Mengembalikan pesan error jika pengajuan terkunci untuk Pengusul
+     * (sudah diputuskan Disetujui / Ditolak oleh CEO; Bersyarat tetap boleh diedit).
+     */
+    private function guardPengusulTerkunci(array $kredit, bool $allowPetugasSlik = false): ?string
+    {
+        $jabatan = strtolower(trim((string)(session()->get('jabatan') ?? '')));
+        $isPrivileged = ($jabatan === 'superadmin' || $jabatan === 'admin' || strpos($jabatan, 'ceo') !== false || strpos($jabatan, 'direk') !== false || strpos($jabatan, 'review') !== false);
+        if ($isPrivileged || ($allowPetugasSlik && strpos($jabatan, 'slik') !== false)) {
+            return null;
+        }
+
+        $ceoDecision = $this->getKeputusanCeoTerakhir((int)($kredit['kredit_id'] ?? 0));
+        if (!isPengajuanTerkunciUntukPengusul($kredit, $ceoDecision)) {
+            return null;
+        }
+
+        $meta = getStatusPengajuanMeta($ceoDecision ?: $kredit);
+        return 'Pengajuan telah diputuskan ' . $meta['label'] . ' oleh CEO dan terkunci. Hanya pengajuan berstatus Bersyarat atau belum final yang dapat diedit oleh Pengusul.';
+    }
+
+    /**
+     * Guard versi kredit_id untuk endpoint upload/aksi yang menerima kredit_id dari POST.
+     */
+    private function guardPengusulTerkunciById($kreditId, bool $allowPetugasSlik = false): ?string
+    {
+        $kid = (int)$kreditId;
+        if ($kid <= 0) {
+            return null;
+        }
+        $kredit = $this->kreditModel->find($kid);
+        if (!$kredit) {
+            return null;
+        }
+        return $this->guardPengusulTerkunci($kredit, $allowPetugasSlik);
+    }
+
+    private function getNormalizedRole(): string
+    {
+        return strtolower(trim((string)(session()->get('jabatan') ?? '')));
+    }
+
+    private function isReviewerOrAdminRole(?string $role = null): bool
+    {
+        $j = $role ?? $this->getNormalizedRole();
+        return ($j === 'superadmin' || $j === 'admin' || strpos($j, 'ceo') !== false || strpos($j, 'direk') !== false || strpos($j, 'review') !== false);
+    }
+
+    private function isGlobalRole(?string $role = null): bool
+    {
+        $j = $role ?? $this->getNormalizedRole();
+        return $this->isReviewerOrAdminRole($j) || strpos($j, 'slik') !== false;
+    }
+
+    private function isPengusulRole(?string $role = null): bool
+    {
+        $j = $role ?? $this->getNormalizedRole();
+        return ($j === 'pengusul' || strpos($j, 'pengusul') !== false || strpos($j, 'ao') !== false || strpos($j, 'officer') !== false);
+    }
+
+    private function isPetugasSlikAktif(): bool
+    {
+        $row = $this->db->table('pengaturan_sistem')->where('id', 1)->get()->getRowArray() ?? [];
+        return (int)($row['petugas_slik_aktif'] ?? (($row['ijin_pengusul_isi_slik'] ?? 1) == 0 ? 1 : 0)) === 1;
+    }
+
+    /**
+     * Cek hak akses terhadap satu record pengajuan kredit (anti-IDOR).
+     */
+    private function canAccessKredit(array $kredit, bool $allowPetugasSlik = true): bool
+    {
+        if ($allowPetugasSlik ? $this->isGlobalRole() : $this->isReviewerOrAdminRole()) {
+            return true;
+        }
+        $userId = (int)session()->get('user_id');
+        return $userId > 0 && !empty($kredit['user_id']) && (int)$kredit['user_id'] === $userId;
+    }
+
+    /**
+     * Validasi terpusat otorisasi + status kunci CEO untuk endpoint aksi/upload kredit.
+     */
+    private function authorizeKreditRequest($kreditId, bool $requireId = false, bool $allowPetugasSlik = false, bool $checkLock = true, bool $allowSlikUnlock = false): array
+    {
+        if (!session()->get('logged_in')) {
+            return ['ok' => false, 'response' => $this->response->setStatusCode(401)->setJSON(['status' => false, 'message' => 'Unauthorized'])];
+        }
+        $kid = (int)$kreditId;
+        if ($kid <= 0) {
+            if ($requireId) {
+                return ['ok' => false, 'response' => $this->response->setStatusCode(400)->setJSON(['status' => false, 'message' => 'ID pengajuan tidak valid.'])];
+            }
+            if (!$this->isPengusulRole() && !$this->isReviewerOrAdminRole() && !($allowPetugasSlik && $this->isGlobalRole())) {
+                return ['ok' => false, 'response' => $this->response->setStatusCode(403)->setJSON(['status' => false, 'message' => 'Akses ditolak.'])];
+            }
+            return ['ok' => true, 'kredit' => null];
+        }
+        $kredit = $this->kreditModel->find($kid);
+        if (!$kredit) {
+            return ['ok' => false, 'response' => $this->response->setStatusCode(404)->setJSON(['status' => false, 'message' => 'Data pengajuan tidak ditemukan.'])];
+        }
+        if (!$this->canAccessKredit($kredit, $allowPetugasSlik)) {
+            return ['ok' => false, 'response' => $this->response->setStatusCode(403)->setJSON(['status' => false, 'message' => 'Akses ditolak: Anda tidak berhak mengakses pengajuan ini.'])];
+        }
+        if ($checkLock && ($lockMsg = $this->guardPengusulTerkunci($kredit, $allowSlikUnlock))) {
+            return ['ok' => false, 'response' => $this->response->setStatusCode(403)->setJSON(['status' => false, 'message' => $lockMsg])];
+        }
+        return ['ok' => true, 'kredit' => $kredit];
+    }
+
+    /**
+     * Normalisasi relative path berkas upload agar konsisten (uploads/... atau writable/uploads/...).
+     */
+    private function normalizeStoredUploadPath(string $path): string
+    {
+        $p = trim(str_replace('\\', '/', $path));
+        if ($p === '') {
+            return '';
+        }
+        if (preg_match('#^https?://#i', $p)) {
+            $p = (string)(parse_url($p, PHP_URL_PATH) ?? '');
+        }
+        $p = ltrim(urldecode($p), '/');
+        return preg_replace('#^(public/)#', '', $p);
+    }
+
+    private function rememberUploadedTempFile(string $relPath): void
+    {
+        $norm = $this->normalizeStoredUploadPath($relPath);
+        if ($norm === '') {
+            return;
+        }
+        $list = session()->get('uploaded_temp_files');
+        if (!is_array($list)) {
+            $list = [];
+        }
+        if (!in_array($norm, $list, true)) {
+            $list[] = $norm;
+            if (count($list) > 100) {
+                $list = array_slice($list, -100);
+            }
+            session()->set('uploaded_temp_files', $list);
+        }
+    }
+
+    private function isUploadedTempFileOwnedBySession(string $path): bool
+    {
+        $norm = $this->normalizeStoredUploadPath($path);
+        if ($norm === '') {
+            return false;
+        }
+        $list = session()->get('uploaded_temp_files');
+        return is_array($list) && in_array($norm, $list, true);
+    }
+
+    /**
+     * Kumpulkan semua path berkas yang sah dimiliki oleh sebuah kredit_id.
+     */
+    private function collectKreditFilePaths(array $kredit): array
+    {
+        $kid = (int)($kredit['kredit_id'] ?? 0);
+        if ($kid <= 0) {
+            return [];
+        }
+        $paths = [];
+        foreach (['berkas_rekening_koran', 'berkas_slik_pdf', 'berkas_slik_txt', 'slik_ktp_file', 'slik_surat_kuasa_file'] as $col) {
+            if (!empty($kredit[$col])) {
+                $paths[] = $kredit[$col];
+            }
+        }
+        if (!empty($kredit['daftar_permohonan_slik'])) {
+            $slikList = json_decode((string)$kredit['daftar_permohonan_slik'], true);
+            if (is_array($slikList)) {
+                foreach ($slikList as $row) {
+                    foreach (['berkas_pdf', 'berkas_txt'] as $k) {
+                        if (!empty($row[$k])) {
+                            $paths[] = $row[$k];
+                        }
+                    }
+                    foreach (['file_identitas', 'file_permohonan'] as $fk) {
+                        if (!empty($row[$fk]['path'])) {
+                            $paths[] = $row[$fk]['path'];
+                        }
+                    }
+                }
+            }
+        }
+        foreach ($this->rekeningModel->where('kredit_id', $kid)->findAll() as $rek) {
+            if (!empty($rek['file_rekening'])) {
+                $paths[] = $rek['file_rekening'];
+            }
+        }
+        foreach ($this->dokumenModel->where('kredit_id', $kid)->findAll() as $doc) {
+            if (!empty($doc['path_file'])) {
+                $paths[] = $doc['path_file'];
+            }
+        }
+        if ($wb = $this->webcheckModel->where('kredit_id', $kid)->first()) {
+            foreach ($wb as $k => $v) {
+                if (is_string($v) && $v !== '' && (str_starts_with($k, 'bukti_') || str_contains($k, 'file') || str_contains($k, 'uploads/'))) {
+                    $paths[] = $v;
+                }
+            }
+        }
+        if ($keu = $this->keuanganModel->where('kredit_id', $kid)->first()) {
+            if (!empty($keu['bukti_pendapatan_lain_rk'])) {
+                $dec = json_decode((string)$keu['bukti_pendapatan_lain_rk'], true);
+                if (is_array($dec)) {
+                    foreach ($dec as $item) {
+                        if (!empty($item['path_file'])) {
+                            $paths[] = $item['path_file'];
+                        } elseif (!empty($item['path'])) {
+                            $paths[] = $item['path'];
+                        }
+                    }
+                } else {
+                    $paths[] = (string)$keu['bukti_pendapatan_lain_rk'];
+                }
+            }
+        }
+
+        $normalized = [];
+        foreach ($paths as $p) {
+            $n = $this->normalizeStoredUploadPath((string)$p);
+            if ($n !== '') {
+                $normalized[] = $n;
+            }
+        }
+        return array_values(array_unique($normalized));
+    }
+
+    private function canAccessFilePath(string $resolvedFullPath, ?array $kredit = null): bool
+    {
+        if ($this->isGlobalRole()) {
+            return true;
+        }
+        $normFull = str_replace('\\', '/', $resolvedFullPath);
+        $baseName = basename($normFull);
+        if ($kredit !== null) {
+            if (!$this->canAccessKredit($kredit, true)) {
+                return false;
+            }
+            foreach ($this->collectKreditFilePaths($kredit) as $allowedRel) {
+                if (basename($allowedRel) === $baseName || str_ends_with($normFull, '/' . $allowedRel)) {
+                    return true;
+                }
+            }
+        }
+        foreach ((session()->get('uploaded_temp_files') ?? []) as $tmpRel) {
+            $tmpNorm = $this->normalizeStoredUploadPath((string)$tmpRel);
+            if ($tmpNorm !== '' && (basename($tmpNorm) === $baseName || str_ends_with($normFull, '/' . $tmpNorm))) {
+                return true;
+            }
+        }
+        // Cari pemilik di DB jika kredit_id tidak disertakan
+        $userId = (int)session()->get('user_id');
+        if ($userId <= 0) {
+            return false;
+        }
+        $myCredits = $this->kreditModel->where('user_id', $userId)->findAll();
+        foreach ($myCredits as $kr) {
+            foreach ($this->collectKreditFilePaths($kr) as $allowedRel) {
+                if (basename($allowedRel) === $baseName || str_ends_with($normFull, '/' . $allowedRel)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Sanitize nama file asli klien sebelum disimpan atau ditampilkan.
+     */
+    private function sanitizeClientFilename(string $name): string
+    {
+        $base = basename(str_replace(['\\', '/'], DIRECTORY_SEPARATOR, $name));
+        $clean = preg_replace('/[\x00-\x1F\x7F<>:"|?*]/', '', $base);
+        $clean = trim((string)$clean);
+        if ($clean === '') {
+            return 'dokumen';
+        }
+        return mb_substr($clean, 0, 180);
+    }
+
+    /**
+     * Validasi file upload berbasis ekstensi, ukuran, server MIME, dan magic bytes.
+     */
+    private function validateUploadedFileContent(string $tmpPath, string $ext, string $detectedMime, int $size, array $allowedExt, int $maxBytes): array
+    {
+        $ext = strtolower(trim($ext));
+        if (!in_array($ext, $allowedExt, true)) {
+            return ['ok' => false, 'message' => 'Format file tidak diizinkan.'];
+        }
+        if ($size <= 0 || $size > $maxBytes) {
+            $mb = round($maxBytes / (1024 * 1024), 1);
+            return ['ok' => false, 'message' => "Ukuran file melebihi batas maksimal {$mb} MB atau file kosong."];
+        }
+        if (!is_file($tmpPath)) {
+            return ['ok' => false, 'message' => 'Berkas sementara upload tidak ditemukan.'];
+        }
+
+        $head = (string)@file_get_contents($tmpPath, false, null, 0, 4096);
+        if ($head === '') {
+            return ['ok' => false, 'message' => 'Berkas kosong atau tidak dapat dibaca.'];
+        }
+
+        $mime = strtolower(trim($detectedMime));
+        $mimeMap = [
+            'pdf'  => ['application/pdf', 'application/x-pdf', 'application/octet-stream'],
+            'jpg'  => ['image/jpeg', 'image/jpg', 'image/pjpeg'],
+            'jpeg' => ['image/jpeg', 'image/jpg', 'image/pjpeg'],
+            'png'  => ['image/png', 'image/x-png'],
+            'webp' => ['image/webp'],
+            'doc'  => ['application/msword', 'application/vnd.ms-office', 'application/octet-stream'],
+            'docx' => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/zip', 'application/octet-stream'],
+            'xls'  => ['application/vnd.ms-excel', 'application/vnd.ms-office', 'application/octet-stream'],
+            'xlsx' => ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/zip', 'application/octet-stream'],
+            'csv'  => ['text/csv', 'text/plain', 'application/csv', 'application/vnd.ms-excel', 'application/octet-stream'],
+            'txt'  => ['text/plain', 'application/json', 'text/x-json', 'application/octet-stream'],
+        ];
+
+        $allowedMimes = $mimeMap[$ext] ?? [];
+        if ($mime !== '' && !in_array($mime, $allowedMimes, true)) {
+            return ['ok' => false, 'message' => 'Tipe konten berkas tidak sesuai dengan ekstensi .' . $ext . '.'];
+        }
+
+        if ($ext === 'pdf') {
+            if (!str_contains(substr($head, 0, 1024), '%PDF-')) {
+                return ['ok' => false, 'message' => 'Berkas bukan dokumen PDF yang valid.'];
+            }
+        } elseif (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+            $imgInfo = @getimagesize($tmpPath);
+            $typeMap = [
+                'jpg'  => [IMAGETYPE_JPEG],
+                'jpeg' => [IMAGETYPE_JPEG],
+                'png'  => [IMAGETYPE_PNG],
+                'webp' => defined('IMAGETYPE_WEBP') ? [IMAGETYPE_WEBP] : [],
+            ];
+            if (!$imgInfo || (!empty($typeMap[$ext]) && !in_array($imgInfo[2], $typeMap[$ext], true))) {
+                return ['ok' => false, 'message' => 'Berkas gambar rusak atau bukan format ' . strtoupper($ext) . ' yang valid.'];
+            }
+        } elseif (in_array($ext, ['docx', 'xlsx'], true)) {
+            if (substr($head, 0, 4) !== "PK\x03\x04") {
+                return ['ok' => false, 'message' => 'Berkas dokumen Office tidak valid.'];
+            }
+        } elseif (in_array($ext, ['doc', 'xls'], true)) {
+            if (substr($head, 0, 4) !== "\xD0\xCF\x11\xE0") {
+                return ['ok' => false, 'message' => 'Berkas dokumen Office biner tidak valid.'];
+            }
+        } elseif (in_array($ext, ['csv', 'txt'], true)) {
+            if (str_contains($head, "\0") || preg_match('/<\?php|<!doctype\s+html|<html\b|<script\b/i', $head)) {
+                return ['ok' => false, 'message' => 'Isi berkas teks mengandung konten yang tidak diizinkan.'];
+            }
+        }
+
+        return ['ok' => true, 'ext' => $ext, 'mime' => $mime ?: ($allowedMimes[0] ?? 'application/octet-stream')];
+    }
+
+    /**
+     * Cegah CSV / Excel Formula Injection pada ekspor spreadsheet.
+     */
+    private function sanitizeCsvCell($val): string
+    {
+        $str = (string)($val ?? '');
+        if ($str === '') {
+            return '';
+        }
+        if (is_numeric($str)) {
+            return $str;
+        }
+        $trimmed = ltrim($str);
+        if ($trimmed !== '' && in_array($trimmed[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'" . $str;
+        }
+        return $str;
+    }
+
     public function index()
     {
         if ($redirect = $this->cekAuth()) return $redirect;
@@ -290,18 +687,18 @@ class Pengajuan extends BaseController
         foreach ($daftarKredit as $row) {
             fputcsv($output, [
                 $no++,
-                $row['nomor_aplikasi'] ?? '-',
-                $row['tipe_aplikasi'] ?? 'Fasilitas Baru',
-                $row['nama_debitur'] ?? '-',
-                $row['nama_usaha'] ?? '-',
-                $row['jenis_debitur'] ?? 'Individu',
+                $this->sanitizeCsvCell($row['nomor_aplikasi'] ?? '-'),
+                $this->sanitizeCsvCell($row['tipe_aplikasi'] ?? 'Fasilitas Baru'),
+                $this->sanitizeCsvCell($row['nama_debitur'] ?? '-'),
+                $this->sanitizeCsvCell($row['nama_usaha'] ?? '-'),
+                $this->sanitizeCsvCell($row['jenis_debitur'] ?? 'Individu'),
                 (float)($row['plafon_pengajuan'] ?? 0),
                 (int)($row['tenor_bulan'] ?? 12),
-                $row['skema_pembayaran'] ?? 'Installment',
+                $this->sanitizeCsvCell($row['skema_pembayaran'] ?? 'Installment'),
                 (float)($row['bunga_per_bulan'] ?? 0),
-                $row['jenis_jaminan'] ?? 'On Hand',
-                $row['status_pengajuan'] ?? 'Draft',
-                $row['created_at'] ?? '-'
+                $this->sanitizeCsvCell($row['jenis_jaminan'] ?? 'On Hand'),
+                $this->sanitizeCsvCell($row['status_pengajuan'] ?? 'Draft'),
+                $this->sanitizeCsvCell($row['created_at'] ?? '-')
             ], ';');
         }
 
@@ -364,17 +761,14 @@ class Pengajuan extends BaseController
             return redirect()->to('/pengajuan')->with('error', 'Data pengajuan tidak ditemukan.');
         }
 
-        $userId  = session()->get('user_id');
-        $jabatan = strtolower(session()->get('jabatan') ?? '');
-        $isGlobal = ($jabatan === 'superadmin' || 
-                     strpos($jabatan, 'ceo') !== false || 
-                     strpos($jabatan, 'direk') !== false || 
-                     strpos($jabatan, 'review') !== false || 
-                     strpos($jabatan, 'slik') !== false);
-
         // Pengusul hanya dapat mengakses pengajuan miliknya sendiri
-        if (!$isGlobal && $kredit['user_id'] != $userId) {
+        if (!$this->canAccessKredit($kredit, true)) {
             return redirect()->to('/pengajuan')->with('error', 'Akses ditolak: Anda hanya dapat mengakses dan mengedit pengajuan yang Anda buat sendiri.');
+        }
+
+        // Pengusul tidak dapat mengedit lagi jika CEO sudah memutuskan Disetujui atau Ditolak (kecuali Bersyarat)
+        if ($lockMsg = $this->guardPengusulTerkunci($kredit)) {
+            return redirect()->to('/dashboard')->with('error', $lockMsg);
         }
 
         $db = \Config\Database::connect();
@@ -489,30 +883,55 @@ class Pengajuan extends BaseController
         if ($kreditId) {
             $existing = $this->kreditModel->find($kreditId);
             if (!$existing) {
-                return $this->response->setJSON(['status' => false, 'message' => 'Data pengajuan tidak ditemukan']);
+                return $this->response->setStatusCode(404)->setJSON(['status' => false, 'message' => 'Data pengajuan tidak ditemukan']);
             }
-            if (!$isReviewer && $existing['user_id'] != $userId) {
-                return $this->response->setJSON(['status' => false, 'message' => 'Akses ditolak: Anda hanya dapat memperbarui pengajuan milik Anda sendiri']);
+            if (!$this->canAccessKredit($existing, false)) {
+                return $this->response->setStatusCode(403)->setJSON(['status' => false, 'message' => 'Akses ditolak: Anda hanya dapat memperbarui pengajuan milik Anda sendiri']);
+            }
+            if ($lockMsg = $this->guardPengusulTerkunci($existing)) {
+                return $this->response->setStatusCode(403)->setJSON(['status' => false, 'message' => $lockMsg]);
             }
             $userIdPembuat = $existing['user_id'];
 
-            // Jika sebelumnya sudah ada keputusan reviewer, pertahankan status reviewer
-            if (!$isReviewer && in_array(strtolower($existing['status_pengajuan']), ['disetujui', 'disetujui bersyarat', 'ditolak'])) {
+            // Pertahankan status komite / antrean review / keputusan CEO untuk non-Reviewer
+            $existingStLower = strtolower(trim((string)($existing['status_pengajuan'] ?? '')));
+            $protectedStatuses = [
+                'disetujui',
+                'disetujui bersyarat',
+                'bersyarat',
+                'ditolak',
+                'menunggu keputusan ceo',
+                'menunggu review',
+                'ditinjau reviewer',
+            ];
+            if (!$isReviewer && in_array($existingStLower, $protectedStatuses, true)) {
                 $statusPengajuan = $existing['status_pengajuan'];
             } else {
-                $reqStatus = $input['status_pengajuan'] ?? $existing['status_pengajuan'] ?? 'Draft';
-                if (!$isReviewer && !in_array(strtolower($reqStatus), ['draft', 'diajukan', 'revisi'])) {
-                    $reqStatus = 'Draft';
+                $reqStatus = trim((string)($input['status_pengajuan'] ?? $existing['status_pengajuan'] ?? 'Draft'));
+                if (!$isReviewer) {
+                    $reqLower = strtolower($reqStatus);
+                    if ($reqLower === 'diajukan') {
+                        $statusPengajuan = 'Diajukan';
+                    } elseif ($reqLower === 'revisi') {
+                        $statusPengajuan = 'Revisi';
+                    } else {
+                        $statusPengajuan = ($existingStLower === 'revisi') ? 'Revisi' : 'Draft';
+                    }
+                } else {
+                    $statusPengajuan = $reqStatus ?: ($existing['status_pengajuan'] ?? 'Draft');
                 }
-                $statusPengajuan = (strtolower($reqStatus) === 'revisi') ? 'Revisi' : $reqStatus;
             }
         } else {
-            $userIdPembuat = $userId;
-            $reqStatus = $input['status_pengajuan'] ?? 'Draft';
-            if (!$isReviewer && !in_array(strtolower($reqStatus), ['draft', 'diajukan'])) {
-                $reqStatus = 'Draft';
+            if (!$this->isPengusulRole() && !$isReviewer) {
+                return $this->response->setStatusCode(403)->setJSON(['status' => false, 'message' => 'Akses ditolak: Role Anda tidak diizinkan membuat pengajuan baru.']);
             }
-            $statusPengajuan = $reqStatus;
+            $userIdPembuat = $userId;
+            $reqStatus = trim((string)($input['status_pengajuan'] ?? 'Draft'));
+            if (!$isReviewer) {
+                $statusPengajuan = (strtolower($reqStatus) === 'diajukan') ? 'Diajukan' : 'Draft';
+            } else {
+                $statusPengajuan = $reqStatus ?: 'Draft';
+            }
         }
 
         // Ambil data usaha pertama jika dikirim sebagai array dinamis usaha
@@ -589,9 +1008,9 @@ class Pengajuan extends BaseController
         // Jika terdapat input karyawan (Badan Usaha), update data penanggung jawab dari karyawan pertama
         if (!empty($input['karyawan']) && is_array($input['karyawan'])) {
             $firstKaryawan = $input['karyawan'][0] ?? [];
-            // Untuk Badan Usaha, nama_debitur adalah nama perusahaan. Hanya fallback jika nama_debitur belum ada
-            if (empty($dataKredit['nama_debitur']) && !empty($firstKaryawan['nama'])) {
-                $dataKredit['nama_debitur'] = $firstKaryawan['nama'];
+            // Untuk Badan Usaha, nama_debitur adalah nama perusahaan. Fallback ke nama_usaha sebelum nama direktur
+            if (empty($dataKredit['nama_debitur'])) {
+                $dataKredit['nama_debitur'] = !empty($valNamaUsaha) ? $valNamaUsaha : ($firstKaryawan['nama'] ?? '');
             }
             if (!empty($firstKaryawan['nik'])) {
                 $dataKredit['npwp_pribadi'] = $firstKaryawan['nik'];
@@ -747,6 +1166,15 @@ class Pengajuan extends BaseController
                 'status'  => false,
                 'message' => 'Gagal menyimpan: ' . $e->getMessage()
             ]);
+        }
+
+        // Evaluasi AI 5C sesuai prompt Superadmin saat pengajuan dikirim
+        if ($statusPengajuan === 'Diajukan' && !empty($kreditId)) {
+            try {
+                (new GeminiAiService())->evaluateAndPersistKredit((int)$kreditId, true, true);
+            } catch (\Throwable $e) {
+                log_message('warning', 'Auto-evaluasi AI 5C saat submit gagal: ' . $e->getMessage());
+            }
         }
 
         // Catat ke log aktivitas sistem
@@ -1031,19 +1459,34 @@ class Pengajuan extends BaseController
 
     private function simpanAnalisa($kreditId, $input)
     {
+        $cek = $this->analisaModel->where('kredit_id', $kreditId)->first();
+
         $dataAnalisa = [
-            'kredit_id'                => $kreditId,
-            'analisa_jaminan'          => $input['analisa_jaminan'] ?? '',
-            'business_review'          => $input['business_review'] ?? '',
-            'business_catatan'         => $input['business_catatan'] ?? '',
-            'detail_kebutuhan'         => $input['detail_kebutuhan'] ?? '',
-            'skor_kelayakan_ai'        => !empty($input['skor_kelayakan_ai']) ? (int)$input['skor_kelayakan_ai'] : null,
-            'rekomendasi_keputusan_ai' => $input['rekomendasi_keputusan_ai'] ?? null,
-            'rekomendasi_plafon_ai'    => !empty($input['rekomendasi_plafon_ai']) ? $this->cleanNumber($input['rekomendasi_plafon_ai']) : null,
-            'analisis_risiko_ai'       => $input['analisis_risiko_ai'] ?? null
+            'kredit_id'        => $kreditId,
+            'analisa_jaminan'  => $input['analisa_jaminan'] ?? '',
+            'business_review'  => $input['business_review'] ?? '',
+            'business_catatan' => $input['business_catatan'] ?? '',
+            'detail_kebutuhan' => $input['detail_kebutuhan'] ?? '',
         ];
 
-        $cek = $this->analisaModel->where('kredit_id', $kreditId)->first();
+        $skorPost   = isset($input['skor_kelayakan_ai']) && $input['skor_kelayakan_ai'] !== '' ? (int)$input['skor_kelayakan_ai'] : null;
+        $rekomPost  = trim((string)($input['rekomendasi_keputusan_ai'] ?? ''));
+        $plafonPost = isset($input['rekomendasi_plafon_ai']) && $input['rekomendasi_plafon_ai'] !== '' ? $this->cleanNumber($input['rekomendasi_plafon_ai']) : null;
+        $risikoPost = trim((string)($input['analisis_risiko_ai'] ?? ''));
+
+        if ($skorPost !== null) {
+            $dataAnalisa['skor_kelayakan_ai'] = $skorPost;
+        }
+        if ($rekomPost !== '') {
+            $dataAnalisa['rekomendasi_keputusan_ai'] = $rekomPost;
+        }
+        if ($plafonPost !== null) {
+            $dataAnalisa['rekomendasi_plafon_ai'] = $plafonPost;
+        }
+        if ($risikoPost !== '') {
+            $dataAnalisa['analisis_risiko_ai'] = $risikoPost;
+        }
+
         if ($cek) {
             $this->analisaModel->update($cek['analisa_id'], $dataAnalisa);
         } else {
@@ -1363,7 +1806,7 @@ class Pengajuan extends BaseController
             $totalUtangRiil = $totOutSlik + $subtotalUtangDinamis;
             $totAngsSlik += $subtotalAngsuranDinamis;
         } else {
-            $utangDagang = $this->cleanNumber($input['keu_neraca_utang_dagang'] ?? ($input['utang_dagang'] ?? ($input['neraca_utang_usaha'] ?? round($hppNomRK * 0.15))));
+            $utangDagang = $this->cleanNumber($input['keu_neraca_utang_dagang'] ?? ($input['utang_dagang'] ?? ($input['neraca_utang_usaha'] ?? 0)));
             $utangBankInput = $this->cleanNumber($input['keu_neraca_utang_bank'] ?? ($input['neraca_utang_bank_lancar'] ?? 0));
             $utangBank = $utangBankInput > 0 ? $utangBankInput : $totOutSlik;
             $utangKoperasi = $this->cleanNumber($input['keu_neraca_utang_koperasi'] ?? 0);
@@ -1373,13 +1816,31 @@ class Pengajuan extends BaseController
         $kekayaanBersih = max(0, $totalHartaEligible - $totalUtangRiil);
         $modalDisetor = $this->cleanNumber($input['keu_neraca_modal_disetor'] ?? ($input['neraca_modal_disetor'] ?? 0));
 
-        // Estimasi Angsuran Fasilitas Kredit Baru
+        // Estimasi Angsuran Fasilitas Kredit Baru (hormati metode Balloon / Anuitas / Flat)
         $kreditData = $this->kreditModel->find($kreditId) ?? [];
         $plafonBaru = (float)($kreditData['plafon_pengajuan'] ?? 0);
         $tenorBaru  = (int)($kreditData['tenor_bulan'] ?? 12);
         if ($tenorBaru <= 0) $tenorBaru = 12;
         $bungaBaruPct = (float)($kreditData['bunga_per_bulan'] ?? 1.25);
-        $angsBaru = ($plafonBaru > 0) ? round(($plafonBaru / $tenorBaru) + ($plafonBaru * ($bungaBaruPct / 100))) : 0;
+        $skemaBaru    = strtolower((string)($kreditData['skema_pembayaran'] ?? $input['skema_pembayaran'] ?? ''));
+        $metodeBunga  = strtoupper((string)($kreditData['perhitungan_bunga'] ?? $input['perhitungan_bunga'] ?? 'ANUITAS'));
+
+        if ($angsuran > 0) {
+            $angsBaru = $angsuran;
+        } elseif ($plafonBaru > 0) {
+            if (strpos($skemaBaru, 'balloon') !== false) {
+                $angsBaru = round($plafonBaru * ($bungaBaruPct / 100));
+            } elseif ($metodeBunga === 'FLAT') {
+                $angsBaru = round(($plafonBaru / $tenorBaru) + ($plafonBaru * ($bungaBaruPct / 100)));
+            } else {
+                $iRate = $bungaBaruPct / 100;
+                $angsBaru = ($iRate > 0)
+                    ? round($plafonBaru * ($iRate / (1 - pow(1 + $iRate, -$tenorBaru))))
+                    : round($plafonBaru / $tenorBaru);
+            }
+        } else {
+            $angsBaru = 0;
+        }
         $totAngsuranGabungan = $totAngsSlik + $angsBaru;
 
         // DSCR Dinamis (Kapasitas Surplus vs Total Beban Angsuran Gabungan)
@@ -1495,8 +1956,7 @@ class Pengajuan extends BaseController
             'neraca_awal_utang_usaha'       => $this->cleanNumber($input['neraca_awal_utang_usaha'] ?? 0),
             'neraca_awal_utang_bank'        => $this->cleanNumber($input['neraca_awal_utang_bank'] ?? 0),
             'neraca_hari_utang_dpo'         => !empty($input['neraca_hari_utang_dpo']) ? (int)$input['neraca_hari_utang_dpo'] : 30,
-            'neraca_modal_disetor'          => $this->cleanNumber($input['neraca_modal_disetor'] ?? 0),
-            'neraca_awal_modal_disetor'     => $this->cleanNumber($input['neraca_modal_disetor'] ?? 0),
+            'neraca_awal_modal_disetor'     => $this->cleanNumber($input['keu_neraca_modal_disetor'] ?? ($input['neraca_modal_disetor'] ?? 0)),
             'neraca_awal_laba_ditahan'      => $this->cleanNumber($input['neraca_awal_laba_ditahan'] ?? 0),
             'input_prive_dividen'           => $this->cleanNumber($input['input_prive_dividen'] ?? 0),
             'input_beban_bunga'             => $this->cleanNumber($input['input_beban_bunga'] ?? 0),
@@ -1550,33 +2010,22 @@ class Pengajuan extends BaseController
             $this->keuanganModel->insert($dataKeu);
         }
 
-        // Auto-sinkronisasi perhitungan Laporan Keuangan ke tabel kredit_laporan_keuangan
+        // Auto-sinkronisasi perhitungan Laporan Keuangan ke tabel kredit_laporan_keuangan memakai pipeline aktual lengkap
         try {
             $kreditData = $this->kreditModel->find($kreditId);
-            $rawJd = $kreditData['jenis_debitur'] ?? 'Perorangan';
-            $tipePemohon = (stripos($rawJd, 'badan') !== false || stripos($rawJd, 'pt') !== false || stripos($rawJd, 'cv') !== false) ? 'badan_usaha' : 'karyawan';
-            
-            $service = new LaporanKeuanganService();
-            $calcInput = array_merge($dataKeu, [
-                'daftar_karyawan' => $kreditData['daftar_karyawan'] ?? '[]',
-                'pendapatan'      => $pRK ?: $pIV,
-                'hpp'             => $hppNomRK ?: $hppNomIV,
-            ]);
-            $hasil = $service->hitungLaporan($calcInput, $tipePemohon);
-            
-            $laporanModel = new KreditLaporanKeuanganModel();
-            $laporanExist = $laporanModel->where('kredit_id', $kreditId)->first();
-            $payloadLaporan = [
-                'kredit_id'    => $kreditId,
-                'tipe_pemohon' => $tipePemohon,
-                'json_laporan' => json_encode($hasil),
-                'generated_at' => date('Y-m-d H:i:s'),
-                'status_neraca'=> $hasil['validasi']['status_neraca'] ?? 'Seimbang',
-            ];
-            if ($laporanExist) {
-                $laporanModel->update($laporanExist['id'], $payloadLaporan);
-            } else {
-                $laporanModel->insert($payloadLaporan);
+            if ($kreditData) {
+                $rawJd = $kreditData['jenis_debitur'] ?? 'Perorangan';
+                $tipePemohon = (stripos($rawJd, 'badan') !== false || stripos($rawJd, 'pt') !== false || stripos($rawJd, 'cv') !== false) ? 'badan_usaha' : 'perorangan';
+                $dataRekening = $this->rekeningModel->where('kredit_id', $kreditId)->findAll();
+                $calcKeu = array_merge($dataKeu, [
+                    'pendapatan'              => $pRK ?: $pIV,
+                    'hpp'                     => $hppNomRK ?: $hppNomIV,
+                    'piutang_aset'            => $input['piutang_aset'] ?? null,
+                    'detail_utang_json'       => $input['detail_utang_json'] ?? null,
+                    'total_baki_debet_slik'   => $input['total_baki_debet_slik'] ?? null,
+                    'cicilan_slik_per_bulan'  => $input['cicilan_slik_per_bulan'] ?? null,
+                ]);
+                $this->hitungHasilLaporanAktual($kreditId, $kreditData, $tipePemohon, $calcKeu, $dataRekening, $dataSlik);
             }
         } catch (\Throwable $e) {
             log_message('error', 'Error auto-sync laporan keuangan: ' . $e->getMessage());
@@ -1585,8 +2034,9 @@ class Pengajuan extends BaseController
 
     public function uploadBuktiPendapatanLain()
     {
-        if (!session()->get('logged_in')) {
-            return $this->response->setJSON(['status' => false, 'message' => 'Unauthorized']);
+        $auth = $this->authorizeKreditRequest($this->request->getPost('kredit_id'), false, false, true);
+        if (!$auth['ok']) {
+            return $auth['response'];
         }
 
         $folder = FCPATH . 'uploads/keuangan/';
@@ -1597,40 +2047,55 @@ class Pengajuan extends BaseController
         $allowedExt = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'xls', 'xlsx', 'csv', 'doc', 'docx'];
         $uploaded = [];
 
-        // Cek jika dikirim multiple files via files[]
+        $processSingle = function ($f) use ($folder, $allowedExt): array {
+            if (!$f || !$f->isValid() || $f->hasMoved()) {
+                return ['ok' => false, 'message' => 'File tidak valid'];
+            }
+            $ext = strtolower($f->getClientExtension() ?: $f->guessExtension() ?: '');
+            $check = $this->validateUploadedFileContent(
+                $f->getTempName(),
+                $ext,
+                (string)($f->getMimeType() ?: $f->getClientMimeType() ?: ''),
+                (int)$f->getSize(),
+                $allowedExt,
+                10 * 1024 * 1024
+            );
+            if (!$check['ok']) {
+                return $check;
+            }
+            $newName = bin2hex(random_bytes(12)) . '.' . $check['ext'];
+            $f->move($folder, $newName);
+            $relPath = 'uploads/keuangan/' . $newName;
+            $this->rememberUploadedTempFile($relPath);
+            return [
+                'ok'        => true,
+                'nama_file' => $this->sanitizeClientFilename((string)$f->getClientName()),
+                'path_file' => $relPath,
+            ];
+        };
+
+        $lastErr = 'File tidak valid atau tidak ditemukan';
         $filesObj = $this->request->getFiles();
         if (isset($filesObj['files']) && is_array($filesObj['files'])) {
             foreach ($filesObj['files'] as $f) {
-                if ($f && $f->isValid() && !$f->hasMoved()) {
-                    $ext = strtolower($f->getClientExtension() ?: $f->guessExtension() ?: '');
-                    if (!in_array($ext, $allowedExt, true) || $f->getSize() > 10 * 1024 * 1024) {
-                        continue;
-                    }
-                    $newName = bin2hex(random_bytes(12)) . '.' . $ext;
-                    $f->move($folder, $newName);
-                    $uploaded[] = [
-                        'nama_file' => $f->getClientName(),
-                        'path_file' => 'uploads/keuangan/' . $newName
-                    ];
+                $res = $processSingle($f);
+                if (!empty($res['ok'])) {
+                    $uploaded[] = ['nama_file' => $res['nama_file'], 'path_file' => $res['path_file']];
+                } elseif (!empty($res['message'])) {
+                    $lastErr = $res['message'];
                 }
             }
         } elseif ($f = $this->request->getFile('file')) {
-            if ($f && $f->isValid() && !$f->hasMoved()) {
-                $ext = strtolower($f->getClientExtension() ?: $f->guessExtension() ?: '');
-                if (!in_array($ext, $allowedExt, true) || $f->getSize() > 10 * 1024 * 1024) {
-                    return $this->response->setJSON(['status' => false, 'message' => 'Format file tidak diizinkan (hanya PDF/Gambar/Excel/Word maks 10 MB)']);
-                }
-                $newName = bin2hex(random_bytes(12)) . '.' . $ext;
-                $f->move($folder, $newName);
-                $uploaded[] = [
-                    'nama_file' => $f->getClientName(),
-                    'path_file' => 'uploads/keuangan/' . $newName
-                ];
+            $res = $processSingle($f);
+            if (!empty($res['ok'])) {
+                $uploaded[] = ['nama_file' => $res['nama_file'], 'path_file' => $res['path_file']];
+            } elseif (!empty($res['message'])) {
+                $lastErr = $res['message'];
             }
         }
 
         if (empty($uploaded)) {
-            return $this->response->setJSON(['status' => false, 'message' => 'File tidak valid atau tidak ditemukan']);
+            return $this->response->setJSON(['status' => false, 'message' => $lastErr]);
         }
 
         return $this->response->setJSON([
@@ -1716,40 +2181,32 @@ class Pengajuan extends BaseController
 
     public function uploadDokumen()
     {
-        if (!session()->get('logged_in')) {
-            return $this->response->setJSON(['status' => false, 'message' => 'Unauthorized']);
+        $kreditId = (int)$this->request->getPost('kredit_id');
+        $auth = $this->authorizeKreditRequest($kreditId, true, false, true);
+        if (!$auth['ok']) {
+            return $auth['response'];
         }
 
-        $kreditId = $this->request->getPost('kredit_id');
-        $kategori = $this->request->getPost('kategori') ?? 'lainnya';
+        $kategori = trim((string)($this->request->getPost('kategori') ?? 'lainnya'));
         $file     = $this->request->getFile('file');
 
         if (!$file || !$file->isValid()) {
             return $this->response->setJSON(['status' => false, 'message' => 'File tidak valid']);
         }
 
-        $allowedExt  = ['pdf', 'jpg', 'jpeg', 'png', 'webp'];
-        $allowedMime = ['application/pdf', 'application/x-pdf', 'image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
-        $clientExt   = strtolower($file->getClientExtension() ?: $file->guessExtension() ?: '');
-        $actualMime  = strtolower($file->getMimeType() ?: $file->getClientMimeType() ?: '');
-
-        if (!in_array($clientExt, $allowedExt, true)) {
-            return $this->response->setJSON([
-                'status'  => false,
-                'message' => 'Format file tidak diizinkan. Hanya boleh mengunggah PDF atau Gambar (JPG, PNG, WebP).'
-            ]);
-        }
-        if ($actualMime !== '' && $actualMime !== 'application/octet-stream' && !in_array($actualMime, $allowedMime, true)) {
-            return $this->response->setJSON([
-                'status'  => false,
-                'message' => 'Format file tidak diizinkan. Hanya boleh mengunggah PDF atau Gambar (JPG, PNG, WebP).'
-            ]);
-        }
-        if ($clientExt === 'pdf' && $file->getSize() > 10 * 1024 * 1024) {
-            return $this->response->setJSON(['status' => false, 'message' => 'Ukuran file PDF maksimal 10 MB']);
-        }
-        if ($file->getSize() > 15 * 1024 * 1024) {
-            return $this->response->setJSON(['status' => false, 'message' => 'Ukuran file melebihi batas maksimal 15 MB']);
+        $allowedExt = ['pdf', 'jpg', 'jpeg', 'png', 'webp'];
+        $clientExt  = strtolower($file->getClientExtension() ?: $file->guessExtension() ?: '');
+        $maxBytes   = ($clientExt === 'pdf') ? (10 * 1024 * 1024) : (15 * 1024 * 1024);
+        $check      = $this->validateUploadedFileContent(
+            $file->getTempName(),
+            $clientExt,
+            (string)($file->getMimeType() ?: $file->getClientMimeType() ?: ''),
+            (int)$file->getSize(),
+            $allowedExt,
+            $maxBytes
+        );
+        if (!$check['ok']) {
+            return $this->response->setJSON(['status' => false, 'message' => $check['message']]);
         }
 
         $folder = FCPATH . 'uploads/dokumen/';
@@ -1757,7 +2214,7 @@ class Pengajuan extends BaseController
             mkdir($folder, 0755, true);
         }
 
-        $newName = bin2hex(random_bytes(12)) . '.' . $clientExt;
+        $newName = bin2hex(random_bytes(12)) . '.' . $check['ext'];
         $file->move($folder, $newName);
         $destPath = $folder . $newName;
 
@@ -1833,37 +2290,43 @@ class Pengajuan extends BaseController
 
         $finalBytes = is_file($destPath) ? (int)filesize($destPath) : (int)$file->getSize();
         $catatan = trim($this->request->getPost('catatan') ?? '');
+        $cleanName = $this->sanitizeClientFilename((string)$file->getClientName());
+        $relPath   = 'uploads/dokumen/' . $newName;
         $docId = $this->dokumenModel->insert([
             'kredit_id'        => $kreditId,
             'kategori_dokumen' => $kategori,
-            'nama_file_asli'   => $file->getClientName(),
-            'path_file'        => 'uploads/dokumen/' . $newName,
+            'nama_file_asli'   => $cleanName,
+            'path_file'        => $relPath,
             'ukuran_file_bytes'=> $finalBytes,
-            'tipe_file'        => $file->getClientMimeType(),
+            'tipe_file'        => $check['mime'],
             'catatan_dokumen'  => $catatan ?: $kategori
         ]);
 
         return $this->response->setJSON([
             'status'     => true,
             'dokumen_id' => $docId,
-            'nama_file'  => $file->getClientName(),
+            'nama_file'  => $cleanName,
             'kategori'   => $kategori,
             'catatan'    => $catatan ?: $kategori,
             'ukuran_kb'  => number_format($finalBytes / 1024, 1),
-            'path'       => base_url('uploads/dokumen/' . $newName)
+            'path'       => base_url('pengajuan/stream-berkas?file=' . rawurlencode($relPath) . '&kredit_id=' . $kreditId)
         ]);
     }
 
     public function hapusDokumen()
     {
         if (!session()->get('logged_in')) {
-            return $this->response->setJSON(['status' => false, 'message' => 'Unauthorized']);
+            return $this->response->setStatusCode(401)->setJSON(['status' => false, 'message' => 'Unauthorized']);
         }
 
-        $docId = (int)($this->request->getPost('dokumen_id') ?? $this->request->getGet('dokumen_id') ?? 0);
+        $docId = (int)($this->request->getPost('dokumen_id') ?? 0);
         $doc = $this->dokumenModel->find($docId);
         if (!$doc) {
-            return $this->response->setJSON(['status' => false, 'message' => 'Dokumen tidak ditemukan']);
+            return $this->response->setStatusCode(404)->setJSON(['status' => false, 'message' => 'Dokumen tidak ditemukan']);
+        }
+        $auth = $this->authorizeKreditRequest($doc['kredit_id'] ?? null, true, false, true);
+        if (!$auth['ok']) {
+            return $auth['response'];
         }
 
         // Hapus file fisik hanya jika tidak sedang direferensikan di kredit_rekening (Tab 8)
@@ -1876,8 +2339,8 @@ class Pengajuan extends BaseController
             } catch (\Throwable $e) {}
 
             if ($stillUsedInRekening === 0) {
-                $filePath = $this->resolveBerkasPath($doc['path_file']) ?? (FCPATH . $doc['path_file']);
-                if (file_exists($filePath) && is_file($filePath)) {
+                $filePath = $this->resolveBerkasPath($doc['path_file']);
+                if ($filePath && file_exists($filePath) && is_file($filePath)) {
                     @unlink($filePath);
                 }
             }
@@ -1894,7 +2357,7 @@ class Pengajuan extends BaseController
     public function updateKategoriDokumen()
     {
         if (!session()->get('logged_in')) {
-            return $this->response->setJSON(['status' => false, 'message' => 'Unauthorized']);
+            return $this->response->setStatusCode(401)->setJSON(['status' => false, 'message' => 'Unauthorized']);
         }
 
         $docId    = (int)$this->request->getPost('dokumen_id');
@@ -1903,7 +2366,11 @@ class Pengajuan extends BaseController
 
         $doc = $this->dokumenModel->find($docId);
         if (!$doc) {
-            return $this->response->setJSON(['status' => false, 'message' => 'Dokumen tidak ditemukan']);
+            return $this->response->setStatusCode(404)->setJSON(['status' => false, 'message' => 'Dokumen tidak ditemukan']);
+        }
+        $auth = $this->authorizeKreditRequest($doc['kredit_id'] ?? null, true, false, true);
+        if (!$auth['ok']) {
+            return $auth['response'];
         }
 
         $updateData = [];
@@ -1951,8 +2418,8 @@ class Pengajuan extends BaseController
         $isExecutiveOrAdmin = (strpos($userRole, 'ceo') !== false || strpos($userRole, 'direk') !== false || $userRole === 'superadmin' || $userRole === 'admin');
         $isPengusul = ($userRole === 'pengusul' || strpos($userRole, 'pengusul') !== false || strpos($userRole, 'ao') !== false || strpos($userRole, 'officer') !== false);
 
-        // Pengusul dapat menghapus berkas pengajuan miliknya
-        $isOwner = (!empty($kredit['user_id']) && (int)$kredit['user_id'] === $userId) || empty($kredit['user_id']);
+        // Pengusul hanya dapat menghapus berkas pengajuan miliknya (strict user_id)
+        $isOwner = ($userId > 0 && !empty($kredit['user_id']) && (int)$kredit['user_id'] === $userId);
 
         if (!$isExecutiveOrAdmin && !($isPengusul && $isOwner)) {
             $msg = 'Akses ditolak: Anda tidak memiliki izin untuk menghapus berkas pengajuan ini.';
@@ -1960,6 +2427,13 @@ class Pengajuan extends BaseController
                 return $this->response->setJSON(['status' => 'error', 'message' => $msg]);
             }
             return redirect()->back()->with('error', $msg);
+        }
+
+        if ($lockMsg = $this->guardPengusulTerkunci($kredit)) {
+            if ($isAjax) {
+                return $this->response->setStatusCode(403)->setJSON(['status' => 'error', 'message' => $lockMsg]);
+            }
+            return redirect()->back()->with('error', $lockMsg);
         }
 
         $nomorAplikasi = $kredit['nomor_aplikasi'] ?? ('ID #' . $id);
@@ -1998,6 +2472,9 @@ class Pengajuan extends BaseController
         $kredit = $this->kreditModel->find($id);
         if (!$kredit) {
             return redirect()->to('/pengajuan')->with('error', 'Data tidak ditemukan');
+        }
+        if (!$this->canAccessKredit($kredit, true)) {
+            return redirect()->to('/dashboard')->with('error', 'Akses ditolak: Anda tidak berhak mencetak pengajuan milik pengguna lain.');
         }
 
         $db = \Config\Database::connect();
@@ -2104,11 +2581,13 @@ class Pengajuan extends BaseController
 
     public function uploadBuktiWebcheck()
     {
-        if (!session()->get('logged_in')) {
-            return $this->response->setJSON(['status' => false, 'message' => 'Unauthorized']);
+        $kreditId = (int)$this->request->getPost('kredit_id');
+        $auth = $this->authorizeKreditRequest($kreditId, false, false, true);
+        if (!$auth['ok']) {
+            return $auth['response'];
         }
 
-        $field = trim($this->request->getPost('field') ?? '');
+        $field = trim((string)($this->request->getPost('field') ?? ''));
         $file  = $this->request->getFile('file');
 
         if (!$file || !$file->isValid()) {
@@ -2117,26 +2596,39 @@ class Pengajuan extends BaseController
 
         $ext = strtolower($file->getClientExtension() ?: $file->guessExtension() ?: '');
         $allowedExt = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'doc', 'docx', 'xls', 'xlsx'];
-        if (!in_array($ext, $allowedExt, true) || $file->getSize() > 15 * 1024 * 1024) {
-            return $this->response->setJSON(['status' => false, 'message' => 'Format file tidak diizinkan (hanya PDF, Dokumen, dan Gambar maks 15 MB)']);
+        $check = $this->validateUploadedFileContent(
+            $file->getTempName(),
+            $ext,
+            (string)($file->getMimeType() ?: $file->getClientMimeType() ?: ''),
+            (int)$file->getSize(),
+            $allowedExt,
+            15 * 1024 * 1024
+        );
+        if (!$check['ok']) {
+            return $this->response->setJSON(['status' => false, 'message' => $check['message']]);
         }
 
         $folder = FCPATH . 'uploads/webcheck/';
         if (!is_dir($folder)) {
-            mkdir($folder, 0777, true);
+            mkdir($folder, 0755, true);
         }
 
-        $newName = $file->getRandomName();
+        $newName = bin2hex(random_bytes(12)) . '.' . $check['ext'];
         $file->move($folder, $newName);
 
         $pathRelatif = 'uploads/webcheck/' . $newName;
+        $this->rememberUploadedTempFile($pathRelatif);
+        $qs = http_build_query(array_filter([
+            'file'      => $pathRelatif,
+            'kredit_id' => $kreditId > 0 ? $kreditId : null,
+        ], static fn($v) => $v !== null));
 
         return $this->response->setJSON([
             'status'    => true,
             'field'     => $field,
-            'nama_file' => $file->getClientName(),
+            'nama_file' => $this->sanitizeClientFilename((string)$file->getClientName()),
             'path'      => $pathRelatif,
-            'url'       => base_url($pathRelatif)
+            'url'       => base_url('pengajuan/stream-berkas?' . $qs)
         ]);
     }
 
@@ -2296,13 +2788,15 @@ class Pengajuan extends BaseController
 
     public function uploadDokumenSlik()
     {
-        if (!session()->get('logged_in')) {
-            return $this->response->setJSON(['status' => false, 'message' => 'Unauthorized']);
+        $kreditId = (int)$this->request->getPost('kredit_id');
+        $auth = $this->authorizeKreditRequest($kreditId, false, true, true, true);
+        if (!$auth['ok']) {
+            return $auth['response'];
         }
 
         $folder = FCPATH . 'uploads/slik';
         if (!is_dir($folder)) {
-            mkdir($folder, 0777, true);
+            mkdir($folder, 0755, true);
         }
 
         $uploaded = [];
@@ -2313,10 +2807,18 @@ class Pengajuan extends BaseController
             if (isset($filesObj[$key]) && $filesObj[$key]->isValid() && !$filesObj[$key]->hasMoved()) {
                 $f = $filesObj[$key];
                 $ext = strtolower($f->getClientExtension() ?: $f->guessExtension() ?: '');
-                if (!in_array($ext, $allowedExt, true) || $f->getSize() > 15 * 1024 * 1024) {
-                    continue;
+                $check = $this->validateUploadedFileContent(
+                    $f->getTempName(),
+                    $ext,
+                    (string)($f->getMimeType() ?: $f->getClientMimeType() ?: ''),
+                    (int)$f->getSize(),
+                    $allowedExt,
+                    15 * 1024 * 1024
+                );
+                if (!$check['ok']) {
+                    return $this->response->setJSON(['status' => false, 'message' => $check['message']]);
                 }
-                $newName = $f->getRandomName();
+                $newName = bin2hex(random_bytes(12)) . '.' . $check['ext'];
                 $targetFile = $folder . DIRECTORY_SEPARATOR . $newName;
                 $f->move($folder, $newName);
 
@@ -2325,10 +2827,17 @@ class Pengajuan extends BaseController
                     $this->kompresGambarServer($targetFile, 1600, 75);
                 }
 
+                $relPath = 'uploads/slik/' . $newName;
+                $this->rememberUploadedTempFile($relPath);
+                $qs = http_build_query(array_filter([
+                    'file'      => $relPath,
+                    'kredit_id' => $kreditId > 0 ? $kreditId : null,
+                ], static fn($v) => $v !== null));
+
                 $uploaded[$type] = [
-                    'name' => $f->getClientName(),
-                    'path' => 'uploads/slik/' . $newName,
-                    'url'  => base_url('uploads/slik/' . $newName),
+                    'name' => $this->sanitizeClientFilename((string)$f->getClientName()),
+                    'path' => $relPath,
+                    'url'  => base_url('pengajuan/stream-berkas?' . $qs),
                     'size' => number_format(filesize($targetFile) / 1024, 1) . ' KB'
                 ];
             }
@@ -2394,31 +2903,49 @@ class Pengajuan extends BaseController
 
     public function uploadPdfSlik()
     {
-        if (!session()->get('logged_in')) {
-            return $this->response->setJSON(['status' => false, 'message' => 'Unauthorized']);
+        $kreditId = (int)$this->request->getPost('kredit_id');
+        $auth = $this->authorizeKreditRequest($kreditId, false, true, true, true);
+        if (!$auth['ok']) {
+            return $auth['response'];
+        }
+
+        $jabatan = $this->getNormalizedRole();
+        $isPetugasSlik = ($jabatan === 'superadmin' || strpos($jabatan, 'slik') !== false);
+        if (!$isPetugasSlik && $this->isPetugasSlikAktif()) {
+            return $this->response->setStatusCode(403)->setJSON([
+                'status'  => false,
+                'message' => 'Akses ditolak: Pengunggahan berkas hasil SLIK khusus Petugas SLIK.'
+            ]);
         }
 
         $file = $this->request->getFile('file_pdf');
-        $kreditId = $this->request->getPost('kredit_id');
-
         if (!$file || !$file->isValid()) {
             return $this->response->setJSON(['status' => false, 'message' => 'File PDF tidak valid atau gagal diunggah']);
         }
 
         $ext = strtolower($file->getClientExtension() ?: $file->guessExtension() ?: '');
-        if ($ext !== 'pdf' || $file->getSize() > 20 * 1024 * 1024) {
+        $check = $this->validateUploadedFileContent(
+            $file->getTempName(),
+            $ext,
+            (string)($file->getMimeType() ?: $file->getClientMimeType() ?: ''),
+            (int)$file->getSize(),
+            ['pdf'],
+            20 * 1024 * 1024
+        );
+        if (!$check['ok']) {
             return $this->response->setJSON(['status' => false, 'message' => 'Format berkas harus PDF resmi maksimal 20 MB.']);
         }
 
-        $newName = $file->getRandomName();
+        $newName = bin2hex(random_bytes(12)) . '.pdf';
         $targetDir = FCPATH . 'uploads/slik';
         if (!is_dir($targetDir)) {
-            mkdir($targetDir, 0777, true);
+            mkdir($targetDir, 0755, true);
         }
         $file->move($targetDir, $newName);
         $filePath = 'uploads/slik/' . $newName;
+        $this->rememberUploadedTempFile($filePath);
 
-        if ($kreditId) {
+        if ($kreditId > 0) {
             try {
                 if ($this->kreditModel->db->fieldExists('berkas_slik_pdf', 'kredit')) {
                     $this->kreditModel->update($kreditId, [
@@ -2428,12 +2955,17 @@ class Pengajuan extends BaseController
             } catch (\Throwable $e) {}
         }
 
+        $qs = http_build_query(array_filter([
+            'file'      => $filePath,
+            'kredit_id' => $kreditId > 0 ? $kreditId : null,
+        ], static fn($v) => $v !== null));
+
         return $this->response->setJSON([
             'status'   => true,
             'message'  => 'Berkas PDF SLIK iDeb berhasil diunggah',
             'filepath' => $filePath,
-            'url'      => base_url($filePath),
-            'filename' => $file->getClientName()
+            'url'      => base_url('pengajuan/stream-berkas?' . $qs),
+            'filename' => $this->sanitizeClientFilename((string)$file->getClientName())
         ]);
     }
 
@@ -2548,55 +3080,81 @@ class Pengajuan extends BaseController
 
     public function uploadHasilSlik()
     {
-        if (!session()->get('logged_in')) {
-            return $this->response->setJSON(['status' => false, 'message' => 'Unauthorized']);
+        $kreditId = $this->request->getPost('kredit_id');
+        $auth = $this->authorizeKreditRequest($kreditId, false, true, true, true);
+        if (!$auth['ok']) {
+            return $auth['response'];
+        }
+
+        $jabatan    = $this->getNormalizedRole();
+        $isPetugasSlik = ($jabatan === 'superadmin' || strpos($jabatan, 'slik') !== false);
+        if (!$isPetugasSlik && $this->isPetugasSlikAktif()) {
+            return $this->response->setStatusCode(403)->setJSON([
+                'status'  => false,
+                'message' => 'Akses ditolak: Verifikasi dan penerbitan hasil SLIK khusus dilakukan oleh Petugas SLIK.'
+            ]);
         }
 
         $this->ensureSlikSchema($this->db);
 
-        $kreditId   = $this->request->getPost('kredit_id');
         $activeIdx  = $this->request->getPost('active_index');
         $hasilSlik  = $this->request->getPost('hasil_slik') ?? 'Lancar';
         $statusItem = 'Telah Terbit';
-        $jabatan    = strtolower(session()->get('jabatan') ?? '');
-        $isPetugasSlik = ($jabatan === 'superadmin' || strpos($jabatan, 'slik') !== false);
 
         $filePdf = $this->request->getFile('file_pdf');
         $fileTxt = $this->request->getFile('file_txt');
 
         if ($filePdf && $filePdf->isValid() && !$filePdf->hasMoved()) {
             $extPdf = strtolower($filePdf->getClientExtension() ?: $filePdf->guessExtension() ?: '');
-            if ($extPdf !== 'pdf' || $filePdf->getSize() > 20 * 1024 * 1024) {
+            $pdfCheck = $this->validateUploadedFileContent(
+                $filePdf->getTempName(),
+                $extPdf,
+                (string)($filePdf->getMimeType() ?: $filePdf->getClientMimeType() ?: ''),
+                (int)$filePdf->getSize(),
+                ['pdf'],
+                20 * 1024 * 1024
+            );
+            if (!$pdfCheck['ok']) {
                 return $this->response->setJSON(['status' => false, 'message' => 'Format file PDF harus .pdf resmi maksimal 20 MB']);
             }
         }
 
         if ($fileTxt && $fileTxt->isValid() && !$fileTxt->hasMoved()) {
             $extTxt = strtolower($fileTxt->getClientExtension() ?: $fileTxt->guessExtension() ?: '');
-            if ($extTxt !== 'txt' || $fileTxt->getSize() > 10 * 1024 * 1024) {
-                return $this->response->setJSON(['status' => false, 'message' => 'Format file teks harus .txt maksimal 10 MB']);
+            $txtCheck = $this->validateUploadedFileContent(
+                $fileTxt->getTempName(),
+                $extTxt,
+                (string)($fileTxt->getMimeType() ?: $fileTxt->getClientMimeType() ?: ''),
+                (int)$fileTxt->getSize(),
+                ['txt'],
+                10 * 1024 * 1024
+            );
+            if (!$txtCheck['ok']) {
+                return $this->response->setJSON(['status' => false, 'message' => 'Format file teks harus .txt resmi maksimal 10 MB']);
             }
         }
 
-        $existingKredit = $kreditId ? $this->kreditModel->find($kreditId) : null;
+        $existingKredit = $auth['kredit'];
 
         $targetDir = FCPATH . 'uploads/slik';
         if (!is_dir($targetDir)) {
-            mkdir($targetDir, 0777, true);
+            mkdir($targetDir, 0755, true);
         }
 
         $pdfPath = null;
         if ($filePdf && $filePdf->isValid()) {
-            $newNamePdf = $filePdf->getRandomName();
+            $newNamePdf = bin2hex(random_bytes(12)) . '.pdf';
             $filePdf->move($targetDir, $newNamePdf);
             $pdfPath = 'uploads/slik/' . $newNamePdf;
+            $this->rememberUploadedTempFile($pdfPath);
         }
 
         $txtPath = null;
         if ($fileTxt && $fileTxt->isValid()) {
-            $newNameTxt = $fileTxt->getRandomName();
+            $newNameTxt = bin2hex(random_bytes(12)) . '.txt';
             $fileTxt->move($targetDir, $newNameTxt);
             $txtPath = 'uploads/slik/' . $newNameTxt;
+            $this->rememberUploadedTempFile($txtPath);
         }
 
         // Sinkronisasi daftar_permohonan_slik JSON berbasis data DB agar perubahan paralel antar peran tidak saling menimpa
@@ -2722,6 +3280,15 @@ class Pengajuan extends BaseController
             }
         }
 
+        $pdfStreamUrl = null;
+        if ($pdfPath) {
+            $qsPdf = http_build_query(array_filter([
+                'file'      => $pdfPath,
+                'kredit_id' => !empty($kreditId) ? (int)$kreditId : null,
+            ], static fn($v) => $v !== null));
+            $pdfStreamUrl = base_url('pengajuan/stream-berkas?' . $qsPdf);
+        }
+
         return $this->response->setJSON([
             'status'                 => true,
             'message'                => 'Hasil SLIK berhasil disimpan dan diterbitkan!',
@@ -2729,7 +3296,7 @@ class Pengajuan extends BaseController
             'status_slik'            => $statusSlik,
             'semua_terbit'           => !empty($agregat['semua_terbit']),
             'pdf_path'               => $pdfPath,
-            'pdf_url'                => $pdfPath ? base_url($pdfPath) : null,
+            'pdf_url'                => $pdfStreamUrl,
             'txt_path'               => $txtPath,
             'facilities'             => $extractedFacilities,
             'daftar_permohonan_slik' => $updateData['daftar_permohonan_slik'] ?? null
@@ -2743,8 +3310,10 @@ class Pengajuan extends BaseController
     public function uploadOcrRekening()
     {
         try {
-            if (!session()->get('logged_in')) {
-                return $this->response->setJSON(['status' => false, 'message' => 'Sesi login telah berakhir, silakan refresh halaman untuk login kembali.']);
+            $kreditId = $this->request->getPost('kredit_id');
+            $auth = $this->authorizeKreditRequest($kreditId, false, false, true);
+            if (!$auth['ok']) {
+                return $auth['response'];
             }
 
             $preExtractedText   = trim((string)($this->request->getPost('extracted_pdf_text') ?? ''));
@@ -2773,26 +3342,29 @@ class Pengajuan extends BaseController
             $fullPath   = '';
             $clientName = trim((string)($this->request->getPost('file_name_hint') ?? 'rekening_koran.pdf'));
             $clientMime = 'application/pdf';
-            $kreditId   = $this->request->getPost('kredit_id');
 
             if ($hasValidFile) {
-                $clientName = $file->getClientName();
-                $clientMime = $file->getClientMimeType();
-                $ext = strtolower($file->getExtension() ?: pathinfo($clientName, PATHINFO_EXTENSION));
-                $allowedExt = ['pdf', 'jpg', 'jpeg', 'png', 'webp'];
-                if (!in_array($ext, $allowedExt)) {
-                    return $this->response->setJSON([
-                        'status'  => false,
-                        'message' => 'Format berkas "' . htmlspecialchars($ext) . '" tidak didukung. Harap unggah berkas PDF atau gambar (JPG/PNG/WebP).'
-                    ]);
+                $clientName = $this->sanitizeClientFilename((string)$file->getClientName());
+                $ext = strtolower($file->getClientExtension() ?: pathinfo($clientName, PATHINFO_EXTENSION) ?: $file->guessExtension() ?: '');
+                $check = $this->validateUploadedFileContent(
+                    $file->getTempName(),
+                    $ext,
+                    (string)($file->getMimeType() ?: $file->getClientMimeType() ?: ''),
+                    (int)$file->getSize(),
+                    ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
+                    35 * 1024 * 1024
+                );
+                if (!$check['ok']) {
+                    return $this->response->setJSON(['status' => false, 'message' => $check['message']]);
                 }
+                $clientMime = $check['mime'];
 
                 $targetDir = FCPATH . 'uploads/rekening_koran';
                 if (!is_dir($targetDir)) {
-                    @mkdir($targetDir, 0777, true);
+                    @mkdir($targetDir, 0755, true);
                 }
 
-                $newName = $file->getRandomName();
+                $newName = bin2hex(random_bytes(12)) . '.' . $check['ext'];
                 try {
                     $file->move($targetDir, $newName);
                     $filePath = 'uploads/rekening_koran/' . $newName;
@@ -2800,12 +3372,13 @@ class Pengajuan extends BaseController
                 } catch (\Throwable $moveErr) {
                     $targetDir = WRITEPATH . 'uploads/rekening_koran';
                     if (!is_dir($targetDir)) {
-                        @mkdir($targetDir, 0777, true);
+                        @mkdir($targetDir, 0755, true);
                     }
                     $file->move($targetDir, $newName);
                     $filePath = 'writable/uploads/rekening_koran/' . $newName;
                     $fullPath = $targetDir . '/' . $newName;
                 }
+                $this->rememberUploadedTempFile($filePath);
 
                 if ($kreditId && $filePath !== '') {
                     try {
@@ -2867,37 +3440,64 @@ class Pengajuan extends BaseController
     public function uploadFileRekeningSaja()
     {
         try {
-            if (!session()->get('logged_in')) {
-                return $this->response->setJSON(['status' => false, 'message' => 'Unauthorized']);
+            $kreditId   = $this->request->getPost('kredit_id');
+            $rekeningId = $this->request->getPost('rekening_id');
+            $auth = $this->authorizeKreditRequest($kreditId, false, false, true);
+            if (!$auth['ok']) {
+                return $auth['response'];
             }
+            if (!empty($rekeningId)) {
+                $rekRow = $this->rekeningModel->find((int)$rekeningId);
+                if (!$rekRow) {
+                    return $this->response->setStatusCode(404)->setJSON(['status' => false, 'message' => 'Baris rekening tidak ditemukan.']);
+                }
+                if (!empty($kreditId) && (int)$rekRow['kredit_id'] !== (int)$kreditId) {
+                    return $this->response->setStatusCode(403)->setJSON(['status' => false, 'message' => 'Akses ditolak: rekening tidak sesuai pengajuan.']);
+                }
+                $rekAuth = $this->authorizeKreditRequest($rekRow['kredit_id'] ?? null, true, false, true);
+                if (!$rekAuth['ok']) {
+                    return $rekAuth['response'];
+                }
+            }
+
             $file = $this->request->getFile('file_rekening');
             if (!$file || !$file->isValid() || $file->hasMoved()) {
                 return $this->response->setJSON(['status' => false, 'message' => 'File tidak tersedia']);
             }
-            $ext = strtolower($file->getExtension() ?: pathinfo($file->getClientName(), PATHINFO_EXTENSION));
-            if (!in_array($ext, ['pdf', 'jpg', 'jpeg', 'png', 'webp'])) {
-                return $this->response->setJSON(['status' => false, 'message' => 'Format tidak didukung']);
+            $cleanName = $this->sanitizeClientFilename((string)$file->getClientName());
+            $ext = strtolower($file->getClientExtension() ?: pathinfo($cleanName, PATHINFO_EXTENSION) ?: $file->guessExtension() ?: '');
+            $check = $this->validateUploadedFileContent(
+                $file->getTempName(),
+                $ext,
+                (string)($file->getMimeType() ?: $file->getClientMimeType() ?: ''),
+                (int)$file->getSize(),
+                ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
+                35 * 1024 * 1024
+            );
+            if (!$check['ok']) {
+                return $this->response->setJSON(['status' => false, 'message' => $check['message']]);
             }
+
             $targetDir = FCPATH . 'uploads/rekening_koran';
             if (!is_dir($targetDir)) {
-                @mkdir($targetDir, 0777, true);
+                @mkdir($targetDir, 0755, true);
             }
-            $newName = $file->getRandomName();
+            $newName = bin2hex(random_bytes(12)) . '.' . $check['ext'];
             try {
                 $file->move($targetDir, $newName);
                 $filePath = 'uploads/rekening_koran/' . $newName;
             } catch (\Throwable $moveErr) {
                 $targetDir = WRITEPATH . 'uploads/rekening_koran';
                 if (!is_dir($targetDir)) {
-                    @mkdir($targetDir, 0777, true);
+                    @mkdir($targetDir, 0755, true);
                 }
                 $file->move($targetDir, $newName);
                 $filePath = 'writable/uploads/rekening_koran/' . $newName;
             }
-            $kreditId   = $this->request->getPost('kredit_id');
-            $rekeningId = $this->request->getPost('rekening_id');
-            $nomorRek   = trim((string)($this->request->getPost('nomor_rekening') ?? ''));
-            $this->tautkanFileRekeningKeDatabase($kreditId, $rekeningId, $nomorRek, $filePath, $file->getClientName(), $file->getSize(), $file->getClientMimeType(), 'Rekening Koran (Diunggah Langsung dari Modal)');
+            $this->rememberUploadedTempFile($filePath);
+
+            $nomorRek = trim((string)($this->request->getPost('nomor_rekening') ?? ''));
+            $this->tautkanFileRekeningKeDatabase($kreditId, $rekeningId, $nomorRek, $filePath, $cleanName, (int)$file->getSize(), $check['mime'], 'Rekening Koran (Diunggah Langsung dari Modal)');
 
             $qs = http_build_query(array_filter([
                 'file'        => $filePath,
@@ -2908,7 +3508,7 @@ class Pengajuan extends BaseController
             return $this->response->setJSON([
                 'status'    => true,
                 'file_path' => $filePath,
-                'file_name' => $file->getClientName(),
+                'file_name' => $cleanName,
                 'file_url'  => $streamFileUrl,
             ]);
         } catch (\Throwable $e) {
@@ -2923,17 +3523,31 @@ class Pengajuan extends BaseController
     public function uploadFileRekeningChunk()
     {
         try {
-            if (!session()->get('logged_in')) {
-                return $this->response->setStatusCode(401)->setJSON(['status' => false, 'message' => 'Unauthorized']);
+            $kreditId    = $this->request->getPost('kredit_id');
+            $rekeningId  = $this->request->getPost('rekening_id');
+            $auth = $this->authorizeKreditRequest($kreditId, false, false, true);
+            if (!$auth['ok']) {
+                return $auth['response'];
+            }
+            if (!empty($rekeningId)) {
+                $rekRow = $this->rekeningModel->find((int)$rekeningId);
+                if (!$rekRow) {
+                    return $this->response->setStatusCode(404)->setJSON(['status' => false, 'message' => 'Baris rekening tidak ditemukan.']);
+                }
+                if (!empty($kreditId) && (int)$rekRow['kredit_id'] !== (int)$kreditId) {
+                    return $this->response->setStatusCode(403)->setJSON(['status' => false, 'message' => 'Akses ditolak: rekening tidak sesuai pengajuan.']);
+                }
+                $rekAuth = $this->authorizeKreditRequest($rekRow['kredit_id'] ?? null, true, false, true);
+                if (!$rekAuth['ok']) {
+                    return $rekAuth['response'];
+                }
             }
 
             $uploadId    = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($this->request->getPost('upload_id') ?? ''));
             $chunkIndex  = (int)($this->request->getPost('chunk_index') ?? -1);
             $totalChunks = (int)($this->request->getPost('total_chunks') ?? 0);
-            $fileName    = trim((string)($this->request->getPost('file_name') ?? 'rekening_koran.pdf'));
+            $fileName    = $this->sanitizeClientFilename((string)($this->request->getPost('file_name') ?? 'rekening_koran.pdf'));
             $chunkData   = (string)($this->request->getPost('chunk_data') ?? '');
-            $kreditId    = $this->request->getPost('kredit_id');
-            $rekeningId  = $this->request->getPost('rekening_id');
             $nomorRek    = trim((string)($this->request->getPost('nomor_rekening') ?? ''));
 
             if ($uploadId === '' || $chunkIndex < 0 || $totalChunks <= 0 || $totalChunks > 40 || $chunkIndex >= $totalChunks || $chunkData === '') {
@@ -2950,11 +3564,12 @@ class Pengajuan extends BaseController
                 return $this->response->setJSON(['status' => false, 'message' => 'Data potongan berkas tidak valid.']);
             }
 
+            $userPrefix = (int)session()->get('user_id');
             $tmpDir = WRITEPATH . 'uploads/tmp_rek_chunks/';
             if (!is_dir($tmpDir)) {
-                @mkdir($tmpDir, 0777, true);
+                @mkdir($tmpDir, 0755, true);
             }
-            $partPath = $tmpDir . $uploadId . '_' . $chunkIndex . '.part';
+            $partPath = $tmpDir . $userPrefix . '_' . $uploadId . '_' . $chunkIndex . '.part';
             if (file_put_contents($partPath, $decoded) === false) {
                 return $this->response->setJSON(['status' => false, 'message' => 'Gagal menyimpan potongan berkas.']);
             }
@@ -2963,44 +3578,55 @@ class Pengajuan extends BaseController
                 return $this->response->setJSON(['status' => true, 'completed' => false, 'chunk_index' => $chunkIndex]);
             }
 
-            // Gabungkan semua potongan di chunk terakhir
-            $targetDir = FCPATH . 'uploads/rekening_koran';
-            if (!is_dir($targetDir)) {
-                @mkdir($targetDir, 0777, true);
-            }
+            // Gabungkan semua potongan di temp terlebih dahulu sebelum memindahkan ke direktori publik
             $newName  = bin2hex(random_bytes(12)) . '.' . $ext;
-            $fullPath = $targetDir . '/' . $newName;
-            $filePath = 'uploads/rekening_koran/' . $newName;
-
-            $outHandle = @fopen($fullPath, 'wb');
+            $assembledTmp = $tmpDir . $userPrefix . '_' . $uploadId . '_assembled.' . $ext;
+            $outHandle = @fopen($assembledTmp, 'wb');
             if (!$outHandle) {
-                $targetDir = WRITEPATH . 'uploads/rekening_koran';
-                if (!is_dir($targetDir)) {
-                    @mkdir($targetDir, 0777, true);
-                }
-                $fullPath = $targetDir . '/' . $newName;
-                $filePath = 'writable/uploads/rekening_koran/' . $newName;
-                $outHandle = @fopen($fullPath, 'wb');
-            }
-            if (!$outHandle) {
-                return $this->response->setJSON(['status' => false, 'message' => 'Gagal membuat file tujuan di server.']);
+                return $this->response->setJSON(['status' => false, 'message' => 'Gagal menyusun file sementara di server.']);
             }
 
             for ($i = 0; $i < $totalChunks; $i++) {
-                $pFile = $tmpDir . $uploadId . '_' . $i . '.part';
+                $pFile = $tmpDir . $userPrefix . '_' . $uploadId . '_' . $i . '.part';
                 if (!is_file($pFile)) {
                     fclose($outHandle);
-                    @unlink($fullPath);
+                    @unlink($assembledTmp);
                     return $this->response->setJSON(['status' => false, 'message' => 'Potongan berkas tidak lengkap.']);
                 }
-                fwrite($outHandle, file_get_contents($pFile));
+                fwrite($outHandle, (string)file_get_contents($pFile));
                 @unlink($pFile);
             }
             fclose($outHandle);
 
-            $fileSize = is_file($fullPath) ? (int)filesize($fullPath) : 0;
-            $mime = ($ext === 'pdf') ? 'application/pdf' : ('image/' . ($ext === 'jpg' ? 'jpeg' : $ext));
-            $this->tautkanFileRekeningKeDatabase($kreditId, $rekeningId, $nomorRek, $filePath, $fileName, $fileSize, $mime, 'Rekening Koran (Upload Bertahap)');
+            $fileSize = is_file($assembledTmp) ? (int)filesize($assembledTmp) : 0;
+            $detectedMime = function_exists('mime_content_type') ? (string)@mime_content_type($assembledTmp) : '';
+            $check = $this->validateUploadedFileContent($assembledTmp, $ext, $detectedMime, $fileSize, ['pdf', 'jpg', 'jpeg', 'png', 'webp'], 35 * 1024 * 1024);
+            if (!$check['ok']) {
+                @unlink($assembledTmp);
+                return $this->response->setJSON(['status' => false, 'message' => $check['message']]);
+            }
+
+            $targetDir = FCPATH . 'uploads/rekening_koran';
+            if (!is_dir($targetDir)) {
+                @mkdir($targetDir, 0755, true);
+            }
+            $fullPath = $targetDir . '/' . $newName;
+            $filePath = 'uploads/rekening_koran/' . $newName;
+            if (!@rename($assembledTmp, $fullPath)) {
+                $targetDir = WRITEPATH . 'uploads/rekening_koran';
+                if (!is_dir($targetDir)) {
+                    @mkdir($targetDir, 0755, true);
+                }
+                $fullPath = $targetDir . '/' . $newName;
+                $filePath = 'writable/uploads/rekening_koran/' . $newName;
+                if (!@rename($assembledTmp, $fullPath)) {
+                    @unlink($assembledTmp);
+                    return $this->response->setJSON(['status' => false, 'message' => 'Gagal memindahkan file ke tujuan di server.']);
+                }
+            }
+            $this->rememberUploadedTempFile($filePath);
+
+            $this->tautkanFileRekeningKeDatabase($kreditId, $rekeningId, $nomorRek, $filePath, $fileName, $fileSize, $check['mime'], 'Rekening Koran (Upload Bertahap)');
 
             $qs = http_build_query(array_filter([
                 'file'        => $filePath,
@@ -3049,7 +3675,13 @@ class Pengajuan extends BaseController
 
         if ($rekeningId) {
             try {
-                $this->rekeningModel->update($rekeningId, ['file_rekening' => $filePath]);
+                $rekRow = $this->rekeningModel->find((int)$rekeningId);
+                if ($rekRow && (empty($kreditId) || (int)$rekRow['kredit_id'] === (int)$kreditId)) {
+                    $krOwner = $this->kreditModel->find((int)$rekRow['kredit_id']);
+                    if ($krOwner && $this->canAccessKredit($krOwner, false)) {
+                        $this->rekeningModel->update($rekeningId, ['file_rekening' => $filePath]);
+                    }
+                }
             } catch (\Throwable $e) {}
         } elseif ($kreditId && $nomorRek !== '') {
             try {
@@ -3076,85 +3708,132 @@ class Pengajuan extends BaseController
         $file       = trim((string)($this->request->getGet('file') ?? ''));
         $kreditId   = $this->request->getGet('kredit_id');
         $rekeningId = $this->request->getGet('rekening_id');
+        $krContext  = null;
 
-        // Kumpulkan kandidat path berkas: parameter file, file_rekening baris, berkas kredit, semua baris kredit_rekening, dokumen Rekening Koran Tab 5
         $paths = [];
-        if ($file !== '') {
-            $paths[] = $file;
-        }
-        if (!empty($rekeningId)) {
-            $rek = $this->rekeningModel->find($rekeningId);
+        if ($rekeningId) {
+            $rek = $this->rekeningModel->find((int)$rekeningId);
+            if (!$rek) {
+                return $this->response->setStatusCode(404)->setBody('Rekening tidak ditemukan');
+            }
+            if (!empty($kreditId) && (int)$rek['kredit_id'] !== (int)$kreditId) {
+                return $this->response->setStatusCode(403)->setBody('Forbidden');
+            }
+            $kreditId = $rek['kredit_id'];
             if (!empty($rek['file_rekening'])) {
                 $paths[] = $rek['file_rekening'];
             }
-            if (empty($kreditId) && !empty($rek['kredit_id'])) {
-                $kreditId = $rek['kredit_id'];
+        }
+        if ($kreditId) {
+            $krContext = $this->kreditModel->find((int)$kreditId);
+            if (!$krContext) {
+                return $this->response->setStatusCode(404)->setBody('Data pengajuan tidak ditemukan');
+            }
+            if (!$this->canAccessKredit($krContext, true)) {
+                return $this->response->setStatusCode(403)->setBody('Forbidden');
             }
         }
-        if (!empty($kreditId)) {
-            $kr = $this->kreditModel->find($kreditId);
-            if (!empty($kr['berkas_rekening_koran'])) {
-                $paths[] = $kr['berkas_rekening_koran'];
+
+        if ($file !== '') {
+            array_unshift($paths, $file);
+        }
+        if ($krContext !== null) {
+            if (!empty($krContext['berkas_rekening_koran'])) {
+                $paths[] = $krContext['berkas_rekening_koran'];
             }
-            foreach ($this->rekeningModel->where('kredit_id', $kreditId)->findAll() as $rekRow) {
+            foreach ($this->rekeningModel->where('kredit_id', $krContext['kredit_id'])->findAll() as $rekRow) {
                 if (!empty($rekRow['file_rekening'])) {
                     $paths[] = $rekRow['file_rekening'];
                 }
             }
-            foreach ($this->dokumenModel->where('kredit_id', $kreditId)->findAll() as $doc) {
-                $kat   = strtolower($doc['kategori_dokumen'] ?? '');
-                $namaF = strtolower($doc['nama_file_asli'] ?? '');
-                if (!empty($doc['path_file']) && (strpos($kat, 'rekening') !== false || strpos($namaF, 'rekening') !== false || strpos($namaF, 'mutasi') !== false || strpos($namaF, 'koran') !== false)) {
+            foreach ($this->dokumenModel->where('kredit_id', $krContext['kredit_id'])->findAll() as $doc) {
+                if (!empty($doc['path_file'])) {
                     $paths[] = $doc['path_file'];
                 }
             }
         }
 
+        $denied = false;
         foreach ($paths as $p) {
-            $foundPath = $this->resolveBerkasPath($p);
+            $foundPath = $this->resolveBerkasPath((string)$p);
             if ($foundPath) {
+                if (!$this->canAccessFilePath($foundPath, $krContext)) {
+                    $denied = true;
+                    continue;
+                }
                 $ext = strtolower(pathinfo($foundPath, PATHINFO_EXTENSION));
-                $mimeMap = [
+                $inlineMap = [
                     'pdf'  => 'application/pdf',
                     'jpg'  => 'image/jpeg',
                     'jpeg' => 'image/jpeg',
                     'png'  => 'image/png',
                     'webp' => 'image/webp',
                 ];
-                $mime = $mimeMap[$ext] ?? 'application/octet-stream';
+                $downloadMap = [
+                    'doc'  => 'application/msword',
+                    'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                    'xls'  => 'application/vnd.ms-excel',
+                    'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    'csv'  => 'text/csv',
+                    'txt'  => 'text/plain; charset=utf-8',
+                ];
+                $isInline = isset($inlineMap[$ext]);
+                $mime = $inlineMap[$ext] ?? ($downloadMap[$ext] ?? 'application/octet-stream');
+                $disp = $isInline ? 'inline' : 'attachment';
 
                 while (ob_get_level()) {
                     ob_end_clean();
                 }
                 header('Content-Type: ' . $mime);
-                header('Content-Disposition: inline; filename="' . basename($foundPath) . '"');
+                header('X-Content-Type-Options: nosniff');
+                header('Content-Disposition: ' . $disp . '; filename="' . basename($foundPath) . '"');
                 header('Content-Length: ' . filesize($foundPath));
-                header('Cache-Control: private, max-age=86400');
+                header('Cache-Control: private, max-age=3600');
                 readfile($foundPath);
                 exit;
             }
         }
 
-        // Berkas PDF tidak ditemukan di server
-        $html = '<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><style>body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;background:#f8fafc;color:#475569;text-align:center}h4{margin:0 0 6px;color:#0f172a;font-size:14px}p{margin:0;font-size:12px}</style></head><body><div><h4>File PDF rekening koran tidak ditemukan</h4><p>Silakan unggah ulang PDF rekening koran melalui tombol "Upload Rekening Koran".</p></div></body></html>';
+        if ($denied) {
+            return $this->response->setStatusCode(403)->setBody('Forbidden');
+        }
+
+        $html = '<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><style>body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;background:#f8fafc;color:#475569;text-align:center}h4{margin:0 0 6px;color:#0f172a;font-size:14px}p{margin:0;font-size:12px}</style></head><body><div><h4>Berkas tidak ditemukan</h4><p>Silakan unggah ulang berkas melalui formulir pengajuan.</p></div></body></html>';
         return $this->response->setStatusCode(404)->setHeader('Content-Type', 'text/html; charset=UTF-8')->setBody($html);
     }
 
     /**
-     * Cari lokasi fisik berkas di FCPATH / WRITEPATH secara aman
+     * Cari lokasi fisik berkas di FCPATH/uploads atau WRITEPATH/uploads secara aman (anti path traversal)
      */
     private function resolveBerkasPath(string $file): ?string
     {
         $file = trim($file);
         if ($file === '') return null;
-        // Bila berupa URL penuh, ambil path-nya saja
         if (preg_match('#^https?://#i', $file)) {
-            $file = (string)(parse_url($file, PHP_URL_PATH) ?? '');
+            $parsedQuery = (string)(parse_url($file, PHP_URL_QUERY) ?? '');
+            if ($parsedQuery !== '') {
+                parse_str($parsedQuery, $qp);
+                if (!empty($qp['file'])) {
+                    $file = (string)$qp['file'];
+                } else {
+                    $file = (string)(parse_url($file, PHP_URL_PATH) ?? '');
+                }
+            } else {
+                $file = (string)(parse_url($file, PHP_URL_PATH) ?? '');
+            }
         }
-        $file = ltrim(str_replace(['\\', '..'], ['/', ''], urldecode($file)), '/');
+        $file = str_replace('\\', '/', urldecode($file));
+        $segments = array_values(array_filter(explode('/', ltrim($file, '/')), static fn($s) => $s !== '' && $s !== '.' && $s !== '..'));
+        $file = implode('/', $segments);
         $file = preg_replace('#^(public/)#', '', $file);
         $writableRel = preg_replace('#^writable/#', '', $file);
         $base = basename($file);
+
+        $allowedRoots = array_filter([
+            realpath(FCPATH . 'uploads'),
+            realpath(WRITEPATH . 'uploads'),
+        ]);
+        $tmpChunkRoot = realpath(WRITEPATH . 'uploads/tmp_rek_chunks');
 
         $candidates = [
             FCPATH . $file,
@@ -3165,34 +3844,37 @@ class Pengajuan extends BaseController
             WRITEPATH . 'uploads/rekening_koran/' . $base,
             FCPATH . 'uploads/dokumen/' . $base,
             WRITEPATH . 'uploads/dokumen/' . $base,
+            FCPATH . 'uploads/keuangan/' . $base,
+            FCPATH . 'uploads/webcheck/' . $base,
         ];
         foreach ($candidates as $cand) {
-            if (is_file($cand)) {
-                return $cand;
+            $real = realpath($cand);
+            if ($real === false || !is_file($real)) {
+                continue;
+            }
+            if ($tmpChunkRoot && str_starts_with($real, $tmpChunkRoot)) {
+                continue;
+            }
+            foreach ($allowedRoots as $root) {
+                if (str_starts_with($real, $root . DIRECTORY_SEPARATOR)) {
+                    return $real;
+                }
             }
         }
         return null;
     }
-
 
     /**
      * Meneruskan permohonan pengecekan SLIK debitur ke antrean kerja Petugas Verifikator SLIK OJK
      */
     public function kirimKePetugasSlik()
     {
-        if (!session()->get('logged_in')) {
-            return $this->response->setStatusCode(401)->setJSON(['status' => false, 'message' => 'Unauthorized']);
-        }
-
         $kreditId = $this->request->getPost('kredit_id');
-        if (!$kreditId) {
-            return $this->response->setStatusCode(400)->setJSON(['status' => false, 'message' => 'Kredit ID tidak valid']);
+        $auth = $this->authorizeKreditRequest($kreditId, true, true, true);
+        if (!$auth['ok']) {
+            return $auth['response'];
         }
-
-        $kredit = $this->kreditModel->find($kreditId);
-        if (!$kredit) {
-            return $this->response->setStatusCode(404)->setJSON(['status' => false, 'message' => 'Data pengajuan kredit tidak ditemukan']);
-        }
+        $kredit = $auth['kredit'];
 
         // Ambil daftar permohonan slik yang dikirim lalu gabungkan dengan DB agar hasil yang sudah terbit tidak hilang
         $dbList = [];
@@ -3263,20 +3945,34 @@ class Pengajuan extends BaseController
 
     public function ambilRingkasanSlik()
     {
-        if (!session()->get('logged_in')) {
-            return $this->response->setJSON(['status' => false, 'message' => 'Unauthorized']);
+        $kreditId = $this->request->getPost('kredit_id');
+        $auth = $this->authorizeKreditRequest($kreditId, false, true, false);
+        if (!$auth['ok']) {
+            return $auth['response'];
         }
 
         $this->ensureSlikSchema($this->db);
 
-        $kreditId     = $this->request->getPost('kredit_id');
         $activeIdx    = $this->request->getPost('active_index');
         $pdfPathReq   = trim((string)($this->request->getPost('pdf_path') ?? ''));
         $txtPathReq   = trim((string)($this->request->getPost('txt_path') ?? ''));
         $forceReparse = (bool)$this->request->getPost('force_reparse');
 
-        $kredit = $kreditId ? $this->kreditModel->find($kreditId) : null;
+        $kredit = $auth['kredit'];
         $namaDebitur = $kredit['nama_debitur'] ?? '';
+
+        if ($pdfPathReq !== '') {
+            $candPdf = $this->resolveBerkasPath($pdfPathReq);
+            if ($candPdf && !$this->canAccessFilePath($candPdf, $kredit)) {
+                return $this->response->setStatusCode(403)->setJSON(['status' => false, 'message' => 'Akses ditolak terhadap berkas PDF SLIK tersebut.']);
+            }
+        }
+        if ($txtPathReq !== '') {
+            $candTxt = $this->resolveBerkasPath($txtPathReq);
+            if ($candTxt && !$this->canAccessFilePath($candTxt, $kredit)) {
+                return $this->response->setStatusCode(403)->setJSON(['status' => false, 'message' => 'Akses ditolak terhadap berkas TXT SLIK tersebut.']);
+            }
+        }
 
         // Cari berkas PDF & TXT dari parameter, daftar permohonan JSON, atau kolom kredit
         $pdfPath = $pdfPathReq;
@@ -3323,8 +4019,14 @@ class Pengajuan extends BaseController
             }
         }
 
-        $resolvedTxt = ($txtPath !== '') ? ($this->resolveBerkasPath($txtPath) ?? (is_file(FCPATH . $txtPath) ? FCPATH . $txtPath : null)) : null;
-        $resolvedPdf = ($pdfPath !== '') ? ($this->resolveBerkasPath($pdfPath) ?? (is_file(FCPATH . $pdfPath) ? FCPATH . $pdfPath : null)) : null;
+        $resolvedTxt = ($txtPath !== '') ? $this->resolveBerkasPath($txtPath) : null;
+        $resolvedPdf = ($pdfPath !== '') ? $this->resolveBerkasPath($pdfPath) : null;
+        if ($resolvedTxt && !$this->canAccessFilePath($resolvedTxt, $kredit)) {
+            $resolvedTxt = null;
+        }
+        if ($resolvedPdf && !$this->canAccessFilePath($resolvedPdf, $kredit)) {
+            $resolvedPdf = null;
+        }
         $hasTxtFile  = ($resolvedTxt !== null && is_file($resolvedTxt));
         $hasPdfFile  = ($resolvedPdf !== null && is_file($resolvedPdf));
         $hasAnyFile  = ($hasTxtFile || $hasPdfFile);
@@ -4037,21 +4739,13 @@ class Pengajuan extends BaseController
     // ==========================================
     public function generateLaporan()
     {
-        if (!session()->get('logged_in')) {
-            return $this->response->setJSON(['status' => false, 'message' => 'Sesi berakhir, silakan login ulang.']);
-        }
-
         $input    = $this->request->getPost();
         $kreditId = (int)($input['kredit_id'] ?? 0);
-        if ($kreditId <= 0) {
-            return $this->response->setJSON(['status' => false, 'message' => 'ID pengajuan tidak valid.']);
+        $auth = $this->authorizeKreditRequest($kreditId, true, false, true);
+        if (!$auth['ok']) {
+            return $auth['response'];
         }
-
-        // Ambil data kredit untuk menentukan tipe pemohon
-        $kredit = $this->kreditModel->find($kreditId);
-        if (!$kredit) {
-            return $this->response->setJSON(['status' => false, 'message' => 'Data pengajuan tidak ditemukan.']);
-        }
+        $kredit = $auth['kredit'];
 
         $rawJd       = $kredit['jenis_debitur'] ?? 'Perorangan';
         $tipePemohon = (stripos($rawJd, 'badan') !== false || stripos($rawJd, 'pt') !== false || stripos($rawJd, 'cv') !== false)

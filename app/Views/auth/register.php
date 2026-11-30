@@ -61,6 +61,7 @@
             <?php endif; ?>
 
             <form action="<?= base_url('auth/registerProcess') ?>" method="POST" class="space-y-4">
+                <?= csrf_field() ?>
                 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Nama Lengkap Petugas *</label>

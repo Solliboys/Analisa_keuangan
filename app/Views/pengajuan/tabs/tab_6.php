@@ -7,15 +7,25 @@ $tglTimestamp = !empty($kredit['created_at']) ? strtotime($kredit['created_at'])
 $tglPermohonan = date('j', $tglTimestamp) . ' ' . ($bulanIndo[(int)date('n', $tglTimestamp)] ?? date('F', $tglTimestamp)) . ' ' . date('Y', $tglTimestamp);
 
 $kreditIdVal = $kredit['kredit_id'] ?? ($kredit_id ?? '1');
-$noIdVal = !empty($kredit['slik_permohonan_nik']) 
-    ? $kredit['slik_permohonan_nik'] 
-    : (!empty($kredit['npwp_pribadi']) ? $kredit['npwp_pribadi'] : (!empty($kredit['nik']) ? $kredit['nik'] : ''));
-$namaDebiturVal = !empty($kredit['nama_debitur']) ? strtoupper($kredit['nama_debitur']) : '';
+$isBadanUsaha = (isset($view_folder) && $view_folder === 'badan_usaha')
+    || (isset($kredit['jenis_debitur']) && (stripos($kredit['jenis_debitur'], 'badan') !== false || stripos($kredit['jenis_debitur'], 'usaha') !== false || stripos($kredit['jenis_debitur'], 'pt') !== false || stripos($kredit['jenis_debitur'], 'cv') !== false));
+if ($isBadanUsaha) {
+    $noIdVal = !empty($kredit['slik_permohonan_nik'])
+        ? $kredit['slik_permohonan_nik']
+        : (!empty($kredit['npwp_usaha']) ? $kredit['npwp_usaha'] : (!empty($kredit['nomor_induk_berusaha_nib']) ? $kredit['nomor_induk_berusaha_nib'] : ''));
+} else {
+    $noIdVal = !empty($kredit['slik_permohonan_nik'])
+        ? $kredit['slik_permohonan_nik']
+        : (!empty($kredit['npwp_pribadi']) ? $kredit['npwp_pribadi'] : (!empty($kredit['nik']) ? $kredit['nik'] : ''));
+}
+$namaDebiturVal = !empty($kredit['nama_debitur'])
+    ? strtoupper($kredit['nama_debitur'])
+    : (!empty($kredit['nama_usaha']) ? strtoupper($kredit['nama_usaha']) : '');
 
 // Format: [Nomor_Reff]|01|[Entitas_I/B]|[Nomor_KTP/NPWP]
 $baseReff = $kreditIdVal . '/BPR-SA/IDEB/' . date('Y', $tglTimestamp);
 $kodeUrut = '01';
-$entitas = (isset($kredit['jenis_debitur']) && (stripos($kredit['jenis_debitur'], 'badan') !== false || stripos($kredit['jenis_debitur'], 'usaha') !== false || stripos($kredit['jenis_debitur'], 'pt') !== false || stripos($kredit['jenis_debitur'], 'cv') !== false)) ? 'B' : 'I';
+$entitas = $isBadanUsaha ? 'B' : 'I';
 $noReffSlik = $baseReff . '|' . $kodeUrut . '|' . $entitas . '|' . ($noIdVal ?: '-');
 
 $statusSlikVal = !empty($kredit['status_slik']) ? $kredit['status_slik'] : 'Belum Terbit';

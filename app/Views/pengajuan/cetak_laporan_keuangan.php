@@ -37,17 +37,31 @@ $rekeningList = $dataRekening ?? [];
 $agunanList   = $dataAgunan ?? [];
 $webcheckItem = $dataWebcheck ?? [];
 
-$plafonPengajuan = (float)($kredit['plafon_pengajuan'] ?? 1000000000);
+$plafonPengajuan = (float)($kredit['plafon_pengajuan'] ?? 0);
 $tenorBulan      = (int)($kredit['tenor_bulan'] ?? 12);
 $bungaPertahun   = (float)($kredit['bunga_per_tahun'] ?? 12);
-$tujuanKredit    = $kredit['tujuan_pembiayaan'] ?? 'Modal Kerja Operasional Usaha';
+$tujuanKredit    = !empty($kredit['tujuan_pembiayaan']) ? $kredit['tujuan_pembiayaan'] : '-';
+
+$parseKolSlik = static function ($raw): array {
+    $rawStr = trim((string)$raw);
+    $upper  = strtoupper($rawStr);
+    if ($upper === 'DPK' || strpos($upper, 'DALAM PERHATIAN') !== false || strpos($rawStr, '2') !== false) return [2, 'DPK'];
+    if (strpos($upper, 'KURANG') !== false || strpos($rawStr, '3') !== false) return [3, 'Kurang Lancar'];
+    if (strpos($upper, 'DIRAGUKAN') !== false || strpos($rawStr, '4') !== false) return [4, 'Diragukan'];
+    if (strpos($upper, 'MACET') !== false || strpos($rawStr, '5') !== false) return [5, 'Macet'];
+    return [1, 'Lancar'];
+};
 
 $totBakiSlik = 0;
 $maxKolSlik  = 1;
+$maxKolLabel = 'Lancar';
 foreach ($slikList as $s) {
     $totBakiSlik += (float)($s['outstanding'] ?? 0);
-    $k = (int)preg_replace('/[^0-9]/', '', $s['kelancaran'] ?? '1') ?: 1;
-    if ($k > $maxKolSlik) $maxKolSlik = $k;
+    [$kNum, $kLbl] = $parseKolSlik($s['kelancaran'] ?? '1');
+    if ($kNum > $maxKolSlik) {
+        $maxKolSlik  = $kNum;
+        $maxKolLabel = $kLbl;
+    }
 }
 
 $totMutasiKredit = 0;
@@ -72,16 +86,16 @@ foreach ($agunanList as $a) {
 $coverageRatio = ($plafonPengajuan > 0 && $totMvAgunan > 0) ? round(($totMvAgunan / $plafonPengajuan) * 100, 1) : 0;
 
 // Rasio Keuangan
-$pendapatanVal = (float)($lr['pendapatan'] ?? 1);
+$pendapatanVal = (float)($lr['pendapatan'] ?? 0);
 $labaBersihVal = (float)($lr['laba_bersih'] ?? 0);
 $npmVal        = ($pendapatanVal > 0) ? round(($labaBersihVal / $pendapatanVal) * 100, 2) : 0;
 
 $asetLancarVal  = (float)($nr['total_aset_lancar'] ?? 0);
-$utangLancarVal = (float)($nr['utang_usaha'] ?? 1);
+$utangLancarVal = (float)($nr['utang_usaha'] ?? 0) + (float)($nr['utang_bank_pendek'] ?? 0);
 $crVal          = ($utangLancarVal > 0) ? round(($asetLancarVal / $utangLancarVal) * 100, 1) : 0;
 
 $totLiabVal    = (float)($nr['total_liabilitas'] ?? 0);
-$totEkuitasVal = (float)($nr['total_ekuitas'] ?? 1);
+$totEkuitasVal = (float)($nr['total_ekuitas'] ?? 0);
 $derVal        = ($totEkuitasVal > 0) ? round($totLiabVal / $totEkuitasVal, 2) : 0;
 ?>
 <!DOCTYPE html>
@@ -256,9 +270,9 @@ $derVal        = ($totEkuitasVal > 0) ? round($totLiabVal / $totEkuitasVal, 2) :
                 <div class="info-box">
                     <table>
                         <tr><td>Nama Pemohon</td><td>: <strong><?= esc($namaDebitur) ?></strong></td></tr>
-                        <tr><td>Bentuk Usaha</td><td>: <?= esc($kredit['jenis_debitur'] ?? 'Badan Usaha') ?> (<?= esc($kredit['bidang_usaha'] ?? 'Perdagangan & Distribusi') ?>)</td></tr>
-                        <tr><td>NPWP Usaha</td><td>: <?= esc($kredit['npwp_usaha'] ?? $kredit['npwp_pribadi'] ?? '01.234.567.8-901.000') ?></td></tr>
-                        <tr><td>Alamat Usaha</td><td>: <?= esc($kredit['alamat_usaha'] ?? $kredit['alamat_domisili'] ?? 'Jakarta Barat') ?></td></tr>
+                        <tr><td>Bentuk Usaha</td><td>: <?= esc(!empty($kredit['jenis_debitur']) ? $kredit['jenis_debitur'] : 'Badan Usaha') ?> (<?= esc(!empty($kredit['bidang_usaha']) ? $kredit['bidang_usaha'] : (!empty($kredit['jenis_usaha']) ? $kredit['jenis_usaha'] : '-')) ?>)</td></tr>
+                        <tr><td>NPWP Usaha</td><td>: <?= esc(!empty($kredit['npwp_usaha']) ? $kredit['npwp_usaha'] : (!empty($kredit['npwp_pribadi']) ? $kredit['npwp_pribadi'] : '-')) ?></td></tr>
+                        <tr><td>Alamat Usaha</td><td>: <?= esc(!empty($kredit['alamat_usaha']) ? $kredit['alamat_usaha'] : (!empty($kredit['alamat_domisili']) ? $kredit['alamat_domisili'] : '-')) ?></td></tr>
                     </table>
                 </div>
                 <div class="info-box">
@@ -285,12 +299,13 @@ $derVal        = ($totEkuitasVal > 0) ? round($totLiabVal / $totEkuitasVal, 2) :
                 </thead>
                 <tbody>
                     <?php if (!empty($slikList)): ?>
-                        <?php foreach (array_slice($slikList, 0, 3) as $s): ?>
+                        <?php foreach ($slikList as $s): ?>
+                        <?php [$kRowNum, $kRowLbl] = $parseKolSlik($s['kelancaran'] ?? '1'); ?>
                         <tr>
                             <td><?= esc($s['bank_lembaga'] ?? 'Bank Lain') ?></td>
                             <td class="col-val"><?= rpFmt($s['plafon'] ?? 0) ?></td>
                             <td class="col-val"><?= rpFmt($s['outstanding'] ?? 0) ?></td>
-                            <td><span style="color: <?= ((int)preg_replace('/[^0-9]/', '', $s['kelancaran'] ?? '1') <= 2) ? '#15803d' : '#b91c1c' ?>; font-weight: 700;">Kol <?= esc($s['kelancaran'] ?? '1') ?> (Lancar)</span></td>
+                            <td><span style="color: <?= ($kRowNum <= 2) ? '#15803d' : '#b91c1c' ?>; font-weight: 700;">Kol <?= $kRowNum ?> (<?= esc($kRowLbl) ?>)</span></td>
                             <td style="color: #64748b; font-size: 9px;"><?= esc($s['keterangan'] ?? 'Terverifikasi') ?></td>
                         </tr>
                         <?php endforeach; ?>
@@ -304,7 +319,7 @@ $derVal        = ($totEkuitasVal > 0) ? round($totLiabVal / $totEkuitasVal, 2) :
                     <tr class="row-total-accent">
                         <td colspan="2">TOTAL SISA UTANG BANK LAIN</td>
                         <td class="col-val font-black"><?= rpFmt($totBakiSlik) ?></td>
-                        <td colspan="2" style="font-size: 9.5px;">Status: Kol <?= $maxKolSlik ?> (Lancar)</td>
+                        <td colspan="2" style="font-size: 9.5px;">Status Terburuk: <?= !empty($slikList) ? ('Kol ' . $maxKolSlik . ' (' . esc($maxKolLabel) . ')') : 'Bersih / Nihil' ?></td>
                     </tr>
                 </tbody>
             </table>
@@ -322,10 +337,10 @@ $derVal        = ($totEkuitasVal > 0) ? round($totLiabVal / $totEkuitasVal, 2) :
                 </thead>
                 <tbody>
                     <?php if (!empty($rekeningList)): ?>
-                        <?php foreach (array_slice($rekeningList, 0, 2) as $r): ?>
+                        <?php foreach ($rekeningList as $r): ?>
                         <tr>
-                            <td><?= esc($r['nama_bank'] ?? 'Bank BCA') ?></td>
-                            <td><?= esc($r['nomor_rekening'] ?? '8821-0029-11') ?></td>
+                            <td><?= esc(!empty($r['nama_bank']) ? $r['nama_bank'] : '-') ?></td>
+                            <td><?= esc(!empty($r['nomor_rekening']) ? $r['nomor_rekening'] : '-') ?></td>
                             <td class="col-val"><?= rpFmt($r['total_mutasi_kredit'] ?? 0) ?></td>
                             <td class="col-val font-bold"><?= rpFmt($r['rata_rata_kredit'] ?? 0) ?></td>
                         </tr>
@@ -358,10 +373,10 @@ $derVal        = ($totEkuitasVal > 0) ? round($totLiabVal / $totEkuitasVal, 2) :
                 </thead>
                 <tbody>
                     <?php if (!empty($agunanList)): ?>
-                        <?php foreach (array_slice($agunanList, 0, 2) as $a): ?>
+                        <?php foreach ($agunanList as $a): ?>
                         <tr>
-                            <td><?= esc($a['jenis_agunan'] ?? 'Tanah & Bangunan') ?></td>
-                            <td><?= esc($a['nomor_sertifikat'] ?? 'SHM No. 12891') ?></td>
+                            <td><?= esc(!empty($a['jenis_agunan']) ? $a['jenis_agunan'] : '-') ?></td>
+                            <td><?= esc(!empty($a['nomor_sertifikat']) ? $a['nomor_sertifikat'] : '-') ?></td>
                             <td class="col-val"><?= rpFmt($a['nilai_pasar_mv'] ?? 0) ?></td>
                             <td class="col-val"><?= rpFmt($a['nilai_likuidasi_lv'] ?? 0) ?></td>
                         </tr>
@@ -382,11 +397,29 @@ $derVal        = ($totEkuitasVal > 0) ? round($totLiabVal / $totEkuitasVal, 2) :
             </table>
 
             <!-- V. Web Check & Legalitas -->
-            <div class="section-banner">V. CEK KEABSAHAN DOKUMEN &amp; LEGALITAS USAHA</div>
-            <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 4px; padding: 8px 12px; font-size: 9.5px; color: #166534; line-height: 1.6;">
-                <div>● <strong>Mahkamah Agung (MA) &amp; SIPP:</strong> Bebas dari perkara kepailitan, penundaan kewajiban pembayaran utang (PKPU) dan sengketa perdata beresiko.</div>
-                <div>● <strong>Pencarian Internet &amp; Berita:</strong> Reputasi usaha positif, tidak ditemukan pemberitaan negatif terkait operasional maupun pengurus.</div>
-                <div>● <strong>Daftar Hitam &amp; AML/CFT Watchlist:</strong> Lolos verifikasi kepatuhan (Status Clear / Memenuhi Syarat Pembiayaan).</div>
+            <?php
+                $wbSipp = trim((string)($webcheckItem['sipp_keterangan'] ?? ''));
+                $wbInet = trim((string)($webcheckItem['internet_keterangan'] ?? ''));
+                $wbWatch = trim((string)($webcheckItem['watchlist_keterangan'] ?? ''));
+                $wbNeg  = trim((string)($webcheckItem['negatif_keterangan'] ?? ''));
+                $wbAll  = strtolower($wbSipp . ' ' . $wbInet . ' ' . $wbWatch . ' ' . $wbNeg);
+                $hasWbRisk = false;
+                if ($wbAll !== '' && preg_match('/\b(pailit|pkpu|terdakwa|tersangka|pidana|perkara aktif|blacklist|daftar hitam|fraud|temuan negatif)\b/i', $wbAll) && !preg_match('/tidak\s+ditemukan|bebas\s+dari|nihil/i', $wbAll)) {
+                    $hasWbRisk = true;
+                }
+                $wbBoxBg = empty($webcheckItem) ? '#f8fafc' : ($hasWbRisk ? '#fef2f2' : '#f0fdf4');
+                $wbBoxBd = empty($webcheckItem) ? '#cbd5e1' : ($hasWbRisk ? '#fecaca' : '#bbf7d0');
+                $wbBoxFg = empty($webcheckItem) ? '#475569' : ($hasWbRisk ? '#991b1b' : '#166534');
+            ?>
+            <div class="section-banner">V. CEK KEABSAHAN DOKUMEN &amp; LEGALITAS USAHA (WEB CHECK)</div>
+            <div style="background: <?= $wbBoxBg ?>; border: 1px solid <?= $wbBoxBd ?>; border-radius: 4px; padding: 8px 12px; font-size: 9.5px; color: <?= $wbBoxFg ?>; line-height: 1.6;">
+                <?php if (!empty($webcheckItem)): ?>
+                    <div>● <strong>Mahkamah Agung (MA) &amp; SIPP:</strong> <?= esc($wbSipp !== '' ? $wbSipp : 'Belum diisi') ?></div>
+                    <div>● <strong>Pencarian Internet &amp; Berita:</strong> <?= esc($wbInet !== '' ? $wbInet : 'Belum diisi') ?></div>
+                    <div>● <strong>Daftar Hitam &amp; Watchlist:</strong> <?= esc($wbWatch !== '' ? $wbWatch : ($wbNeg !== '' ? $wbNeg : 'Belum diisi')) ?></div>
+                <?php else: ?>
+                    <div>● <em>Data hasil penelusuran Web Check &amp; Legal Check belum diisi pada pengajuan ini.</em></div>
+                <?php endif; ?>
             </div>
 
             <div class="doc-footer">
@@ -533,7 +566,7 @@ $derVal        = ($totEkuitasVal > 0) ? round($totLiabVal / $totEkuitasVal, 2) :
 
                 <tr class="sub-header-row"><td colspan="2">ARUS KAS PINJAMAN &amp; MODAL (PENDANAAN)</td></tr>
                 <tr><td class="col-desc">Bayar Pokok Pinjaman ke Bank</td><td class="col-val"><?= rpFmtParen($ak['cicilan_pokok'] ?? 0) ?></td></tr>
-                <tr class="row-highlight"><td class="col-desc font-bold">Total Kas Pendanaan &amp; Modal</td><td class="col-val font-bold"><?= rpFmtParen(abs($ak['kas_pendanaan'] ?? 0)) ?></td></tr>
+                <tr class="row-highlight"><td class="col-desc font-bold">Total Kas Pendanaan &amp; Modal</td><td class="col-val font-bold"><?= rpFmt($ak['kas_pendanaan'] ?? 0) ?></td></tr>
 
                 <tr class="sub-header-row"><td colspan="2">REKONSILIASI KAS (HASIL AKHIR)</td></tr>
                 <tr class="row-highlight"><td class="col-desc font-bold">Kenaikan (Penurunan) Kas Bersih Tahun Ini</td><td class="col-val font-bold"><?= rpFmt($ak['kenaikan_bersih_kas'] ?? 0) ?></td></tr>

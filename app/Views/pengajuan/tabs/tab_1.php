@@ -159,7 +159,7 @@ $listJaminan = $refByJenis['kre_jaminan'] ?? [];
                                     </label>
                                     <div class="relative">
                                         <input type="text" value="<?= esc($jenisDebiturDisplay) ?>" readonly class="w-full text-sm font-bold <?= $badgeColor ?> border rounded-xl px-3.5 py-2.5 cursor-not-allowed shadow-2xs">
-                                        <input type="hidden" name="jenis_debitur" id="jenis_debitur" value="<?= esc($jenisDebiturVal) ?>">
+                                        <input type="hidden" <?= $isBu ? '' : 'name="jenis_debitur"' ?> id="jenis_debitur" value="<?= esc($isBu ? ($kredit['jenis_debitur'] ?? $jenisDebiturVal) : $jenisDebiturVal) ?>">
                                     </div>
                                 </div>
 
