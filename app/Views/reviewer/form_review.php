@@ -374,26 +374,31 @@
                         $isCeoRole = (strpos($userRole, 'ceo') !== false || strpos($userRole, 'direk') !== false);
                         
                         // Keputusan final oleh CEO
-                        $hasCeoDecision = !empty($keputusan_ceo['status_approval']);
-                        $ceoDecisionStatus = $keputusan_ceo['status_approval'] ?? '';
-                        $ceoCatatan = $keputusan_ceo['catatan_approval'] ?? '';
+                        $ceoDecisionStatus = trim($keputusan_ceo['status_approval'] ?? '');
+                        $ceoCatatan        = $keputusan_ceo['catatan_approval'] ?? '';
 
-                        // Rekomendasi reviewer
-                        $hasReviewerRec = !empty($semua_reviewer) && count($semua_reviewer) > 0;
-                        $hasMyReview = !empty($review_saya['status_approval']);
+                        // Kunci form reviewer jika status pengajuan atau putusan CEO sudah final (Disetujui / Bersyarat / Ditolak)
+                        $ceoFinalStatuses = ['disetujui', 'disetujui bersyarat', 'bersyarat', 'ditolak'];
+                        $statusAppNorm    = strtolower(trim($statusAplikasi));
+                        $ceoStatusNorm    = strtolower($ceoDecisionStatus);
 
-                        // Status finalized tampilan:
-                        // - Untuk CEO: dianggap finalized jika CEO SUDAH menetapkan keputusan akhir
-                        // - Untuk Reviewer: dianggap finalized jika reviewer INI sudah memberikan review
-                        // - Untuk role lain: finalized jika CEO sudah memutuskan
-                        if ($isCeoRole) {
-                            $isFinalized = $hasCeoDecision;
-                            $currentDecision = $ceoDecisionStatus;
-                            $currentCatatan = $ceoCatatan;
+                        $isLockedByCeo = !empty($is_locked_by_ceo)
+                            || in_array($statusAppNorm, $ceoFinalStatuses, true)
+                            || strpos($statusAppNorm, 'bersyarat') !== false
+                            || in_array($ceoStatusNorm, $ceoFinalStatuses, true)
+                            || strpos($ceoStatusNorm, 'bersyarat') !== false;
+
+                        if ($isLockedByCeo) {
+                            $isFinalized = true;
+                            $currentDecision = $ceoDecisionStatus !== '' ? $ceoDecisionStatus : $statusAplikasi;
+                            if (strcasecmp(trim($currentDecision), 'Bersyarat') === 0) {
+                                $currentDecision = 'Disetujui Bersyarat';
+                            }
+                            $currentCatatan = $ceoCatatan !== '' ? $ceoCatatan : ($kredit['catatan_approval_ceo'] ?? '');
                         } else {
-                            $isFinalized = $hasMyReview;
-                            $currentDecision = $review_saya['status_approval'] ?? '';
-                            $currentCatatan = $review_saya['catatan_approval'] ?? '';
+                            $isFinalized = false;
+                            $currentDecision = '';
+                            $currentCatatan = '';
                         }
                     ?>
 
@@ -406,13 +411,9 @@
                                     Lembar Keputusan Reviewer
                                 </h2>
                             </div>
-                            <?php if (!empty($currentDecision)): ?>
-                                <span class="px-2.5 py-0.5 rounded-md text-[10px] font-extrabold bg-blue-100 text-blue-800 border border-blue-200 shrink-0">
-                                    <?= $isCeoRole ? 'Keputusan Final Ditetapkan' : 'Rekomendasi Terkirim' ?>
-                                </span>
-                            <?php elseif ($isCeoRole): ?>
-                                <span class="px-2.5 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
-                                    Penentu Keputusan Akhir
+                            <?php if ($isFinalized): ?>
+                                <span class="px-2.5 py-0.5 rounded-md text-[10px] font-extrabold bg-slate-100 text-slate-700 border border-slate-300 shrink-0">
+                                    Terkunci (Keputusan Final CEO)
                                 </span>
                             <?php else: ?>
                                 <span class="px-2.5 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200 shrink-0">
@@ -421,8 +422,8 @@
                             <?php endif; ?>
                         </div>
                         <p class="text-xs text-blue-700/80 mt-1">
-                            <?php if ($isCeoRole): ?>
-                                CEO memegang hak putusan akhir (Setuju, Bersyarat, Revisi, atau Tolak). Anda dapat menambahkan komentar dan catatan resmi di bawah.
+                            <?php if ($isFinalized): ?>
+                                Keputusan akhir telah ditetapkan oleh CEO. Pengiriman rekomendasi dan catatan review baru telah ditutup.
                             <?php else: ?>
                                 Reviewer bertugas merekomendasikan dan memberikan catatan analisis kepada CEO. Reviewer bersifat opsional dan bisa lebih dari satu orang.
                             <?php endif; ?>
@@ -431,8 +432,7 @@
 
                     <?php if ($isFinalized): ?>
                         <!-- ============================================================== -->
-                        <!-- TAMPILAN READ-ONLY: KETIKA PETUGAS REVIEW TELAH SELESAI       -->
-                        <!-- CEO CUKUP MELIHAT, BEGITUPUN SEBALIKNYA                        -->
+                        <!-- TAMPILAN READ-ONLY: TERKUNCI KARENA CEO SUDAH MEMUTUSKAN       -->
                         <!-- ============================================================== -->
                         <div class="p-4 sm:p-5 flex-1 flex flex-col justify-between space-y-4">
                             <?php
@@ -440,50 +440,43 @@
                                 $finalIconClass  = 'bg-slate-600 text-white';
                                 $finalBadgeClass = 'bg-slate-100 text-slate-800 border-slate-300';
                                 $finalDotClass   = 'bg-slate-600';
-                                $finalTitle      = 'Keputusan Resmi Telah Ditetapkan';
-                                $finalDesc       = 'Keputusan telah disahkan dalam risalah komite.';
+                                $finalTitle      = 'Keputusan Resmi Telah Ditetapkan CEO';
+                                $finalDesc       = 'Anda berada dalam Mode Lihat (Read-Only). Reviewer tidak dapat mengirim rekomendasi atau catatan baru lagi.';
 
                                 if ($currentDecision === 'Disetujui') {
                                     $finalAlertClass = 'bg-emerald-50/80 border-emerald-200 text-emerald-900';
                                     $finalIconClass  = 'bg-emerald-600 text-white';
                                     $finalBadgeClass = 'bg-emerald-100 text-emerald-800 border-emerald-300';
                                     $finalDotClass   = 'bg-emerald-600';
-                                    $finalTitle      = $isCeoRole ? 'Pemberitahuan CEO: Pengajuan Disetujui' : 'Pengajuan Telah Disetujui Penuh';
-                                    $finalDesc       = 'Pengajuan telah disetujui tanpa syarat dan siap untuk proses realisasi / pencairan.';
+                                    $finalTitle      = 'Keputusan CEO: Pengajuan Disetujui';
+                                    $finalDesc       = 'Pengajuan telah disetujui penuh oleh CEO. Form rekomendasi dan catatan Reviewer dikunci (Read-Only).';
                                 } elseif ($currentDecision === 'Disetujui Bersyarat' || $currentDecision === 'Bersyarat') {
                                     $finalAlertClass = 'bg-amber-50/80 border-amber-200 text-amber-900';
                                     $finalIconClass  = 'bg-amber-500 text-white';
                                     $finalBadgeClass = 'bg-amber-100 text-amber-800 border-amber-300';
                                     $finalDotClass   = 'bg-amber-600';
-                                    $finalTitle      = 'Persetujuan Bersyarat Ditetapkan';
-                                    $finalDesc       = 'Pengajuan disetujui dengan klausul syarat khusus sebelum realisasi akad kredit.';
-                                } elseif ($currentDecision === 'Revisi') {
-                                    $finalAlertClass = 'bg-purple-50/80 border-purple-200 text-purple-900';
-                                    $finalIconClass  = 'bg-purple-600 text-white';
-                                    $finalBadgeClass = 'bg-purple-100 text-purple-800 border-purple-300';
-                                    $finalDotClass   = 'bg-purple-600';
-                                    $finalTitle      = 'Berkas Dikembalikan untuk Revisi (AO)';
-                                    $finalDesc       = 'Berkas telah dikembalikan ke Staf Pengusul (AO) untuk perbaikan data/dokumen sesuai catatan instruksi di bawah.';
+                                    $finalTitle      = 'Keputusan CEO: Disetujui Bersyarat';
+                                    $finalDesc       = 'Pengajuan telah disetujui bersyarat oleh CEO. Form rekomendasi dan catatan Reviewer dikunci (Read-Only).';
                                 } elseif ($currentDecision === 'Ditolak') {
                                     $finalAlertClass = 'bg-rose-50/80 border-rose-200 text-rose-900';
                                     $finalIconClass  = 'bg-rose-600 text-white';
                                     $finalBadgeClass = 'bg-rose-100 text-rose-800 border-rose-300';
                                     $finalDotClass   = 'bg-rose-600';
-                                    $finalTitle      = 'Pengajuan Kredit Ditolak';
-                                    $finalDesc       = 'Pengajuan tidak disetujui berdasarkan evaluasi mitigasi risiko kredit.';
+                                    $finalTitle      = 'Keputusan CEO: Pengajuan Ditolak';
+                                    $finalDesc       = 'Pengajuan telah ditolak oleh CEO. Form rekomendasi dan catatan Reviewer dikunci (Read-Only).';
                                 }
                             ?>
                             <!-- Alert Status Final -->
                             <div class="p-4 rounded-xl border flex items-start gap-3 <?= $finalAlertClass ?>">
                                 <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 <?= $finalIconClass ?>">
-                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
                                 </div>
                                 <div>
                                     <h4 class="text-xs font-black uppercase tracking-wider">
                                         <?= esc($finalTitle) ?>
                                     </h4>
                                     <p class="text-xs mt-0.5 leading-relaxed opacity-90">
-                                        <?= $isCeoRole ? 'Anda berada dalam <strong>Mode Lihat (Read-Only)</strong>. ' . esc($finalDesc) : esc($finalDesc) ?>
+                                        <?= esc($finalDesc) ?>
                                     </p>
                                 </div>
                             </div>
@@ -491,7 +484,7 @@
                             <!-- Ringkasan Hasil Keputusan -->
                             <div class="space-y-3">
                                 <div>
-                                    <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Status Keputusan:</span>
+                                    <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Status Keputusan Final:</span>
                                     <div class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black border shadow-2xs <?= $finalBadgeClass ?>">
                                         <span class="w-2.5 h-2.5 rounded-full <?= $finalDotClass ?>"></span>
                                         <span><?= strtoupper(esc($currentDecision)) ?></span>
@@ -499,7 +492,7 @@
                                 </div>
 
                                 <div>
-                                    <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Catatan Pertimbangan / Syarat Realisasi:</span>
+                                    <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Catatan Keputusan CEO / Syarat Realisasi:</span>
                                     <div class="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 leading-relaxed font-medium">
                                         <?= nl2br(esc($currentCatatan ?: 'Tidak ada catatan khusus yang dicantumkan.')) ?>
                                     </div>
@@ -513,7 +506,7 @@
                                 ?>
                                 <?php if (!empty($daftarReadOnlyNotes)): ?>
                                 <div>
-                                    <span class="text-[11px] font-bold text-indigo-500 uppercase tracking-wider block mb-1">Catatan dari Reviewer (<?= count($daftarReadOnlyNotes) ?>):</span>
+                                    <span class="text-[11px] font-bold text-indigo-500 uppercase tracking-wider block mb-1">Catatan Review Anda (<?= count($daftarReadOnlyNotes) ?>):</span>
                                     <div class="space-y-2">
                                         <?php foreach ($daftarReadOnlyNotes as $rNote): ?>
                                             <?php 
@@ -549,19 +542,19 @@
                                 <?php endif; ?>
                             </div>
 
-                            <!-- Detail Approver / Reviewer -->
+                            <!-- Detail Pemutus / CEO -->
                             <div class="p-3 bg-slate-50 rounded-xl border border-slate-200/80 space-y-1.5 text-xs text-slate-600">
-                                <div class="flex justify-between">
-                                    <span class="text-slate-400">Ditinjau Oleh:</span>
-                                    <span class="font-bold text-slate-800"><?= esc($keputusan_reviewer['nama_approver'] ?? $nama_lengkap ?? 'Senior Credit Reviewer') ?></span>
+                                <div class="flex justify-between gap-2">
+                                    <span class="text-slate-400">Diputuskan Oleh:</span>
+                                    <span class="font-bold text-slate-800 text-right"><?= esc($keputusan_ceo['nama_approver'] ?? 'Direktur Utama / CEO') ?></span>
                                 </div>
-                                <div class="flex justify-between">
+                                <div class="flex justify-between gap-2">
                                     <span class="text-slate-400">Peran Komite:</span>
-                                    <span class="font-semibold text-blue-700"><?= esc($keputusan_reviewer['role_approver'] ?? $jabatan ?? 'Reviewer') ?></span>
+                                    <span class="font-semibold text-blue-700 text-right"><?= esc($keputusan_ceo['role_approver'] ?? 'Direktur Utama / CEO') ?></span>
                                 </div>
-                                <div class="flex justify-between">
+                                <div class="flex justify-between gap-2">
                                     <span class="text-slate-400">Tanggal Pengesahan:</span>
-                                    <span class="font-medium text-slate-700"><?= !empty($keputusan_reviewer['tanggal_approval']) ? date('d F Y', strtotime($keputusan_reviewer['tanggal_approval'])) : date('d F Y') ?></span>
+                                    <span class="font-medium text-slate-700 text-right"><?= !empty($keputusan_ceo['tanggal_approval']) ? date('d F Y', strtotime($keputusan_ceo['tanggal_approval'])) : (!empty($kredit['updated_at']) ? date('d F Y', strtotime($kredit['updated_at'])) : date('d F Y')) ?></span>
                                 </div>
                             </div>
 
@@ -581,20 +574,12 @@
 
                                 <a href="<?= base_url('dashboard') ?>" 
                                    class="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition text-center block">
-                                    Kembali ke Dashboard
+                                    Kembali ke Dashboard Reviewer
                                 </a>
-
-                                <?php if ($userRole === 'superadmin'): ?>
-                                    <button type="button" onclick="document.getElementById('containerFormEditReviewer').classList.toggle('hidden')" 
-                                            class="w-full py-2 px-3 text-[11px] text-slate-400 hover:text-slate-600 font-medium transition text-center cursor-pointer">
-                                        &bull; Superadmin: Buka Formulir Revisi Keputusan &bull;
-                                    </button>
-                                <?php endif; ?>
                             </div>
                         </div>
-                    <?php endif; ?>
-
-                    <div id="containerFormEditReviewer" class="<?= $isFinalized ? 'hidden' : '' ?> flex-1 flex flex-col justify-between">
+                    <?php else: ?>
+                    <div id="containerFormEditReviewer" class="flex-1 flex flex-col justify-between">
                     <form id="formKeputusanReviewer" action="<?= base_url('reviewer/simpan-keputusan') ?>" method="POST" class="p-4 sm:p-5 flex-1 flex flex-col justify-between space-y-4">
                         <input type="hidden" name="kredit_id" value="<?= esc($kredit['kredit_id']) ?>">
 
@@ -606,14 +591,23 @@
                             }
                             // Ambil catatan terbaru milik reviewer ini saja
                             $myLatestNote = null;
-                            $currentUser = $nama_lengkap ?? '';
+                            $currentUserId = (int)(session()->get('user_id') ?? 0);
+                            $currentUser   = $nama_lengkap ?? '';
                             foreach ($daftarReviewerNotes as $rn) {
-                                $owner = $rn['nama_approver'] ?? '';
-                                if ($owner === $currentUser) {
+                                $rnUserId = (int)($rn['user_id'] ?? 0);
+                                $owner    = $rn['nama_approver'] ?? '';
+                                if (($currentUserId > 0 && $rnUserId === $currentUserId) || $owner === $currentUser) {
                                     $myLatestNote = $rn; // yang terakhir menimpa
                                 }
                             }
                         ?>
+
+                        <?php if ($statusAppNorm === 'revisi' && !empty(trim($ceoCatatan))): ?>
+                        <div class="p-3 bg-purple-50/80 border border-purple-200 rounded-xl text-xs text-purple-900 space-y-1">
+                            <span class="text-[10px] font-extrabold uppercase tracking-wider text-purple-700 block">Catatan Revisi dari CEO:</span>
+                            <p class="leading-relaxed"><?= nl2br(esc($ceoCatatan)) ?></p>
+                        </div>
+                        <?php endif; ?>
 
 
                         <!-- Pilihan Rekomendasi Reviewer (Rekomendasi / Tidak Rekomendasi) -->
@@ -697,6 +691,7 @@
                         </div>
                     </form>
                     </div>
+                    <?php endif; ?>
                 </div>
             </div>
 
@@ -1370,7 +1365,9 @@
         });
 
         // Submit Form Catatan / Keputusan Reviewer
-        document.getElementById('formKeputusanReviewer').addEventListener('submit', function(e) {
+        const formKeputusanReviewerEl = document.getElementById('formKeputusanReviewer');
+        if (formKeputusanReviewerEl) {
+        formKeputusanReviewerEl.addEventListener('submit', function(e) {
             e.preventDefault();
 
             const form = this;
@@ -1482,6 +1479,7 @@
                 }
             });
         });
+        }
 
         // Trigger on load
         document.addEventListener('DOMContentLoaded', () => {

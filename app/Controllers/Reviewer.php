@@ -42,6 +42,98 @@ class Reviewer extends BaseController
     }
 
     /**
+     * Cek apakah user yang login memiliki jabatan CEO / Direktur.
+     */
+    private function isCeoUser(): bool
+    {
+        $userRole = strtolower(session()->get('jabatan') ?? '');
+        return (strpos($userRole, 'ceo') !== false || strpos($userRole, 'direk') !== false);
+    }
+
+    /**
+     * Ambil catatan keputusan CEO terbaru sekaligus rapikan nama_approver jika masih placeholder generik.
+     */
+    private function getKeputusanCeo($kreditId): ?array
+    {
+        $keputusanCeo = $this->komiteModel->where('kredit_id', $kreditId)
+                                          ->groupStart()
+                                              ->where('role_approver', 'Direktur Utama / CEO')
+                                              ->orLike('role_approver', 'CEO')
+                                              ->orLike('role_approver', 'Direktur')
+                                          ->groupEnd()
+                                          ->orderBy('komite_id', 'DESC')
+                                          ->first();
+
+        if ($keputusanCeo) {
+            $namaApprover = trim($keputusanCeo['nama_approver'] ?? '');
+            if ($namaApprover === '' || preg_match('/^(direktur\s*utama|direktur|ceo|pimpinan)(\s*\/.*)?$/i', $namaApprover)) {
+                $userModel = new \App\Models\UserModel();
+                $ceoUser = !empty($keputusanCeo['user_id'])
+                    ? $userModel->find($keputusanCeo['user_id'])
+                    : $userModel->groupStart()
+                                    ->where('jabatan', 'CEO')
+                                    ->orLike('jabatan', 'CEO')
+                                    ->orLike('jabatan', 'Direktur')
+                                ->groupEnd()
+                                ->where('status', 1)
+                                ->first();
+                if (!empty($ceoUser['nama_lengkap'])) {
+                    $keputusanCeo['nama_approver'] = $ceoUser['nama_lengkap'];
+                } else {
+                    $pengaturan = $this->db->table('pengaturan_sistem')->where('id', 1)->get()->getRowArray();
+                    if (!empty($pengaturan['nama_direktur'])) {
+                        $keputusanCeo['nama_approver'] = $pengaturan['nama_direktur'];
+                    }
+                }
+            }
+        }
+
+        return $keputusanCeo;
+    }
+
+    /**
+     * Cek apakah pengajuan sudah dikunci oleh keputusan final CEO (Disetujui / Bersyarat / Ditolak).
+     */
+    private function isKeputusanFinalCeo(array $kredit, ?array $keputusanCeo = null): bool
+    {
+        $finalStatuses = ['disetujui', 'disetujui bersyarat', 'bersyarat', 'ditolak'];
+        $statusKredit  = strtolower(trim($kredit['status_pengajuan'] ?? ''));
+        $statusCeo     = strtolower(trim($keputusanCeo['status_approval'] ?? ''));
+
+        if (in_array($statusKredit, $finalStatuses, true) || strpos($statusKredit, 'bersyarat') !== false) {
+            return true;
+        }
+        if (in_array($statusCeo, $finalStatuses, true) || strpos($statusCeo, 'bersyarat') !== false) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Mengembalikan JSON error jika Reviewer mencoba mengubah/mengirim review setelah CEO menetapkan putusan final.
+     */
+    private function guardLockedByCeoForReviewer(array $kredit, ?array $keputusanCeo = null)
+    {
+        if ($this->isCeoUser()) {
+            return null;
+        }
+
+        $keputusanCeo = $keputusanCeo ?? $this->getKeputusanCeo($kredit['kredit_id']);
+        if ($this->isKeputusanFinalCeo($kredit, $keputusanCeo)) {
+            $statusFinalLabel = !empty($keputusanCeo['status_approval'])
+                ? $keputusanCeo['status_approval']
+                : ($kredit['status_pengajuan'] ?? 'Final');
+            return $this->response->setJSON([
+                'status'  => false,
+                'message' => 'Pengajuan ini sudah memiliki keputusan final dari CEO (' . $statusFinalLabel . '). Reviewer tidak dapat mengirim rekomendasi atau catatan lagi.'
+            ]);
+        }
+
+        return null;
+    }
+
+    /**
      * Tampilan Form Review Khusus Reviewer & CEO
      * Layout 2 Kolom: Kiri Keputusan Reviewer/CEO, Kanan Ringkasan Inputan Pengajuan
      */
@@ -89,7 +181,7 @@ class Reviewer extends BaseController
 
         $userRole = strtolower(session()->get('jabatan') ?? '');
         $userId   = (int)session()->get('user_id');
-        $isCeo    = (strpos($userRole, 'ceo') !== false || strpos($userRole, 'direk') !== false);
+        $isCeo    = $this->isCeoUser();
 
         // Ambil semua catatan dari reviewer (role_approver bukan CEO)
         $semuaCatatanReviewer = $this->komiteModel->where('kredit_id', $kreditId)
@@ -128,15 +220,9 @@ class Reviewer extends BaseController
         $keputusanReviewer   = !empty($daftarCatatanReviewer) ? end($daftarCatatanReviewer) : null;
         $catatanDariReviewer = $keputusanReviewer;
 
-        // Ambil keputusan CEO (jika sudah ada)
-        $keputusanCeo = $this->komiteModel->where('kredit_id', $kreditId)
-                                          ->groupStart()
-                                              ->where('role_approver', 'Direktur Utama / CEO')
-                                              ->orLike('role_approver', 'CEO')
-                                              ->orLike('role_approver', 'Direktur')
-                                          ->groupEnd()
-                                          ->orderBy('komite_id', 'DESC')
-                                          ->first();
+        // Ambil keputusan CEO (jika sudah ada) dan cek apakah form reviewer terkunci
+        $keputusanCeo  = $this->getKeputusanCeo($kreditId);
+        $isLockedByCeo = $this->isKeputusanFinalCeo($kredit, $keputusanCeo);
 
         // Hitung total MV dan LV Agunan
         $totalMV = 0;
@@ -177,6 +263,7 @@ class Reviewer extends BaseController
             'catatan_dari_reviewer'   => $catatanDariReviewer,
             'daftar_catatan_reviewer' => $daftarCatatanReviewer,
             'keputusan_ceo'           => $keputusanCeo,
+            'is_locked_by_ceo'        => $isLockedByCeo,
             'total_mv'           => $totalMV,
             'total_lv'           => $totalLV,
             'coverage_mv'        => $coverageMV,
@@ -215,8 +302,7 @@ class Reviewer extends BaseController
             return $this->response->setJSON(['status' => false, 'message' => 'ID Pengajuan tidak valid.']);
         }
 
-        $userRole = strtolower(session()->get('jabatan') ?? '');
-        $isCeo    = (strpos($userRole, 'ceo') !== false || strpos($userRole, 'direk') !== false);
+        $isCeo    = $this->isCeoUser();
 
         // Catatan wajib diisi karena tugas reviewer adalah mengirimkan catatan ke CEO
         if (empty($catatan)) {
@@ -244,6 +330,11 @@ class Reviewer extends BaseController
             return $this->response->setJSON(['status' => false, 'message' => 'Data pengajuan kredit tidak ditemukan.']);
         }
 
+        // Blokir Reviewer jika CEO sudah menetapkan keputusan final (Disetujui / Bersyarat / Ditolak)
+        if ($lockResp = $this->guardLockedByCeoForReviewer($kredit)) {
+            return $lockResp;
+        }
+
         // Normalisasi status jika ada pilihan keputusan / rekomendasi
         $statusSave = null;
         if (!empty($keputusan)) {
@@ -257,7 +348,14 @@ class Reviewer extends BaseController
         }
 
         $userId       = session()->get('user_id');
-        $namaApprover = session()->get('nama_lengkap') ?: ($isCeo ? 'Direktur Utama / CEO' : 'Senior Credit Reviewer');
+        $namaApprover = trim((string)(session()->get('nama_lengkap') ?? ''));
+        if ($namaApprover === '' && !empty($userId)) {
+            $uRow = (new \App\Models\UserModel())->find($userId);
+            $namaApprover = trim((string)($uRow['nama_lengkap'] ?? ''));
+        }
+        if ($namaApprover === '') {
+            $namaApprover = $isCeo ? 'Direktur Utama / CEO' : 'Senior Credit Reviewer';
+        }
         $roleApprover = $isCeo ? 'Direktur Utama / CEO' : 'Reviewer / Analis Senior';
 
         // 1. Simpan / perbarui ke tabel komite
@@ -370,6 +468,10 @@ class Reviewer extends BaseController
             return $this->response->setJSON(['status' => false, 'message' => 'Data pengajuan kredit tidak ditemukan.']);
         }
 
+        if ($lockResp = $this->guardLockedByCeoForReviewer($kredit)) {
+            return $lockResp;
+        }
+
         $catatan = trim($this->request->getPost('catatan') ?? '');
         if (empty($catatan)) {
             $catatan = 'Pengajuan dinilai layak setelah dilakukan review mendalam terhadap prinsip 5C, kapasitas repayment (DSC), rekam jejak fasilitas kredit SLIK OJK, serta kelayakan nilai jaminan.';
@@ -425,6 +527,10 @@ class Reviewer extends BaseController
         $kredit = $this->kreditModel->find($kreditId);
         if (!$kredit) {
             return $this->response->setJSON(['status' => false, 'message' => 'Data pengajuan kredit tidak ditemukan.']);
+        }
+
+        if ($lockResp = $this->guardLockedByCeoForReviewer($kredit)) {
+            return $lockResp;
         }
 
         $alasan = trim($this->request->getPost('alasan') ?? $this->request->getPost('catatan') ?? '');
@@ -665,14 +771,7 @@ class Reviewer extends BaseController
         }
 
         // Pastikan ada keputusan CEO sebelum menampilkan surat
-        $keputusanCeo = $this->komiteModel->where('kredit_id', $kreditId)
-                                          ->groupStart()
-                                              ->where('role_approver', 'Direktur Utama / CEO')
-                                              ->orLike('role_approver', 'CEO')
-                                              ->orLike('role_approver', 'Direktur')
-                                          ->groupEnd()
-                                          ->orderBy('komite_id', 'DESC')
-                                          ->first();
+        $keputusanCeo = $this->getKeputusanCeo($kreditId);
 
         // Fallback: jika tidak ada record komite CEO tapi kredit sudah punya status final,
         // bangun data keputusan dari tabel kredit + reviewer terakhir
