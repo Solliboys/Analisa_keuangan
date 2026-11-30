@@ -198,7 +198,136 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         updateStepperVisuals();
     }, 300);
+
+    // =========================================================================
+    // DETEKSI PERUBAHAN SESI / ROLE SAAT TAB BROWSER KEMBALI AKTIF
+    // Mencegah konflik ketika pengguna login role lain di tab/browser berbeda
+    // tanpa logout terlebih dahulu (session PHP bersifat shared per browser).
+    // =========================================================================
+    iniciarDeteksiPerubahanSesi();
 });
+
+/**
+ * Pantau perubahan sesi: dipanggil saat halaman pengajuan dibuka.
+ * Memanfaatkan endpoint /pengajuan/cek-sesi yang sudah ada.
+ * Strategi: cek saat (a) tab mendapat fokus kembali [visibilitychange],
+ *            (b) window mendapat fokus [focus event],
+ *            (c) polling ringan setiap 90 detik sebagai fallback.
+ */
+function iniciarDeteksiPerubahanSesi() {
+    const BASE = getBaseUrl();
+    if (!BASE) return; // Jika BASE_URL tidak tersedia, skip
+
+    // Simpan snapshot sesi saat halaman pertama dimuat
+    const sesiAwal = {
+        userId  : window.USER_ID   ? String(window.USER_ID)   : null,
+        jabatan : (window.USER_ROLE || '').toLowerCase(),
+    };
+    // Jika tidak ada data sesi awal (halaman non-pengajuan), skip
+    if (!sesiAwal.userId && !sesiAwal.jabatan) return;
+
+    let sedangMemeriksa = false;
+
+    async function periksaSesiAktif() {
+        if (sedangMemeriksa) return;
+        sedangMemeriksa = true;
+        try {
+            const res = await fetch(BASE + '/pengajuan/cek-sesi', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            });
+            if (!res.ok) { sedangMemeriksa = false; return; }
+            const data = await res.json();
+
+            // Sesi berakhir
+            if (!data.logged_in) {
+                tampilkanPeringatanSesi('logout');
+                return;
+            }
+
+            // Sesi berganti ke user/role lain
+            const userBerubah = sesiAwal.userId  && String(data.user_id) !== String(sesiAwal.userId);
+            const roleBerubah = sesiAwal.jabatan && data.jabatan         !== sesiAwal.jabatan;
+
+            if (userBerubah || roleBerubah) {
+                tampilkanPeringatanSesi('changed', data);
+            }
+        } catch (e) {
+            // Gagal fetch (offline / server error) — abaikan tanpa alert
+        } finally {
+            sedangMemeriksa = false;
+        }
+    }
+
+    // (a) Tab mendapat fokus kembali setelah disembunyikan
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+            periksaSesiAktif();
+        }
+    });
+
+    // (b) Window mendapat fokus (klik kembali ke tab)
+    window.addEventListener('focus', periksaSesiAktif);
+
+    // (c) Polling setiap 90 detik sebagai fallback (hanya jika tab aktif)
+    setInterval(() => {
+        if (document.visibilityState === 'visible') {
+            periksaSesiAktif();
+        }
+    }, 90_000);
+}
+
+/**
+ * Tampilkan banner peringatan perubahan sesi di atas form.
+ * @param {'logout'|'changed'} jenis
+ * @param {object|null} dataSesi
+ */
+function tampilkanPeringatanSesi(jenis, dataSesi = null) {
+    // Hindari duplikat banner
+    if (document.getElementById('_sesi_banner_otw')) return;
+
+    const banner = document.createElement('div');
+    banner.id = '_sesi_banner_otw';
+    banner.style.cssText = [
+        'position:fixed','top:0','left:0','right:0','z-index:99999',
+        'display:flex','align-items:center','justify-content:center','gap:12px',
+        'padding:12px 20px','font-size:13px','font-weight:600',
+        'box-shadow:0 2px 12px rgba(0,0,0,0.18)',
+        'animation:_fadeSlideDown 0.3s ease',
+    ].join(';');
+
+    if (!document.getElementById('_sesi_banner_style')) {
+        const st = document.createElement('style');
+        st.id = '_sesi_banner_style';
+        st.textContent = `@keyframes _fadeSlideDown{from{opacity:0;transform:translateY(-24px)}to{opacity:1;transform:translateY(0)}}`;
+        document.head.appendChild(st);
+    }
+
+    if (jenis === 'logout') {
+        banner.style.background = '#dc2626';
+        banner.style.color = '#fff';
+        banner.innerHTML = `
+            <svg style="width:18px;height:18px;flex-shrink:0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M5.07 19A10 10 0 1118.93 5 10 10 0 015.07 19z"/></svg>
+            <span>⚠️ Sesi Anda telah berakhir. Halaman ini akan ditutup untuk keamanan data.</span>
+            <button onclick="window.location.href='${getBaseUrl()}/auth'" style="margin-left:8px;padding:4px 14px;border-radius:6px;background:#fff;color:#dc2626;border:none;cursor:pointer;font-weight:700;font-size:12px">Login Ulang</button>`;
+        document.body.prepend(banner);
+        // Auto redirect setelah 4 detik
+        setTimeout(() => { window.location.href = getBaseUrl() + '/auth'; }, 4000);
+
+    } else if (jenis === 'changed') {
+        const namaBarunya  = dataSesi?.nama    || '(pengguna lain)';
+        const roleBarunya  = dataSesi?.jabatan || '(role lain)';
+        banner.style.background = '#d97706';
+        banner.style.color = '#fff';
+        banner.innerHTML = `
+            <svg style="width:18px;height:18px;flex-shrink:0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h6a2 2 0 012 2v1"/></svg>
+            <span>⚠️ Sesi berganti ke akun <strong>${namaBarunya}</strong> (${roleBarunya}). Data di halaman ini mungkin tidak sesuai role Anda.</span>
+            <button onclick="window.location.reload()" style="margin-left:8px;padding:4px 14px;border-radius:6px;background:#fff;color:#d97706;border:none;cursor:pointer;font-weight:700;font-size:12px">Muat Ulang</button>
+            <button onclick="document.getElementById('_sesi_banner_otw')?.remove()" style="margin-left:4px;padding:4px 10px;border-radius:6px;background:rgba(255,255,255,0.2);color:#fff;border:none;cursor:pointer;font-size:12px">✕</button>`;
+        document.body.prepend(banner);
+    }
+}
 
 const stepsMetadata = [
     { title: '1. Aplikasi', sub: 'Sedang dikerjakan', defaultSub: 'Parameter dasar', mainTitle: 'Langkah 1: Aplikasi Pengajuan', desc: 'Konfigurasi parameter dasar plafon dan skema kredit debitur.' },
@@ -3458,36 +3587,36 @@ function bukaModalDetailEkstraksiRekening(btn) {
         avgS: monthlyData.length > 0 ? (monthlyData.reduce((acc, m) => acc + m.avgS, 0) / monthlyData.length) : 0
     };
 
-    // Siapkan baris untuk Render HTML & CSV Export
+    // Siapkan baris untuk Render HTML & Excel Export (Gaya Bersih Profesional Perbankan, Tanpa Warna-warni)
     const defRows = [
-        { label: 'Rekening Bank', type: 'text', val: bankNorek },
-        { label: 'Nama Rekening', type: 'text', val: atasNama },
-        { label: 'Kurs', type: 'text', val: 'IDR' },
-        // Blok 1: Putih (Debit & Kredit)
+        { label: 'Rekening Bank', type: 'text', val: bankNorek, bg: 'bg-white' },
+        { label: 'Nama Rekening', type: 'text', val: atasNama, bg: 'bg-white' },
+        { label: 'Kurs', type: 'text', val: 'IDR', bg: 'bg-white' },
+        // Blok 1: Nominal & Transaksi Debit / Kredit
         { label: 'Total Nominal Debit', key: 'debNom', decimals: 2, bg: 'bg-white' },
         { label: 'Total Transaksi Debit', key: 'debCnt', decimals: 2, bg: 'bg-white' },
         { label: 'Total Nominal Kredit', key: 'kreNom', decimals: 2, bg: 'bg-white' },
         { label: 'Total Transaksi Kredit', key: 'kreCnt', decimals: 2, bg: 'bg-white' },
-        // Blok 2: Hijau Lembut (Setelah Dikurangi Relasi)
-        { label: 'Total Nominal Debit Setelah Dikurangi Relasi /Kata Kunci', key: 'debRelNom', decimals: 2, bg: 'bg-[#dcfce7]/70 text-slate-800 font-semibold' },
-        { label: 'Total Transaksi Debit Setelah Dikurangi Relasi /Kata Kunci', key: 'debRelCnt', decimals: 2, bg: 'bg-[#dcfce7]/70 text-slate-800 font-semibold' },
-        { label: 'Total Nominal Kredit Setelah Dikurangi Relasi /Kata Kunci', key: 'kreRelNom', decimals: 2, bg: 'bg-[#dcfce7]/70 text-slate-800 font-semibold' },
-        { label: 'Total Transaksi Kredit Setelah Dikurangi Relasi /Kata Kunci', key: 'kreRelCnt', decimals: 2, bg: 'bg-[#dcfce7]/70 text-slate-800 font-semibold' },
-        // Blok 3: Kuning Lembut (Biaya Admin & Bunga)
-        { label: 'Total Nominal Biaya Admin, Pajak Keluar', key: 'admNom', decimals: 2, bg: 'bg-[#fef9c3]/80 text-slate-800 font-semibold' },
-        { label: 'Total Transaksi Biaya Admin, Pajak Keluar', key: 'admCnt', decimals: 2, bg: 'bg-[#fef9c3]/80 text-slate-800 font-semibold' },
-        { label: 'Total Nominal Bunga Rekening Masuk', key: 'bngNom', decimals: 2, bg: 'bg-[#fef9c3]/80 text-slate-800 font-semibold' },
-        { label: 'Total Transaksi Bunga Rekening Masuk', key: 'bngCnt', decimals: 2, bg: 'bg-[#fef9c3]/80 text-slate-800 font-semibold' },
-        // Blok 4: Merah Muda / Pink (Saldo Awal & Akhir)
-        { label: 'Saldo Awal', key: 'sAwal', decimals: 2, bg: 'bg-[#ffe4e6] text-rose-950 font-bold' },
-        { label: 'Saldo Akhir', key: 'sAkhir', decimals: 2, bg: 'bg-[#ffe4e6] text-rose-950 font-bold' },
-        // Blok 5: Soft White / Pink (Saldo Mengendap)
-        { label: 'Minimal Saldo Mengendap', key: 'minS', decimals: 2, bg: 'bg-slate-50/50 text-slate-800' },
-        { label: 'Maksimal Saldo Mengendap', key: 'maxS', decimals: 2, bg: 'bg-slate-50/50 text-slate-800' },
-        { label: 'Rata-rata Saldo Mengendap', key: 'avgS', decimals: 2, bg: 'bg-slate-50/50 text-slate-800' }
+        // Blok 2: Setelah Dikurangi Relasi / Kata Kunci
+        { label: 'Total Nominal Debit Setelah Dikurangi Relasi /Kata Kunci', key: 'debRelNom', decimals: 2, bg: 'bg-white text-slate-800' },
+        { label: 'Total Transaksi Debit Setelah Dikurangi Relasi /Kata Kunci', key: 'debRelCnt', decimals: 2, bg: 'bg-white text-slate-800' },
+        { label: 'Total Nominal Kredit Setelah Dikurangi Relasi /Kata Kunci', key: 'kreRelNom', decimals: 2, bg: 'bg-white text-slate-800' },
+        { label: 'Total Transaksi Kredit Setelah Dikurangi Relasi /Kata Kunci', key: 'kreRelCnt', decimals: 2, bg: 'bg-white text-slate-800' },
+        // Blok 3: Biaya Admin, Pajak & Bunga Rekening
+        { label: 'Total Nominal Biaya Admin, Pajak Keluar', key: 'admNom', decimals: 2, bg: 'bg-white text-slate-800' },
+        { label: 'Total Transaksi Biaya Admin, Pajak Keluar', key: 'admCnt', decimals: 2, bg: 'bg-white text-slate-800' },
+        { label: 'Total Nominal Bunga Rekening Masuk', key: 'bngNom', decimals: 2, bg: 'bg-white text-slate-800' },
+        { label: 'Total Transaksi Bunga Rekening Masuk', key: 'bngCnt', decimals: 2, bg: 'bg-white text-slate-800' },
+        // Blok 4: Saldo Awal & Akhir (Aksen Abu-abu Lembut)
+        { label: 'Saldo Awal', key: 'sAwal', decimals: 2, bg: 'bg-slate-50 text-slate-900 font-bold' },
+        { label: 'Saldo Akhir', key: 'sAkhir', decimals: 2, bg: 'bg-slate-50 text-slate-900 font-bold' },
+        // Blok 5: Saldo Mengendap
+        { label: 'Minimal Saldo Mengendap', key: 'minS', decimals: 2, bg: 'bg-white text-slate-800' },
+        { label: 'Maksimal Saldo Mengendap', key: 'maxS', decimals: 2, bg: 'bg-white text-slate-800' },
+        { label: 'Rata-rata Saldo Mengendap', key: 'avgS', decimals: 2, bg: 'bg-white text-slate-800' }
     ];
 
-    // Simpan rows untuk CSV Export
+    // Simpan rows untuk CSV / Excel Export
     currentActiveMatrixRows = [];
     const headerRowCsv = ['Deskripsi', ...months, 'Total / Rata-rata'];
     currentActiveMatrixRows.push(headerRowCsv);
@@ -3497,7 +3626,7 @@ function bukaModalDetailEkstraksiRekening(btn) {
             <tr class="bg-white border-b-2 border-slate-300 text-slate-800">
                 <th class="py-2.5 px-3 text-left font-bold border border-slate-300 w-72 bg-slate-100 sticky left-0 z-10">Deskripsi</th>
                 ${months.map(m => `<th class="py-2.5 px-3 text-center font-bold border border-slate-300 min-w-[130px] whitespace-nowrap bg-slate-50">${m}</th>`).join('')}
-                <th class="py-2.5 px-3 text-center font-black border border-slate-300 min-w-[145px] bg-blue-100/70 text-blue-900 whitespace-nowrap">Total / Rata-rata</th>
+                <th class="py-2.5 px-3 text-center font-bold border border-slate-300 min-w-[145px] bg-slate-100 text-slate-900 whitespace-nowrap">Total / Rata-rata</th>
             </tr>
         </thead>
         <tbody class="divide-y divide-slate-200">
@@ -3513,7 +3642,7 @@ function bukaModalDetailEkstraksiRekening(btn) {
                 rowCells += `<td class="py-2 px-3 border border-slate-300 text-center font-medium">${escapeHtml(rowDef.val)}</td>`;
                 csvCells.push(rowDef.val);
             });
-            rowCells += `<td class="py-2 px-3 border border-slate-300 text-center font-bold bg-blue-50/40">${escapeHtml(rowDef.val)}</td>`;
+            rowCells += `<td class="py-2 px-3 border border-slate-300 text-center font-bold bg-slate-50 text-slate-800">${escapeHtml(rowDef.val)}</td>`;
             csvCells.push(rowDef.val);
         } else {
             months.forEach((m, i) => {
@@ -3524,7 +3653,7 @@ function bukaModalDetailEkstraksiRekening(btn) {
             });
             const totVal = totalRow[rowDef.key];
             const strTot = formatAngkaBank(totVal, rowDef.decimals);
-            rowCells += `<td class="py-2 px-3 border border-slate-300 text-right whitespace-nowrap font-mono font-bold bg-blue-50/40">${strTot}</td>`;
+            rowCells += `<td class="py-2 px-3 border border-slate-300 text-right whitespace-nowrap font-mono font-bold bg-slate-50 text-slate-900">${strTot}</td>`;
             csvCells.push(strTot);
         }
 
@@ -3590,37 +3719,143 @@ function tutupModalDetailEkstraksiRekening() {
 }
 window.tutupModalDetailEkstraksiRekening = tutupModalDetailEkstraksiRekening;
 
-function exportMatrixRekeningKeCsv() {
+function exportMatrixRekeningKeExcel() {
     if (!currentActiveMatrixRows || currentActiveMatrixRows.length === 0) {
         if (typeof showToast === 'function') showToast('Belum ada data analisa untuk diekspor', 'warning');
         return;
     }
 
-    let csvContent = '\uFEFF'; // UTF-8 BOM
-    currentActiveMatrixRows.forEach(row => {
-        const escaped = row.map(cell => {
-            const str = String(cell || '');
-            if (str.includes(',') || str.includes('"') || str.includes('\n')) {
-                return `"${str.replace(/"/g, '""')}"`;
-            }
-            return `"${str}"`;
-        });
-        csvContent += escaped.join(';') + '\r\n'; // Semicolon delimiter untuk kompatibilitas Excel Indonesia
-    });
+    const bankName = (currentActiveRekeningBankInfo && currentActiveRekeningBankInfo.bank) ? currentActiveRekeningBankInfo.bank : 'Bank';
+    const noRek = (currentActiveRekeningBankInfo && currentActiveRekeningBankInfo.norek) ? currentActiveRekeningBankInfo.norek : '-';
+    const atasNama = (currentActiveRekeningBankInfo && currentActiveRekeningBankInfo.nama) ? currentActiveRekeningBankInfo.nama : '-';
+    const safeBank = bankName.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const safeNorek = String(noRek).replace(/[^a-zA-Z0-9_-]/g, '_');
+    const totalCols = (currentActiveMatrixRows[0] && currentActiveMatrixRows[0].length) ? currentActiveMatrixRows[0].length : 3;
 
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    // Format Spreadsheet Excel (.xls) Bersih & Profesional (Tanpa Warna-warni)
+    let excelHtml = `
+        <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+        <head>
+            <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+            <!--[if gte mso 9]>
+            <xml>
+                <x:ExcelWorkbook>
+                    <x:ExcelWorksheets>
+                        <x:ExcelWorksheet>
+                            <x:Name>Rekapitulasi Mutasi</x:Name>
+                            <x:WorksheetOptions>
+                                <x:DisplayGridlines/>
+                            </x:WorksheetOptions>
+                        </x:ExcelWorksheet>
+                    </x:ExcelWorksheets>
+                </x:ExcelWorkbook>
+            </xml>
+            <![endif]-->
+            <style>
+                body { font-family: Calibri, 'Segoe UI', Arial, sans-serif; font-size: 11pt; color: #1e293b; }
+                table { border-collapse: collapse; width: 100%; }
+                th, td { border: 1px solid #cbd5e1; padding: 6px 10px; font-size: 10pt; vertical-align: middle; }
+                .title-header { font-size: 13pt; font-weight: bold; color: #0f172a; text-align: left; padding: 10px 0 6px 0; border: none; }
+                .meta-label { font-weight: bold; color: #475569; background-color: #f8fafc; border: 1px solid #e2e8f0; width: 150px; }
+                .meta-val { color: #0f172a; border: 1px solid #e2e8f0; }
+                .th-desc { background-color: #f1f5f9; color: #0f172a; font-weight: bold; text-align: left; border: 1px solid #94a3b8; }
+                .th-header { background-color: #f1f5f9; color: #0f172a; font-weight: bold; text-align: center; border: 1px solid #94a3b8; }
+                .th-total { background-color: #e2e8f0; color: #0f172a; font-weight: bold; text-align: center; border: 1px solid #94a3b8; }
+                .td-desc { text-align: left; font-weight: 500; color: #1e293b; background-color: #ffffff; }
+                .td-desc-bold { text-align: left; font-weight: bold; color: #0f172a; background-color: #f8fafc; }
+                .td-center { text-align: center; }
+                .td-num { text-align: right; font-family: Consolas, 'Courier New', monospace; }
+                .td-num-bold { text-align: right; font-weight: bold; font-family: Consolas, 'Courier New', monospace; background-color: #f8fafc; }
+                .row-even { background-color: #f8fafc; }
+                .row-odd { background-color: #ffffff; }
+            </style>
+        </head>
+        <body>
+            <table>
+                <tr>
+                    <td colspan="${totalCols}" class="title-header">ANALISA MUTASI REKENING KORAN (FORMAT REKAPITULASI PERBANKAN)</td>
+                </tr>
+                <tr>
+                    <td class="meta-label">Nama Bank</td>
+                    <td colspan="${totalCols - 1}" class="meta-val">${escapeHtml(bankName)}</td>
+                </tr>
+                <tr>
+                    <td class="meta-label">No. Rekening</td>
+                    <td colspan="${totalCols - 1}" class="meta-val" style="mso-number-format:'\\@';">${escapeHtml(noRek)}</td>
+                </tr>
+                <tr>
+                    <td class="meta-label">Atas Nama</td>
+                    <td colspan="${totalCols - 1}" class="meta-val">${escapeHtml(atasNama)}</td>
+                </tr>
+                <tr><td colspan="${totalCols}" style="border:none; height:8px;"></td></tr>
+            </table>
+
+            <table>
+                <thead>
+                    <tr>
+    `;
+
+    // Render baris header tabel
+    currentActiveMatrixRows[0].forEach((col, idx) => {
+        if (idx === 0) {
+            excelHtml += `<th class="th-desc">${escapeHtml(col)}</th>`;
+        } else if (idx === totalCols - 1) {
+            excelHtml += `<th class="th-total">${escapeHtml(col)}</th>`;
+        } else {
+            excelHtml += `<th class="th-header">${escapeHtml(col)}</th>`;
+        }
+    });
+    excelHtml += `</tr></thead><tbody>`;
+
+    // Render baris data tabel
+    for (let r = 1; r < currentActiveMatrixRows.length; r++) {
+        const row = currentActiveMatrixRows[r];
+        const isBold = row[0].includes('Saldo Awal') || row[0].includes('Saldo Akhir') || row[0].includes('Rata-rata');
+        const rowClass = (r % 2 === 0) ? 'row-even' : 'row-odd';
+
+        excelHtml += `<tr class="${rowClass}">`;
+        row.forEach((cell, idx) => {
+            const rawStr = String(cell || '');
+            if (idx === 0) {
+                excelHtml += `<td class="${isBold ? 'td-desc-bold' : 'td-desc'}">${escapeHtml(rawStr)}</td>`;
+            } else if (idx === row.length - 1) {
+                const isText = rawStr === 'IDR' || rawStr.includes(' - ') || rawStr === '-';
+                if (isText) {
+                    excelHtml += `<td class="td-center ${isBold ? 'td-num-bold' : ''}">${escapeHtml(rawStr)}</td>`;
+                } else {
+                    excelHtml += `<td class="td-num-bold" style="mso-number-format:'\\#\\,\\#\\#0\\.00';">${escapeHtml(rawStr)}</td>`;
+                }
+            } else {
+                const isText = rawStr === 'IDR' || rawStr.includes(' - ') || rawStr === '-';
+                if (isText) {
+                    excelHtml += `<td class="td-center">${escapeHtml(rawStr)}</td>`;
+                } else {
+                    excelHtml += `<td class="${isBold ? 'td-num-bold' : 'td-num'}" style="mso-number-format:'\\#\\,\\#\\#0\\.00';">${escapeHtml(rawStr)}</td>`;
+                }
+            }
+        });
+        excelHtml += `</tr>`;
+    }
+
+    excelHtml += `
+            </tbody>
+        </table>
+    </body>
+    </html>
+    `;
+
+    const blob = new Blob([excelHtml], { type: 'application/vnd.ms-excel;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    const safeBank = (currentActiveRekeningBankInfo.bank || 'Bank').replace(/[^a-zA-Z0-9_-]/g, '_');
-    const safeNorek = (currentActiveRekeningBankInfo.norek || '').replace(/[^a-zA-Z0-9_-]/g, '_');
     a.href = url;
-    a.download = `rekapitulasi_mutasi_${safeBank}_${safeNorek}.csv`;
+    a.download = `rekapitulasi_mutasi_${safeBank}_${safeNorek}.xls`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
 }
-window.exportMatrixRekeningKeCsv = exportMatrixRekeningKeCsv;
+window.exportMatrixRekeningKeExcel = exportMatrixRekeningKeExcel;
+window.exportMatrixRekeningKeCsv = exportMatrixRekeningKeExcel;
 
 function bukaModalPreviewRekeningPdf(filePath, title) {
     bukaModalDetailEkstraksiRekening(document.activeElement || this);
@@ -3638,7 +3873,8 @@ window.bukaModalPreviewRekeningPdf = bukaModalPreviewRekeningPdf;
 window.tutupModalPreviewRekeningPdf = tutupModalPreviewRekeningPdf;
 window.bukaModalPdfRekening = bukaModalPdfRekening;
 window.tutupModalPdfRekening = tutupModalPdfRekening;
-window.exportMatrixRekeningKeCsv = exportMatrixRekeningKeCsv;
+window.exportMatrixRekeningKeExcel = exportMatrixRekeningKeExcel;
+window.exportMatrixRekeningKeCsv = exportMatrixRekeningKeExcel;
 window.prosesOcrRekeningKoran = prosesOcrRekeningKoran;
 window.toggleOcrTransaksiTable = toggleOcrTransaksiTable;
 window.terapkanHasilOcrKeFormulir = terapkanHasilOcrKeFormulir;

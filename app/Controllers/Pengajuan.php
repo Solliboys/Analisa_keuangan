@@ -61,6 +61,27 @@ class Pengajuan extends BaseController
     }
 
     /**
+     * API heartbeat: kembalikan status sesi login saat ini (user_id, jabatan, nama).
+     * Dipanggil oleh JS saat tab mendapat fokus kembali untuk mendeteksi
+     * perubahan sesi (mis. login role lain di tab baru tanpa logout).
+     */
+    public function cekSesi()
+    {
+        if (!session()->get('logged_in')) {
+            return $this->response->setJSON([
+                'logged_in' => false,
+                'message'   => 'Sesi login telah berakhir.',
+            ]);
+        }
+        return $this->response->setJSON([
+            'logged_in' => true,
+            'user_id'   => session()->get('user_id'),
+            'jabatan'   => strtolower(session()->get('jabatan') ?? 'pengusul'),
+            'nama'      => session()->get('nama_lengkap') ?? '',
+        ]);
+    }
+
+    /**
      * Generate format nomor aplikasi dinamis berbasis konfigurasi pengaturan sistem
      */
     private function generateNomorAplikasi(?array $pengaturan = null): string
