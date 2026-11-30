@@ -237,12 +237,12 @@ foreach ($listDetailUtang as $u) {
     $subtotalAngsuranDinamisAwal += (float)($u['cicilan_bulanan'] ?? ($u['angsuran'] ?? 0));
 }
 
-$totalPengeluaranAwal = $totalBebanAwal + $totalHppAwal + $subtotalAngsuranDinamisAwal;
-$surplusBulananAwal = $totalPemasukanAwal - $totalPengeluaranAwal;
-
 $totalUtangLuarAwal        = $hasSlikInUtangAwal ? $subtotalUtangDinamisAwal : ($subtotalUtangDinamisAwal + $totalOutstandingSlik);
 $totalAngsuranBerjalanAwal  = $hasSlikInUtangAwal ? $subtotalAngsuranDinamisAwal : ($subtotalAngsuranDinamisAwal + $totalCicilanSlik);
 $totalAngsuranGabunganAwal  = $totalAngsuranBerjalanAwal + $estimasiAngsuranBaru;
+
+$totalPengeluaranAwal = $totalBebanAwal + $totalHppAwal + $totalAngsuranBerjalanAwal;
+$surplusBulananAwal = $totalPemasukanAwal - $totalPengeluaranAwal;
 
 // =============================================================================
 // 6. KEKAYAAN BERSIH & RASIO KEUANGAN
@@ -453,6 +453,27 @@ $danaBersihNettAwal    = max(0, $plafonBaru - $totalPotonganMukaAwal);
                                         <td class="py-2 px-3 text-right font-bold text-rose-600">Rp <?= number_format((float)($hpp['nominal'] ?? 0), 0, ',', '.') ?></td>
                                     </tr>
                                 <?php endforeach; ?>
+                            <?php endif; ?>
+                            <?php if ($totalAngsuranBerjalanAwal > 0): ?>
+                                <tr class="bg-rose-50/60 font-bold text-[10px] uppercase text-rose-900 border-t border-b border-rose-100">
+                                    <td colspan="2" class="py-1 px-3 font-extrabold tracking-wider">💳 Cicilan Hutang / Pinjaman Berjalan</td>
+                                </tr>
+                                <?php if (!empty($listDetailUtang)): ?>
+                                    <?php foreach ($listDetailUtang as $u): ?>
+                                        <?php $cNom = (float)($u['cicilan_bulanan'] ?? ($u['angsuran'] ?? 0)); ?>
+                                        <?php if ($cNom > 0): ?>
+                                            <tr>
+                                                <td class="py-2 px-3 font-semibold text-slate-800 pl-5">• Cicilan <?= esc($u['nama'] ?: 'Pinjaman') ?></td>
+                                                <td class="py-2 px-3 text-right font-bold text-rose-600">Rp <?= number_format($cNom, 0, ',', '.') ?></td>
+                                            </tr>
+                                        <?php endif; ?>
+                                    <?php endforeach; ?>
+                                <?php elseif ($totalCicilanSlik > 0): ?>
+                                    <tr>
+                                        <td class="py-2 px-3 font-semibold text-slate-800 pl-5">• Cicilan Fasilitas SLIK OJK</td>
+                                        <td class="py-2 px-3 text-right font-bold text-rose-600">Rp <?= number_format($totalCicilanSlik, 0, ',', '.') ?></td>
+                                    </tr>
+                                <?php endif; ?>
                             <?php endif; ?>
                         </tbody>
                         <tfoot>
@@ -1284,7 +1305,7 @@ function sinkronkanLaporanKeuangan() {
     const totAngsBerjalan = hasSlikInUtang ? subAngsDinamis : (subAngsDinamis + angsSlik);
 
     // Total Pengeluaran = Beban Rutin + HPP + Cicilan Bulanan Hutang Berjalan (100% Sinkron Tab 9)
-    const totalPengeluaran = totBeban + totHpp + subAngsDinamis;
+    const totalPengeluaran = totBeban + totHpp + totAngsBerjalan;
 
     // Auto-deteksi kategori sesuai pilihan/ada HPP di Tab 9
     const targetKategori = (isCheckedAdaLain || totHpp > 0) ? 'usaha' : 'gaji';
@@ -1350,7 +1371,7 @@ function sinkronkanLaporanKeuangan() {
     // 9. Rasio-Rasio Keuangan
     // DSCR = Surplus Bersih / Angsuran Baru yang Diajukan (Standar OJK & Perbankan: Min 1.30x)
     const dscr = (estimasiAngsBaru > 0) ? (surplus / estimasiAngsBaru).toFixed(2) : '0.00';
-    const dsr  = (totalPemasukan > 0) ? (((subAngsDinamis + estimasiAngsBaru) / totalPemasukan) * 100).toFixed(1) : '0.0';
+    const dsr  = (totalPemasukan > 0) ? (((totAngsBerjalan + estimasiAngsBaru) / totalPemasukan) * 100).toFixed(1) : '0.0';
     const dar  = (totHartaEligible > 0) ? ((totUtangLuar / totHartaEligible) * 100).toFixed(1) : '0.0';
     const der  = (kekayaanBersih > 0) ? (totUtangLuar / kekayaanBersih).toFixed(2) : '0.00';
 
@@ -1520,7 +1541,7 @@ function sinkronkanLaporanKeuangan() {
         });
 
         const rekapSlik = <?= json_encode($rekapSlikFasilitas) ?>;
-        if (Array.isArray(rekapSlik)) {
+        if (!hasSlikInUtang && Array.isArray(rekapSlik)) {
             rekapSlik.forEach(s => {
                 htmU += `
                     <tr class="bg-slate-50/60">
