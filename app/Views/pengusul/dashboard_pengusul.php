@@ -49,7 +49,7 @@
     <header class="bg-white border-t-2 border-t-blue-700 border-b border-slate-200 sticky top-0 z-30">
         <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex justify-between h-15 sm:h-16 items-center gap-3">
-                <a href="<?= base_url('dashboard') ?>" class="flex items-center gap-2.5 min-w-0">
+                <div class="flex items-center gap-2.5 min-w-0 select-none">
                     <img src="<?= base_url($logoWeb) ?>"
                          alt="<?= esc($namaWeb) ?>"
                          class="w-8 h-8 object-contain shrink-0">
@@ -57,7 +57,7 @@
                         <span class="text-sm sm:text-[15px] font-bold text-slate-950 tracking-tight block truncate"><?= esc($namaWeb) ?></span>
                         <span class="text-[11px] block text-slate-500 font-medium truncate"><?= esc($namaLembaga) ?></span>
                     </div>
-                </a>
+                </div>
 
                 <div class="flex items-center gap-3 shrink-0">
                     <div class="text-right hidden sm:block">
@@ -257,30 +257,7 @@
             </div>
 
             <?php
-                // Helper badge status
-                $getStatusInfo = function($row) {
-                    $rawStatus = trim($row['status_pengajuan'] ?? '');
-                    if (empty($rawStatus) && !empty($row['status_komite'])) {
-                        $rawStatus = trim($row['status_komite']);
-                    }
-                    if (empty($rawStatus)) {
-                        $rawStatus = 'Draft';
-                    }
-                    $st = strtolower($rawStatus);
-
-                    if (strpos($st, 'bersyarat') !== false) {
-                        return ['badge' => 'bg-amber-50 text-amber-800 border-amber-200', 'dot' => 'bg-amber-500', 'label' => 'Bersyarat'];
-                    } elseif ($st === 'disetujui' || strpos($st, 'setuju') !== false) {
-                        return ['badge' => 'bg-emerald-50 text-emerald-700 border-emerald-200', 'dot' => 'bg-emerald-600', 'label' => 'Disetujui'];
-                    } elseif ($st === 'ditolak' || strpos($st, 'tolak') !== false) {
-                        return ['badge' => 'bg-rose-50 text-rose-700 border-rose-200', 'dot' => 'bg-rose-600', 'label' => 'Ditolak'];
-                    } elseif ($st === 'revisi' || strpos($st, 'revisi') !== false) {
-                        return ['badge' => 'bg-amber-50 text-amber-800 border-amber-200', 'dot' => 'bg-amber-600', 'label' => 'Perlu Revisi'];
-                    } elseif ($st === 'diajukan') {
-                        return ['badge' => 'bg-blue-50 text-blue-700 border-blue-200', 'dot' => 'bg-blue-700', 'label' => 'Diajukan'];
-                    }
-                    return ['badge' => 'bg-slate-100 text-slate-600 border-slate-200', 'dot' => 'bg-slate-400', 'label' => 'Draft'];
-                };
+                $getStatusInfo = static fn($row) => getStatusPengajuanMeta($row);
             ?>
 
             <!-- Desktop Table View (>= 768px) -->

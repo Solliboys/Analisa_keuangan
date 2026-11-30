@@ -436,61 +436,52 @@
                         <!-- ============================================================== -->
                         <div class="p-4 sm:p-5 flex-1 flex flex-col justify-between space-y-4">
                             <?php
-                                $finalAlertClass = 'bg-slate-50 border-slate-200 text-slate-900';
-                                $finalIconClass  = 'bg-slate-600 text-white';
-                                $finalBadgeClass = 'bg-slate-100 text-slate-800 border-slate-300';
-                                $finalDotClass   = 'bg-slate-600';
-                                $finalTitle      = 'Keputusan Resmi Telah Ditetapkan CEO';
-                                $finalDesc       = 'Anda berada dalam Mode Lihat (Read-Only). Reviewer tidak dapat mengirim rekomendasi atau catatan baru lagi.';
-
-                                if ($currentDecision === 'Disetujui') {
-                                    $finalAlertClass = 'bg-emerald-50/80 border-emerald-200 text-emerald-900';
-                                    $finalIconClass  = 'bg-emerald-600 text-white';
-                                    $finalBadgeClass = 'bg-emerald-100 text-emerald-800 border-emerald-300';
-                                    $finalDotClass   = 'bg-emerald-600';
-                                    $finalTitle      = 'Keputusan CEO: Pengajuan Disetujui';
-                                    $finalDesc       = 'Pengajuan telah disetujui penuh oleh CEO. Form rekomendasi dan catatan Reviewer dikunci (Read-Only).';
-                                } elseif ($currentDecision === 'Disetujui Bersyarat' || $currentDecision === 'Bersyarat') {
-                                    $finalAlertClass = 'bg-amber-50/80 border-amber-200 text-amber-900';
-                                    $finalIconClass  = 'bg-amber-500 text-white';
-                                    $finalBadgeClass = 'bg-amber-100 text-amber-800 border-amber-300';
-                                    $finalDotClass   = 'bg-amber-600';
-                                    $finalTitle      = 'Keputusan CEO: Disetujui Bersyarat';
-                                    $finalDesc       = 'Pengajuan telah disetujui bersyarat oleh CEO. Form rekomendasi dan catatan Reviewer dikunci (Read-Only).';
-                                } elseif ($currentDecision === 'Ditolak') {
-                                    $finalAlertClass = 'bg-rose-50/80 border-rose-200 text-rose-900';
-                                    $finalIconClass  = 'bg-rose-600 text-white';
-                                    $finalBadgeClass = 'bg-rose-100 text-rose-800 border-rose-300';
-                                    $finalDotClass   = 'bg-rose-600';
-                                    $finalTitle      = 'Keputusan CEO: Pengajuan Ditolak';
-                                    $finalDesc       = 'Pengajuan telah ditolak oleh CEO. Form rekomendasi dan catatan Reviewer dikunci (Read-Only).';
-                                }
+                                $statusStyleMap = [
+                                    'Disetujui' => [
+                                        'alert' => 'bg-emerald-50/80 border-emerald-200 text-emerald-900',
+                                        'icon'  => 'bg-emerald-600 text-white',
+                                        'badge' => 'bg-emerald-100 text-emerald-800 border-emerald-300',
+                                        'dot'   => 'bg-emerald-600',
+                                    ],
+                                    'Disetujui Bersyarat' => [
+                                        'alert' => 'bg-amber-50/80 border-amber-200 text-amber-900',
+                                        'icon'  => 'bg-amber-500 text-white',
+                                        'badge' => 'bg-amber-100 text-amber-800 border-amber-300',
+                                        'dot'   => 'bg-amber-600',
+                                    ],
+                                    'Ditolak' => [
+                                        'alert' => 'bg-rose-50/80 border-rose-200 text-rose-900',
+                                        'icon'  => 'bg-rose-600 text-white',
+                                        'badge' => 'bg-rose-100 text-rose-800 border-rose-300',
+                                        'dot'   => 'bg-rose-600',
+                                    ],
+                                ];
+                                $styleCfg = $statusStyleMap[$currentDecision] ?? [
+                                    'alert' => 'bg-slate-50 border-slate-200 text-slate-900',
+                                    'icon'  => 'bg-slate-600 text-white',
+                                    'badge' => 'bg-slate-100 text-slate-800 border-slate-300',
+                                    'dot'   => 'bg-slate-600',
+                                ];
                             ?>
-                            <!-- Alert Status Final -->
-                            <div class="p-4 rounded-xl border flex items-start gap-3 <?= $finalAlertClass ?>">
-                                <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 <?= $finalIconClass ?>">
+                            <!-- Alert Status Final (Tunggal) -->
+                            <div class="p-4 rounded-xl border flex items-start gap-3 <?= $styleCfg['alert'] ?>">
+                                <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 <?= $styleCfg['icon'] ?>">
                                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
                                 </div>
-                                <div>
-                                    <h4 class="text-xs font-black uppercase tracking-wider">
-                                        <?= esc($finalTitle) ?>
-                                    </h4>
-                                    <p class="text-xs mt-0.5 leading-relaxed opacity-90">
-                                        <?= esc($finalDesc) ?>
+                                <div class="min-w-0 flex-1">
+                                    <span class="text-[10px] font-bold uppercase tracking-wider opacity-80 block mb-1.5">Status Keputusan Final</span>
+                                    <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-black border shadow-2xs <?= $styleCfg['badge'] ?>">
+                                        <span class="w-2 h-2 rounded-full <?= $styleCfg['dot'] ?>"></span>
+                                        <span><?= strtoupper(esc($currentDecision)) ?></span>
+                                    </div>
+                                    <p class="text-xs mt-2 leading-relaxed opacity-90">
+                                        Form rekomendasi dan catatan Reviewer dikunci (Read-Only).
                                     </p>
                                 </div>
                             </div>
 
                             <!-- Ringkasan Hasil Keputusan -->
                             <div class="space-y-3">
-                                <div>
-                                    <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Status Keputusan Final:</span>
-                                    <div class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black border shadow-2xs <?= $finalBadgeClass ?>">
-                                        <span class="w-2.5 h-2.5 rounded-full <?= $finalDotClass ?>"></span>
-                                        <span><?= strtoupper(esc($currentDecision)) ?></span>
-                                    </div>
-                                </div>
-
                                 <div>
                                     <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Catatan Keputusan CEO / Syarat Realisasi:</span>
                                     <div class="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 leading-relaxed font-medium">
@@ -560,17 +551,11 @@
 
                             <!-- Action Buttons Mode Lihat -->
                             <div class="space-y-2 pt-2">
-                                <a href="<?= base_url('pengajuan/cetak/' . $kredit['kredit_id']) ?>" target="_blank" 
-                                   class="w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition shadow-sm hover:shadow flex items-center justify-center gap-2 cursor-pointer">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
-                                    <span>Cetak Memorandum CAM Resmi</span>
-                                </a>
-
-                                <a href="<?= base_url('pengajuan/cetakLaporanPdf/' . $kredit['kredit_id']) ?>" target="_blank" 
-                                   class="w-full py-2.5 px-4 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs rounded-xl border border-indigo-200 transition flex items-center justify-center gap-2 cursor-pointer">
-                                    <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
-                                    <span>Lihat Laporan Keuangan Estimasi (PDF)</span>
-                                </a>
+                                <button type="button" onclick="bukaModalSuratKeputusan()"
+                                        class="w-full py-2.5 sm:py-3 px-4 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition shadow-sm hover:shadow flex items-center justify-center gap-2 cursor-pointer">
+                                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                                    <span>Lihat Keputusan dari CEO</span>
+                                </button>
 
                                 <a href="<?= base_url('dashboard') ?>" 
                                    class="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition text-center block">
@@ -980,6 +965,50 @@
         </div>
     </div>
 
+    <!-- Modal Pop-up Surat Keputusan dari CEO (Responsif Mobile & Desktop) -->
+    <div id="modalSuratKeputusan" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-1.5 sm:p-4 lg:p-6 transition-all">
+        <div class="bg-white rounded-xl sm:rounded-2xl shadow-2xl w-full max-w-5xl h-[92dvh] sm:h-[92vh] flex flex-col overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
+            <!-- Modal Header -->
+            <div class="px-3 sm:px-6 py-2.5 sm:py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2 sm:gap-3 shrink-0">
+                <div class="flex items-center gap-2 sm:gap-2.5 min-w-0">
+                    <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center font-bold shrink-0 shadow-2xs">
+                        <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+                    </div>
+                    <div class="min-w-0">
+                        <h3 class="text-xs sm:text-sm font-extrabold text-slate-900 truncate">Surat Keputusan dari CEO</h3>
+                        <p class="text-[10px] sm:text-[11px] text-slate-500 truncate">
+                            Keputusan Resmi Komite &bull; <?= esc($kredit['nomor_aplikasi'] ?? '') ?>
+                        </p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    <button type="button" onclick="cetakIframeSuratKeputusan()"
+                            class="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 bg-blue-600 hover:bg-blue-700 text-white text-[11px] sm:text-xs font-bold rounded-lg shadow-2xs transition cursor-pointer">
+                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                        <span class="hidden sm:inline">Cetak / Unduh PDF</span>
+                        <span class="sm:hidden">Cetak</span>
+                    </button>
+                    <button type="button" onclick="tutupModalSuratKeputusan()"
+                            class="w-8 h-8 rounded-lg bg-white hover:bg-slate-100 text-slate-500 hover:text-slate-700 flex items-center justify-center transition border border-slate-200 cursor-pointer shadow-2xs" title="Tutup Modal">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                    </button>
+                </div>
+            </div>
+            <!-- Modal Body (Iframe) -->
+            <div class="flex-1 bg-slate-100 relative overflow-hidden flex flex-col">
+                <div id="loadingIframeSuratKeputusan" class="absolute inset-0 bg-white/80 backdrop-blur-xs flex flex-col items-center justify-center z-10 transition-opacity">
+                    <svg class="animate-spin h-8 w-8 text-blue-600 mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                    </svg>
+                    <span class="text-xs font-semibold text-slate-600">Memuat Surat Keputusan...</span>
+                </div>
+                <iframe id="iframeSuratKeputusan" src="" class="w-full h-full border-0 flex-1 bg-white"
+                        onload="document.getElementById('loadingIframeSuratKeputusan').classList.add('hidden')"></iframe>
+            </div>
+        </div>
+    </div>
+
     <!-- Modal Pop-up Hasil Evaluasi AI Per Pilar 5C (Pop-up Interaktif Modern) -->
     <div id="modalDetail5C" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 transition-all">
         <div class="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
@@ -1342,11 +1371,65 @@
             }
         }
 
+        // Buka Pop-up Surat Keputusan dari CEO
+        function bukaModalSuratKeputusan() {
+            const modal  = document.getElementById('modalSuratKeputusan');
+            const iframe = document.getElementById('iframeSuratKeputusan');
+            const urlSK  = '<?= base_url('reviewer/surat-keputusan/' . ($kredit['kredit_id'] ?? 0)) ?>?modal=1';
+            if (iframe && !iframe.getAttribute('src')) {
+                const loader = document.getElementById('loadingIframeSuratKeputusan');
+                if (loader) loader.classList.remove('hidden');
+                iframe.src = urlSK;
+            }
+            if (modal) {
+                modal.classList.remove('hidden');
+                modal.style.display = 'flex';
+                document.body.classList.add('overflow-hidden');
+            }
+        }
+        window.bukaModalSuratKeputusan = bukaModalSuratKeputusan;
+
+        // Tutup Pop-up Surat Keputusan dari CEO
+        function tutupModalSuratKeputusan() {
+            const modal = document.getElementById('modalSuratKeputusan');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.style.display = 'none';
+                document.body.classList.remove('overflow-hidden');
+            }
+        }
+        window.tutupModalSuratKeputusan = tutupModalSuratKeputusan;
+
+        // Cetak / Unduh Surat Keputusan dari Iframe
+        function cetakIframeSuratKeputusan() {
+            const iframe = document.getElementById('iframeSuratKeputusan');
+            const urlSK  = '<?= base_url('reviewer/surat-keputusan/' . ($kredit['kredit_id'] ?? 0)) ?>';
+            if (iframe && iframe.contentWindow) {
+                try {
+                    iframe.contentWindow.focus();
+                    iframe.contentWindow.print();
+                    return;
+                } catch (e) {
+                    console.warn('Iframe SK print error, fallback:', e);
+                }
+            }
+            const w = window.open(urlSK, '_blank');
+            if (w) {
+                w.addEventListener('load', () => {
+                    try { w.focus(); w.print(); } catch (e) {}
+                });
+            } else {
+                window.location.href = urlSK;
+            }
+        }
+        window.cetakIframeSuratKeputusan = cetakIframeSuratKeputusan;
+
         // Tutup pop-up jika menekan tombol Escape atau klik di luar modal
         document.addEventListener('keydown', function(e) {
             if (e.key === 'Escape') {
                 tutupModalLihatAI();
                 tutupModalDetail5C();
+                tutupModalSuratKeputusan();
             }
         });
         document.addEventListener('DOMContentLoaded', function() {
@@ -1360,6 +1443,12 @@
             if (modal5C) {
                 modal5C.addEventListener('click', function(e) {
                     if (e.target === this) tutupModalDetail5C();
+                });
+            }
+            const modalSK = document.getElementById('modalSuratKeputusan');
+            if (modalSK) {
+                modalSK.addEventListener('click', function(e) {
+                    if (e.target === this) tutupModalSuratKeputusan();
                 });
             }
         });

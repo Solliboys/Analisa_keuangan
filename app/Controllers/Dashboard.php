@@ -116,9 +116,6 @@ class Dashboard extends BaseController
 
             $totalPengajuanSaya = count($kreditSaya);
             $totalPlafonSaya    = 0;
-            $draftSaya          = 0;
-            $diajukanSaya       = 0;
-            $disetujuiSaya      = 0;
 
             $statusFinalList = ['Disetujui', 'Disetujui Bersyarat', 'Bersyarat', 'Ditolak', 'Revisi', 'Kembalikan untuk Revisi'];
 
@@ -187,13 +184,13 @@ class Dashboard extends BaseController
                 $k['rekomendasi_ai']       = !empty($an['rekomendasi_keputusan_ai']) ? $an['rekomendasi_keputusan_ai'] : '';
                 $k['rekomendasi_plafon_ai'] = !empty($an['rekomendasi_plafon_ai']) ? (float)$an['rekomendasi_plafon_ai'] : null;
                 $k['analisis_risiko_ai']   = !empty($an['analisis_risiko_ai']) ? $an['analisis_risiko_ai'] : '';
-
-                $st = strtolower($k['status_pengajuan'] ?? '');
-                if ($st === 'draft') $draftSaya++;
-                elseif ($st === 'diajukan') $diajukanSaya++;
-                elseif (strpos($st, 'setuju') !== false || strpos($st, 'bersyarat') !== false) $disetujuiSaya++;
             }
             unset($k);
+
+            $statsSaya     = hitungStatistikStatusKredit($kreditSaya);
+            $draftSaya     = $statsSaya['draft'];
+            $diajukanSaya  = $statsSaya['menunggu'];
+            $disetujuiSaya = $statsSaya['disetujui'];
 
             $data = [
                 'title'               => 'Workspace Account Officer | ' . ($pengaturanSistem['nama_aplikasi'] ?? 'Credit Engine'),
@@ -218,9 +215,6 @@ class Dashboard extends BaseController
 
             $totalPengajuan     = 0;
             $totalPlafon        = 0;
-            $totalDraft         = 0;
-            $totalDiajukan      = 0;
-            $totalDisetujui     = 0;
             $totalSlikChecked   = 0;
             $totalSlikLancar    = 0;
             $totalSlikTunggakan = 0;
@@ -244,10 +238,6 @@ class Dashboard extends BaseController
 
                 foreach ($semuaKredit as &$k) {
                     $totalPlafon += (float)($k['plafon_pengajuan'] ?? 0);
-                    $st = strtolower($k['status_pengajuan'] ?? '');
-                    if ($st === 'draft') $totalDraft++;
-                    elseif ($st === 'diajukan') $totalDiajukan++;
-                    elseif (strpos($st, 'setuju') !== false) $totalDisetujui++;
 
                     // Periksa data fasilitas SLIK dari map preloaded
                     $slikRows = $slikByKredit[$k['kredit_id']] ?? [];
@@ -295,6 +285,8 @@ class Dashboard extends BaseController
                 unset($k);
             }
 
+            $statsSlik = hitungStatistikStatusKredit($semuaKredit);
+
             $data = [
                 'title'               => 'Workspace Petugas SLIK | ' . ($pengaturanSistem['nama_aplikasi'] ?? 'Credit Engine'),
                 'nama_lengkap'        => session()->get('nama_lengkap'),
@@ -302,9 +294,9 @@ class Dashboard extends BaseController
                 'petugas_slik_aktif'  => $petugasSlikAktif,
                 'total_pengajuan'     => $totalPengajuan,
                 'total_plafon'        => $totalPlafon,
-                'total_draft'         => $totalDraft,
-                'total_diajukan'      => $totalDiajukan,
-                'total_disetujui'     => $totalDisetujui,
+                'total_draft'         => $statsSlik['draft'],
+                'total_diajukan'      => $statsSlik['menunggu'],
+                'total_disetujui'     => $statsSlik['disetujui'],
                 'total_slik_checked'  => $totalSlikChecked,
                 'total_slik_lancar'   => $totalSlikLancar,
                 'total_slik_tunggakan'=> $totalSlikTunggakan,
@@ -347,11 +339,6 @@ class Dashboard extends BaseController
             
             $totalPengajuan = count($semuaKredit);
             $totalPlafon    = 0;
-            $totalDraft     = 0;
-            $totalDiajukan  = 0;
-            $totalDisetujui = 0;
-            $totalDitolak   = 0;
-            $totalRevisi    = 0;
 
             // Preload SLIK sekali untuk Reviewer (hilangkan N+1 query)
             $slikByKreditRev = [];
@@ -386,13 +373,6 @@ class Dashboard extends BaseController
                     $k['status_pengajuan'] = $k['status_komite'];
                 }
 
-                $st = strtolower($k['status_pengajuan'] ?? '');
-                if ($st === 'draft') $totalDraft++;
-                elseif ($st === 'diajukan') $totalDiajukan++;
-                elseif (strpos($st, 'setuju') !== false || strpos($st, 'bersyarat') !== false) $totalDisetujui++;
-                elseif (strpos($st, 'tolak') !== false) $totalDitolak++;
-                elseif (strpos($st, 'revisi') !== false) $totalRevisi++;
-
                 // Hubungkan data analisa AI jika ada
                 $k['analisa'] = $mapAnalisa[$k['kredit_id']] ?? null;
 
@@ -426,17 +406,19 @@ class Dashboard extends BaseController
             }
             unset($k);
 
+            $statsRev = hitungStatistikStatusKredit($semuaKredit);
+
             $data = [
                 'title'               => 'Workspace Reviewer & Komite Kredit | ' . ($pengaturanSistem['nama_aplikasi'] ?? 'Credit Engine'),
                 'nama_lengkap'        => session()->get('nama_lengkap'),
                 'jabatan'             => $jabatan,
                 'total_pengajuan'     => $totalPengajuan,
                 'total_plafon'        => $totalPlafon,
-                'total_menunggu'      => $totalDiajukan,
-                'total_disetujui'     => $totalDisetujui,
-                'total_ditolak'       => $totalDitolak,
-                'total_revisi'        => $totalRevisi,
-                'total_draft'         => $totalDraft,
+                'total_menunggu'      => $statsRev['menunggu'],
+                'total_disetujui'     => $statsRev['disetujui'],
+                'total_ditolak'       => $statsRev['ditolak'],
+                'total_revisi'        => $statsRev['revisi'],
+                'total_draft'         => $statsRev['draft'],
                 'daftar_pengajuan'    => $semuaKredit,
                 'pengaturan_sistem'   => $pengaturanSistem
             ];
@@ -474,11 +456,6 @@ class Dashboard extends BaseController
             
             $totalPengajuan = count($semuaKredit);
             $totalPlafon    = 0;
-            $totalDraft     = 0;
-            $totalDiajukan  = 0;
-            $totalDisetujui = 0;
-            $totalDitolak   = 0;
-            $totalRevisi    = 0;
 
             // Preload SLIK sekali untuk CEO (hilangkan N+1 query)
             $slikByKreditCeo = [];
@@ -510,13 +487,6 @@ class Dashboard extends BaseController
                 if (empty($k['status_pengajuan']) && !empty($k['status_komite'])) {
                     $k['status_pengajuan'] = $k['status_komite'];
                 }
-
-                $st = strtolower($k['status_pengajuan'] ?? '');
-                if ($st === 'draft') $totalDraft++;
-                elseif ($st === 'diajukan') $totalDiajukan++;
-                elseif (strpos($st, 'setuju') !== false || strpos($st, 'bersyarat') !== false) $totalDisetujui++;
-                elseif (strpos($st, 'tolak') !== false) $totalDitolak++;
-                elseif (strpos($st, 'revisi') !== false) $totalRevisi++;
 
                 $k['analisa'] = $mapAnalisa[$k['kredit_id']] ?? null;
 
@@ -556,17 +526,19 @@ class Dashboard extends BaseController
                 $recentLogs = [];
             }
 
+            $statsCeo = hitungStatistikStatusKredit($semuaKredit);
+
             $data = [
                 'title'               => 'Executive Command Dashboard | ' . ($pengaturanSistem['nama_aplikasi'] ?? 'Credit Engine'),
                 'nama_lengkap'        => session()->get('nama_lengkap'),
                 'jabatan'             => $jabatan,
                 'total_pengajuan'     => $totalPengajuan,
                 'total_plafon'        => $totalPlafon,
-                'total_menunggu'      => $totalDiajukan,
-                'total_disetujui'     => $totalDisetujui,
-                'total_ditolak'       => $totalDitolak,
-                'total_revisi'        => $totalRevisi,
-                'total_draft'         => $totalDraft,
+                'total_menunggu'      => $statsCeo['menunggu'],
+                'total_disetujui'     => $statsCeo['disetujui'],
+                'total_ditolak'       => $statsCeo['ditolak'],
+                'total_revisi'        => $statsCeo['revisi'],
+                'total_draft'         => $statsCeo['draft'],
                 'daftar_pengajuan'    => $semuaKredit,
                 'recent_logs'         => $recentLogs,
                 'pengaturan_sistem'   => $pengaturanSistem
@@ -893,6 +865,13 @@ class Dashboard extends BaseController
         ]);
     }
 
+    /** Memeriksa apakah jabatan user termasuk peran CEO / Direksi. */
+    private function isCeoRole(?string $jabatan): bool
+    {
+        $role = strtolower(trim((string) $jabatan));
+        return $role !== '' && (strpos($role, 'ceo') !== false || strpos($role, 'direk') !== false);
+    }
+
     public function profil()
     {
         if (!session()->get('logged_in')) {
@@ -908,11 +887,14 @@ class Dashboard extends BaseController
             'logo_aplikasi' => ''
         ];
 
+        $jabatanAktif = $user['jabatan'] ?? session()->get('jabatan');
+
         $data = [
             'title'             => 'Profil Saya | ' . ($pengaturanSistem['nama_aplikasi'] ?? 'Credit Engine'),
             'user'              => $user,
             'nama_lengkap'      => session()->get('nama_lengkap'),
-            'jabatan'           => session()->get('jabatan'),
+            'jabatan'           => $jabatanAktif,
+            'is_ceo'            => $this->isCeoRole($jabatanAktif),
             'pengaturan_sistem' => $pengaturanSistem
         ];
 
@@ -927,6 +909,8 @@ class Dashboard extends BaseController
 
         $userId = session()->get('user_id');
         $userModel = new UserModel();
+        $currUser = $userModel->find($userId);
+        $isCeo = $this->isCeoRole($currUser['jabatan'] ?? session()->get('jabatan'));
 
         $namaLengkap = trim($this->request->getPost('nama_lengkap') ?? '');
         $username    = trim($this->request->getPost('username') ?? '');
@@ -956,37 +940,36 @@ class Dashboard extends BaseController
             $updateData['password'] = password_hash($password, PASSWORD_DEFAULT);
         }
 
-        // Handle status aktif tanda tangan digital
-        $isTtdAktif = $this->request->getPost('is_ttd_aktif') ? 1 : 0;
-        $updateData['is_ttd_aktif'] = $isTtdAktif;
+        // Tanda tangan digital hanya dikelola oleh akun CEO / Direksi
+        if ($isCeo) {
+            $isTtdAktif = $this->request->getPost('is_ttd_aktif') ? 1 : 0;
+            $updateData['is_ttd_aktif'] = $isTtdAktif;
 
-        // Handle hapus tanda tangan digital jika dicentang
-        if ($this->request->getPost('hapus_ttd') == '1') {
-            $currUser = $userModel->find($userId);
-            if (!empty($currUser['ttd_digital']) && file_exists(FCPATH . $currUser['ttd_digital'])) {
-                @unlink(FCPATH . $currUser['ttd_digital']);
+            if ($this->request->getPost('hapus_ttd') == '1') {
+                if (!empty($currUser['ttd_digital']) && file_exists(FCPATH . $currUser['ttd_digital'])) {
+                    @unlink(FCPATH . $currUser['ttd_digital']);
+                }
+                $updateData['ttd_digital']  = null;
+                $updateData['is_ttd_aktif'] = 0;
             }
-            $updateData['ttd_digital']  = null;
-            $updateData['is_ttd_aktif'] = 0;
-        }
 
-        // Handle upload tanda tangan digital baru
-        $ttdFile = $this->request->getFile('ttd_file');
-        if ($ttdFile && $ttdFile->isValid() && !$ttdFile->hasMoved()) {
-            $extTtd = strtolower($ttdFile->getClientExtension() ?: $ttdFile->guessExtension() ?: '');
-            $mimeTtd = $ttdFile->getMimeType();
-            if (!in_array($extTtd, ['jpg', 'jpeg', 'png', 'webp'], true) || strpos((string)$mimeTtd, 'image/') !== 0 || $ttdFile->getSize() > 3 * 1024 * 1024) {
-                return redirect()->to('/profil')->with('error', 'File tanda tangan digital harus berupa gambar JPG/PNG/WEBP maksimal 3 MB.');
-            }
-            $uploadTtdFolder = FCPATH . 'uploads/ttd/';
-            if (!is_dir($uploadTtdFolder)) {
-                mkdir($uploadTtdFolder, 0755, true);
-            }
-            $ttdName = 'ttd_' . $userId . '_' . time() . '_' . bin2hex(random_bytes(3)) . '.' . $extTtd;
-            $ttdFile->move($uploadTtdFolder, $ttdName);
+            $ttdFile = $this->request->getFile('ttd_file');
+            if ($ttdFile && $ttdFile->isValid() && !$ttdFile->hasMoved()) {
+                $extTtd = strtolower($ttdFile->getClientExtension() ?: $ttdFile->guessExtension() ?: '');
+                $mimeTtd = $ttdFile->getMimeType();
+                if (!in_array($extTtd, ['jpg', 'jpeg', 'png', 'webp'], true) || strpos((string)$mimeTtd, 'image/') !== 0 || $ttdFile->getSize() > 3 * 1024 * 1024) {
+                    return redirect()->to('/profil')->with('error', 'File tanda tangan digital harus berupa gambar JPG/PNG/WEBP maksimal 3 MB.');
+                }
+                $uploadTtdFolder = FCPATH . 'uploads/ttd/';
+                if (!is_dir($uploadTtdFolder)) {
+                    mkdir($uploadTtdFolder, 0755, true);
+                }
+                $ttdName = 'ttd_' . $userId . '_' . time() . '_' . bin2hex(random_bytes(3)) . '.' . $extTtd;
+                $ttdFile->move($uploadTtdFolder, $ttdName);
 
-            $updateData['ttd_digital']  = 'uploads/ttd/' . $ttdName;
-            $updateData['is_ttd_aktif'] = 1; // Otomatis aktifkan saat upload TTD baru
+                $updateData['ttd_digital']  = 'uploads/ttd/' . $ttdName;
+                $updateData['is_ttd_aktif'] = 1; // Otomatis aktifkan saat upload TTD baru
+            }
         }
 
         // Handle upload foto profil (dengan validasi ketat ekstensi & MIME gambar)
@@ -1015,8 +998,7 @@ class Dashboard extends BaseController
         $userModel->update($userId, $updateData);
 
         // Jika user yang update profil adalah CEO/Direktur, sinkronisasi nama_direktur di pengaturan_sistem
-        $userJabatan = strtolower($user['jabatan'] ?? session()->get('jabatan') ?? '');
-        if (strpos($userJabatan, 'ceo') !== false || strpos($userJabatan, 'direk') !== false) {
+        if ($isCeo) {
             \Config\Database::connect()->table('pengaturan_sistem')->where('id', 1)->update(['nama_direktur' => $namaLengkap]);
         }
 

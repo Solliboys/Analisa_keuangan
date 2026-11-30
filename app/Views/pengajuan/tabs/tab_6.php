@@ -191,12 +191,6 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
                 <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4v16m8-8H4"></path></svg>
                 <span>Tambah SLIK</span>
             </button>
-            <?php if ($petugasSlikAktif === 1): ?>
-                <button type="button" onclick="konfirmasiKirimPengajuanKePetugasSlik()" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap shadow-xs" title="Ajukan / Kirim permohonan SLIK ke antrean kerja Petugas SLIK OJK">
-                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>
-                    <span id="textBtnKirimSlikHeader"><?= ($statusSlikVal === 'Menunggu Pengecekan') ? 'Antrean Petugas SLIK' : 'Ajukan ke Petugas SLIK' ?></span>
-                </button>
-            <?php endif; ?>
             <?php if ($canEditSlik): ?>
                 <button type="button" onclick="exportTxtPermohonanSlik()" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap" title="Export Berkas TXT Permohonan SLIK OJK (Otomatis dari data terpilih)">
                     <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>

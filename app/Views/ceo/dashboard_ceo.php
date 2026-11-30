@@ -64,7 +64,7 @@
     <header class="bg-white border-t-2 border-t-blue-700 border-b border-slate-200 sticky top-0 z-30">
         <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex justify-between h-15 sm:h-16 items-center gap-3">
-                <a href="<?= base_url('dashboard') ?>" class="flex items-center gap-2.5 min-w-0">
+                <div class="flex items-center gap-2.5 min-w-0 select-none">
                     <img src="<?= base_url($logoWeb) ?>"
                          alt="<?= esc($namaWeb) ?>"
                          class="w-8 h-8 object-contain shrink-0">
@@ -72,7 +72,7 @@
                         <span class="text-sm sm:text-[15px] font-bold text-slate-950 tracking-tight block truncate"><?= esc($namaWeb) ?></span>
                         <span class="text-[11px] block text-slate-500 font-medium truncate"><?= esc($namaLembaga) ?></span>
                     </div>
-                </a>
+                </div>
 
                 <div class="flex items-center gap-3">
                     <div class="text-right hidden sm:block">
@@ -164,12 +164,12 @@
                 </div>
             </div>
 
-            <!-- Card 2: Menunggu Review -->
+            <!-- Card 2: Menunggu Keputusan -->
             <div class="bg-gradient-to-br from-blue-50/80 via-white to-blue-50/40 rounded-2xl p-5 border border-blue-200/90 shadow-sm shadow-blue-500/5 hover:shadow-md hover:border-blue-300 transition-all duration-200 relative overflow-hidden group">
                 <div class="flex items-center justify-between gap-3">
                     <span class="text-[11px] font-bold text-blue-700 uppercase tracking-wider flex items-center gap-1.5">
                         <span class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
-                        <span>Menunggu Review</span>
+                        <span>Menunggu Keputusan</span>
                     </span>
                     <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-blue-500/20 group-hover:scale-105 transition-transform">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
@@ -263,8 +263,10 @@
                         <select id="filterStatus" onchange="filterTabelPengajuan()"
                                 class="w-full h-9 appearance-none pl-3 pr-8 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-700/10 focus:border-blue-700 transition cursor-pointer">
                             <option value="semua">Semua Status</option>
-                            <option value="diajukan">Menunggu Review</option>
+                            <option value="diajukan">Diajukan</option>
+                            <option value="menunggu_ceo">Menunggu CEO</option>
                             <option value="disetujui">Disetujui</option>
+                            <option value="bersyarat">Bersyarat</option>
                             <option value="revisi">Perlu Revisi</option>
                             <option value="ditolak">Ditolak</option>
                         </select>
@@ -285,29 +287,7 @@
             </div>
 
             <?php
-                $getStatusInfo = function($row) {
-                    $rawStatus = trim($row['status_pengajuan'] ?? '');
-                    if (empty($rawStatus) && !empty($row['status_komite'])) {
-                        $rawStatus = trim($row['status_komite']);
-                    }
-                    if (empty($rawStatus)) {
-                        $rawStatus = 'Draft';
-                    }
-                    $st = strtolower($rawStatus);
-
-                    if (strpos($st, 'bersyarat') !== false) {
-                        return ['key' => 'bersyarat', 'badge' => 'bg-amber-50 text-amber-800 border-amber-200', 'dot' => 'bg-amber-500', 'label' => 'Bersyarat'];
-                    } elseif ($st === 'disetujui' || strpos($st, 'setuju') !== false) {
-                        return ['key' => 'disetujui', 'badge' => 'bg-emerald-50 text-emerald-700 border-emerald-200', 'dot' => 'bg-emerald-600', 'label' => 'Disetujui'];
-                    } elseif ($st === 'ditolak' || strpos($st, 'tolak') !== false) {
-                        return ['key' => 'ditolak', 'badge' => 'bg-rose-50 text-rose-700 border-rose-200', 'dot' => 'bg-rose-600', 'label' => 'Ditolak'];
-                    } elseif ($st === 'revisi' || strpos($st, 'revisi') !== false) {
-                        return ['key' => 'revisi', 'badge' => 'bg-purple-50 text-purple-700 border-purple-200', 'dot' => 'bg-purple-600', 'label' => 'Perlu Revisi'];
-                    } elseif ($st === 'diajukan') {
-                        return ['key' => 'diajukan', 'badge' => 'bg-blue-50 text-blue-700 border-blue-200', 'dot' => 'bg-blue-700', 'label' => 'Diajukan'];
-                    }
-                    return ['key' => 'draft', 'badge' => 'bg-slate-100 text-slate-600 border-slate-200', 'dot' => 'bg-slate-400', 'label' => 'Draft'];
-                };
+                $getStatusInfo = static fn($row) => getStatusPengajuanMeta($row);
 
                 $getSlikInfo = function($row) {
                     $slikStatus = $row['status_slik'] ?? 'Belum Terbit';

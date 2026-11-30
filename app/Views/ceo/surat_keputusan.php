@@ -33,18 +33,28 @@
             }
         }
         @media (max-width: 640px) {
+            body {
+                overflow-x: hidden;
+            }
             .surat-page-card {
                 margin: 4px auto !important;
-                border-radius: 12px !important;
+                min-height: auto !important;
+                border-radius: 10px !important;
                 box-shadow: 0 1px 4px rgba(0,0,0,0.08) !important;
+                overflow-wrap: anywhere;
+                word-break: break-word;
             }
             .surat-kop-wrap {
-                padding: 16px 14px 12px 14px !important;
+                padding: 14px 12px 10px 12px !important;
             }
             .surat-kop-inner {
                 flex-direction: column !important;
                 align-items: flex-start !important;
-                gap: 12px !important;
+                gap: 10px !important;
+            }
+            .surat-kop-inner img {
+                height: 42px !important;
+                max-width: 72px !important;
             }
             .surat-kop-kontak {
                 text-align: left !important;
@@ -54,30 +64,31 @@
                 width: 100%;
             }
             .surat-body-wrap {
-                padding: 18px 14px !important;
-                font-size: 10.5pt !important;
+                padding: 16px 12px !important;
+                font-size: 10pt !important;
             }
             .surat-box-content {
                 padding: 12px 10px !important;
+                margin-bottom: 14px !important;
             }
             .surat-col-label {
-                width: 120px !important;
-                font-size: 9.5pt !important;
+                width: 108px !important;
+                font-size: 9pt !important;
             }
             .surat-col-val {
-                font-size: 9.5pt !important;
+                font-size: 9pt !important;
             }
             .surat-ttd-row {
                 flex-direction: column !important;
                 align-items: center !important;
-                gap: 28px !important;
+                gap: 24px !important;
             }
             .surat-ttd-col {
                 min-width: 100% !important;
                 width: 100% !important;
             }
             .surat-footer-wrap {
-                padding: 10px 14px !important;
+                padding: 10px 12px !important;
                 flex-direction: column !important;
                 gap: 6px !important;
                 text-align: center !important;
@@ -196,9 +207,11 @@
     }
 
     // Agunan
-    $agunanList = $agunan ?? [];
+    $agunanList  = $agunan ?? [];
+    $isModalMode = (service('request')->getGet('modal') === '1');
 ?>
 
+<?php if (!$isModalMode): ?>
 <!-- Toolbar No-Print -->
 <div class="no-print sticky top-0 z-50 bg-slate-800 border-b border-slate-700 shadow-lg">
     <div class="max-w-5xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2.5">
@@ -234,6 +247,7 @@
         </div>
     </div>
 </div>
+<?php endif; ?>
 
 <!-- Halaman Surat (A4 / Mobile Responsif) -->
 <div class="w-full max-w-[794px] mx-auto my-2 sm:my-8 px-1 sm:px-0 no-print:shadow-2xl print-page">

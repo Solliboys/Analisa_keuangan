@@ -58,7 +58,9 @@ if (typeof tailwind !== 'undefined') {
  */
 function toggleMobileMenu(force) {
   const menu = document.getElementById('mobileMenu');
-  const icon = document.getElementById('mobileMenuIcon');
+  const iconOpen = document.getElementById('mobileMenuIconOpen');
+  const iconClose = document.getElementById('mobileMenuIconClose');
+  const iconFallback = document.getElementById('mobileMenuIcon');
   if (!menu) return;
 
   const isCurrentlyHidden = menu.classList.contains('hidden');
@@ -66,10 +68,14 @@ function toggleMobileMenu(force) {
 
   if (shouldShow) {
     menu.classList.remove('hidden');
-    if (icon) icon.textContent = 'close';
+    if (iconOpen) iconOpen.classList.add('hidden');
+    if (iconClose) iconClose.classList.remove('hidden');
+    if (iconFallback) iconFallback.textContent = 'close';
   } else {
     menu.classList.add('hidden');
-    if (icon) icon.textContent = 'menu';
+    if (iconOpen) iconOpen.classList.remove('hidden');
+    if (iconClose) iconClose.classList.add('hidden');
+    if (iconFallback) iconFallback.textContent = 'menu';
   }
 }
 

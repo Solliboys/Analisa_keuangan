@@ -4199,6 +4199,44 @@ function initDaftarHpp() {
 }
 window.initDaftarHpp = initDaftarHpp;
 
+function buildNominalKeuanganRowHtml({
+    rowBorderClass,
+    nominalInputClass,
+    namaVal,
+    nomStr,
+    placeholder,
+    deleteTitle,
+    onNamaInput,
+    onNomInput,
+    onDelete
+}) {
+    return `
+        <div class="flex flex-col sm:flex-row sm:items-center gap-2 p-2.5 sm:p-2 bg-white border ${rowBorderClass} rounded-xl shadow-2xs transition">
+            <div class="w-full sm:flex-1 sm:min-w-0 border-b border-slate-100 sm:border-b-0 pb-1.5 sm:pb-0">
+                <input type="text" value="${namaVal}"
+                       placeholder="${placeholder}"
+                       class="w-full text-xs font-semibold text-slate-800 border-0 bg-transparent px-1 sm:px-2 py-1 focus:ring-0 placeholder:text-slate-400 placeholder:font-normal focus:outline-none"
+                       oninput="${onNamaInput}">
+            </div>
+            <div class="flex items-center gap-2 w-full sm:w-auto shrink-0">
+                <div class="flex-1 sm:w-44 min-w-0">
+                    <div class="relative flex items-center">
+                        <span class="absolute left-2.5 text-[10px] font-bold text-slate-400 select-none">Rp</span>
+                        <input type="text" value="${nomStr}"
+                               placeholder="0"
+                               class="w-full text-xs font-bold text-slate-800 text-right border rounded-lg pl-7 pr-2.5 py-1.5 focus:bg-white focus:ring-1 transition rupiah-input ${nominalInputClass}"
+                               oninput="${onNomInput}">
+                    </div>
+                </div>
+                <button type="button" onclick="${onDelete}" title="${deleteTitle}"
+                        class="w-8 h-8 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 flex items-center justify-center border border-slate-200 hover:border-rose-200 transition shrink-0 cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                </button>
+            </div>
+        </div>
+    `;
+}
+
 function renderListHpp() {
     window.daftarHpp = daftarHpp;
     const containerAll = document.getElementById('containerHppDinamis');
@@ -4223,54 +4261,30 @@ function renderListHpp() {
 
             if (isAset) {
                 countAset++;
-                htmlAset += `
-                    <div class="flex items-center gap-2 p-2 bg-white border border-emerald-200 rounded-xl shadow-2xs hover:border-emerald-300 transition">
-                        <div class="flex-1 min-w-0">
-                            <input type="text" value="${safeNama}" 
-                                   placeholder="Nama Aset / Peralatan (cth: Mesin Produksi, Mobil Operasional, Komputer)" 
-                                   class="w-full text-xs font-semibold text-slate-800 border-0 bg-transparent px-2 py-1 focus:ring-0 placeholder:text-slate-400 placeholder:font-normal focus:outline-none"
-                                   oninput="updateItemHpp(${index}, 'nama', this.value)">
-                        </div>
-                        <div class="w-32 sm:w-44 shrink-0">
-                            <div class="relative flex items-center">
-                                <span class="absolute left-2.5 text-[10px] font-bold text-slate-400 select-none">Rp</span>
-                                <input type="text" value="${nomStr}" 
-                                       placeholder="0" 
-                                       class="w-full text-xs font-bold text-slate-800 text-right border border-emerald-200 rounded-lg pl-7 pr-2.5 py-1.5 bg-emerald-50/30 focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-100 transition rupiah-input"
-                                       oninput="formatRupiah(this); updateItemHpp(${index}, 'nominal', this.value)">
-                            </div>
-                        </div>
-                        <button type="button" onclick="hapusHpp(${index})" title="Hapus aset ini" 
-                                class="w-8 h-8 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 flex items-center justify-center border border-slate-200 hover:border-rose-200 transition shrink-0 cursor-pointer">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                        </button>
-                    </div>
-                `;
+                htmlAset += buildNominalKeuanganRowHtml({
+                    rowBorderClass: 'border-emerald-200 hover:border-emerald-300',
+                    nominalInputClass: 'border-emerald-200 bg-emerald-50/30 focus:border-emerald-500 focus:ring-emerald-100',
+                    namaVal: safeNama,
+                    nomStr: nomStr,
+                    placeholder: 'Nama Aset / Peralatan (cth: Mesin Produksi, Mobil Operasional, Komputer)',
+                    deleteTitle: 'Hapus aset ini',
+                    onNamaInput: `updateItemHpp(${index}, 'nama', this.value)`,
+                    onNomInput: `formatRupiah(this); updateItemHpp(${index}, 'nominal', this.value)`,
+                    onDelete: `hapusHpp(${index})`
+                });
             } else {
                 countHpp++;
-                htmlHpp += `
-                    <div class="flex items-center gap-2 p-2 bg-white border border-rose-200 rounded-xl shadow-2xs hover:border-rose-300 transition">
-                        <div class="flex-1 min-w-0">
-                            <input type="text" value="${safeNama}" 
-                                   placeholder="Keterangan HPP (cth: Kulakan Barang Dagang, Pembelian Bahan Baku)" 
-                                   class="w-full text-xs font-semibold text-slate-800 border-0 bg-transparent px-2 py-1 focus:ring-0 placeholder:text-slate-400 placeholder:font-normal focus:outline-none"
-                                   oninput="updateItemHpp(${index}, 'nama', this.value)">
-                        </div>
-                        <div class="w-32 sm:w-44 shrink-0">
-                            <div class="relative flex items-center">
-                                <span class="absolute left-2.5 text-[10px] font-bold text-slate-400 select-none">Rp</span>
-                                <input type="text" value="${nomStr}" 
-                                       placeholder="0" 
-                                       class="w-full text-xs font-bold text-slate-800 text-right border border-rose-200 rounded-lg pl-7 pr-2.5 py-1.5 bg-rose-50/30 focus:bg-white focus:border-rose-500 focus:ring-1 focus:ring-rose-100 transition rupiah-input"
-                                       oninput="formatRupiah(this); updateItemHpp(${index}, 'nominal', this.value)">
-                            </div>
-                        </div>
-                        <button type="button" onclick="hapusHpp(${index})" title="Hapus HPP ini" 
-                                class="w-8 h-8 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 flex items-center justify-center border border-slate-200 hover:border-rose-200 transition shrink-0 cursor-pointer">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                        </button>
-                    </div>
-                `;
+                htmlHpp += buildNominalKeuanganRowHtml({
+                    rowBorderClass: 'border-rose-200 hover:border-rose-300',
+                    nominalInputClass: 'border-rose-200 bg-rose-50/30 focus:border-rose-500 focus:ring-rose-100',
+                    namaVal: safeNama,
+                    nomStr: nomStr,
+                    placeholder: 'Keterangan HPP (cth: Kulakan Barang Dagang, Pembelian Bahan Baku)',
+                    deleteTitle: 'Hapus HPP ini',
+                    onNamaInput: `updateItemHpp(${index}, 'nama', this.value)`,
+                    onNomInput: `formatRupiah(this); updateItemHpp(${index}, 'nominal', this.value)`,
+                    onDelete: `hapusHpp(${index})`
+                });
             }
         });
 
@@ -4555,33 +4569,17 @@ function renderListPendapatan() {
             const safeNama = (item.nama || '').replace(/"/g, '&quot;');
             const nomVal = parseNominal(item.nominal);
             const nomStr = nomVal > 0 ? nomVal.toLocaleString('id-ID') : '';
-            const deleteBtnHtml = `
-                <button type="button" onclick="hapusPendapatan(${index})" title="Hapus pendapatan ini" 
-                        class="w-8 h-8 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 flex items-center justify-center border border-slate-200 hover:border-rose-200 transition shrink-0 cursor-pointer">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                </button>
-            `;
-
-            html += `
-                <div class="flex items-center gap-2 p-2 bg-white border border-blue-200 rounded-xl shadow-2xs hover:border-blue-300 transition">
-                    <div class="flex-1 min-w-0">
-                        <input type="text" value="${safeNama}" 
-                               placeholder="${isBU ? 'Sumber Pendapatan (misal: Omset Penjualan Utama, Jasa / Proyek)' : 'Nama pendapatan (cth: Gaji Pokok, Bonus, Lembur)'}" 
-                               class="w-full text-xs font-semibold text-slate-800 border-0 bg-transparent px-2 py-1 focus:ring-0 placeholder:text-slate-400 placeholder:font-normal focus:outline-none"
-                               oninput="updateItemPendapatan(${index}, 'nama', this.value)">
-                    </div>
-                    <div class="w-32 sm:w-44 shrink-0">
-                        <div class="relative flex items-center">
-                            <span class="absolute left-2.5 text-[10px] font-bold text-slate-400 select-none">Rp</span>
-                            <input type="text" value="${nomStr}" 
-                                   placeholder="0" 
-                                   class="w-full text-xs font-bold text-slate-800 text-right border border-blue-200 rounded-lg pl-7 pr-2.5 py-1.5 bg-blue-50/30 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-100 transition rupiah-input"
-                                   oninput="formatRupiah(this); updateItemPendapatan(${index}, 'nominal', this.value)">
-                        </div>
-                    </div>
-                    ${deleteBtnHtml}
-                </div>
-            `;
+            html += buildNominalKeuanganRowHtml({
+                rowBorderClass: 'border-blue-200 hover:border-blue-300',
+                nominalInputClass: 'border-blue-200 bg-blue-50/30 focus:border-blue-500 focus:ring-blue-100',
+                namaVal: safeNama,
+                nomStr: nomStr,
+                placeholder: isBU ? 'Sumber Pendapatan (misal: Omset Penjualan Utama, Jasa / Proyek)' : 'Nama pendapatan (cth: Gaji Pokok, Bonus, Lembur)',
+                deleteTitle: 'Hapus pendapatan ini',
+                onNamaInput: `updateItemPendapatan(${index}, 'nama', this.value)`,
+                onNomInput: `formatRupiah(this); updateItemPendapatan(${index}, 'nominal', this.value)`,
+                onDelete: `hapusPendapatan(${index})`
+            });
         });
         container.innerHTML = html;
     }
@@ -4728,29 +4726,17 @@ function renderListBebanLain() {
             const safeNama = (item.nama || '').replace(/"/g, '&quot;');
             const nomVal = parseNominal(item.nominal);
             const nomStr = nomVal > 0 ? nomVal.toLocaleString('id-ID') : '';
-            html += `
-                <div class="flex items-center gap-2 p-2 bg-white border ${isBU ? 'border-rose-200 hover:border-rose-300' : 'border-slate-200 hover:border-blue-200'} rounded-xl shadow-2xs transition">
-                    <div class="flex-1 min-w-0">
-                        <input type="text" value="${safeNama}" 
-                               placeholder="${isBU ? 'Keterangan pengeluaran rutin (cth: Gaji Karyawan, Sewa Kantor, Listrik/Air, Logistik)' : 'Keterangan pengeluaran / beban (cth: Kebutuhan Rumah Tangga, Biaya Sekolah, dll)'}" 
-                               class="w-full text-xs font-semibold text-slate-800 border-0 bg-transparent px-2 py-1 focus:ring-0 placeholder:text-slate-400 placeholder:font-normal focus:outline-none"
-                               oninput="updateItemBebanLain(${index}, 'nama', this.value)">
-                    </div>
-                    <div class="w-32 sm:w-44 shrink-0">
-                        <div class="relative flex items-center">
-                            <span class="absolute left-2.5 text-[10px] font-bold text-slate-400 select-none">Rp</span>
-                            <input type="text" value="${nomStr}" 
-                                   placeholder="0" 
-                                   class="w-full text-xs font-bold text-slate-800 text-right border ${isBU ? 'border-rose-200 bg-rose-50/30 focus:border-rose-500 focus:ring-rose-100' : 'border-slate-200 bg-slate-50/70 focus:border-blue-500 focus:ring-blue-100'} rounded-lg pl-7 pr-2.5 py-1.5 focus:bg-white focus:ring-1 transition rupiah-input"
-                                   oninput="formatRupiah(this); updateItemBebanLain(${index}, 'nominal', this.value)">
-                        </div>
-                    </div>
-                    <button type="button" onclick="hapusBebanLain(${index})" title="Hapus pengeluaran ini" 
-                            class="w-8 h-8 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 flex items-center justify-center border border-slate-200 hover:border-rose-200 transition shrink-0 cursor-pointer">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                    </button>
-                </div>
-            `;
+            html += buildNominalKeuanganRowHtml({
+                rowBorderClass: isBU ? 'border-rose-200 hover:border-rose-300' : 'border-slate-200 hover:border-blue-200',
+                nominalInputClass: isBU ? 'border-rose-200 bg-rose-50/30 focus:border-rose-500 focus:ring-rose-100' : 'border-slate-200 bg-slate-50/70 focus:border-blue-500 focus:ring-blue-100',
+                namaVal: safeNama,
+                nomStr: nomStr,
+                placeholder: isBU ? 'Keterangan pengeluaran rutin (cth: Gaji Karyawan, Sewa Kantor, Listrik/Air, Logistik)' : 'Keterangan pengeluaran / beban (cth: Kebutuhan Rumah Tangga, Biaya Sekolah, dll)',
+                deleteTitle: 'Hapus pengeluaran ini',
+                onNamaInput: `updateItemBebanLain(${index}, 'nama', this.value)`,
+                onNomInput: `formatRupiah(this); updateItemBebanLain(${index}, 'nominal', this.value)`,
+                onDelete: `hapusBebanLain(${index})`
+            });
         });
         container.innerHTML = html;
     }
@@ -4873,48 +4859,48 @@ function renderListUtang() {
             const cicilanVal = parseNominal(item.cicilan_bulanan);
 
             html += `
-                <div class="item-utang-row p-3 bg-white border border-rose-200/90 hover:border-rose-300 rounded-xl shadow-2xs space-y-2 transition" data-utang-index="${index}">
-                    <div class="flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-1.5 flex-1">
+                <div class="item-utang-row p-3 bg-white border border-rose-200/90 hover:border-rose-300 rounded-xl shadow-2xs space-y-2.5 sm:space-y-2 transition" data-utang-index="${index}">
+                    <div class="flex items-start sm:items-center justify-between gap-2">
+                        <div class="flex flex-wrap sm:flex-nowrap items-center gap-1.5 flex-1 min-w-0">
                             ${isSlik ? '<span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[9px] font-bold border border-blue-200 shrink-0">SLIK OJK</span>' : ''}
                             <input type="text" value="${safeNama}" 
                                    placeholder="Nama Bank / Lembaga Kreditur (cth: Bank Mandiri, BRI, Leasing, dll)" 
-                                   class="flex-1 text-xs font-bold text-slate-800 border-0 bg-transparent px-1 focus:ring-0 placeholder:text-slate-400 focus:outline-none" 
+                                   class="w-full flex-1 min-w-0 text-xs font-bold text-slate-800 border-0 bg-transparent px-1 focus:ring-0 placeholder:text-slate-400 focus:outline-none" 
                                    oninput="updateItemUtang(${index}, 'nama', this.value)">
                         </div>
-                        <button type="button" onclick="hapusUtang(${index})" title="Hapus hutang ini" class="w-6 h-6 flex items-center justify-center text-slate-300 hover:text-rose-600 rounded transition cursor-pointer">
+                        <button type="button" onclick="hapusUtang(${index})" title="Hapus hutang ini" class="w-7 h-7 flex items-center justify-center text-rose-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer shrink-0">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                         </button>
                     </div>
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-slate-100 text-[11px]">
-                        <div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-2 pt-2 border-t border-slate-100 text-[11px]">
+                        <div class="col-span-2 sm:col-span-1">
                             <label class="block text-[10px] text-slate-400 font-semibold uppercase">Plafon Pinjaman</label>
                             <div class="relative flex items-center mt-0.5">
                                 <span class="absolute left-2 text-[10px] font-bold text-slate-400 select-none">Rp</span>
                                 <input type="text" value="${plafonStr}" placeholder="0" 
-                                       class="w-full font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg pl-6 pr-2 py-1 text-right focus:bg-white focus:outline-none rupiah-input" 
+                                       class="w-full font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg pl-6 pr-2 py-1.5 sm:py-1 text-right focus:bg-white focus:outline-none rupiah-input" 
                                        oninput="formatRupiah(this); updateItemUtang(${index}, 'plafon', this.value)">
                             </div>
                             ${bakiDebetVal > 0 ? `<div class="text-[9px] text-slate-500 mt-0.5 font-medium">Baki Debet: <strong class="text-slate-700">Rp ${bakiDebetStr}</strong></div>` : ''}
                         </div>
-                        <div>
+                        <div class="col-span-1">
                             <label class="block text-[10px] text-slate-400 font-semibold uppercase">Bunga (% / thn)</label>
                             <input type="number" step="0.1" min="0" value="${bungaVal}" placeholder="10" 
-                                    class="w-full mt-0.5 font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-right focus:bg-white focus:outline-none" 
+                                    class="w-full mt-0.5 font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 sm:py-1 text-right focus:bg-white focus:outline-none" 
                                     oninput="updateItemUtang(${index}, 'bunga', this.value)">
                         </div>
-                        <div>
-                            <label class="block text-[10px] text-slate-400 font-semibold uppercase flex items-center justify-between">
+                        <div class="col-span-1">
+                            <label class="block text-[10px] text-slate-400 font-semibold uppercase flex items-center justify-between gap-1">
                                 <span>Tenor (Bulan)</span>
-                                <span id="utang_tenor_tahun_label_${index}" class="text-[9px] text-blue-600 font-bold lowercase">= ${tenorTahun} thn</span>
+                                <span id="utang_tenor_tahun_label_${index}" class="text-[9px] text-blue-600 font-bold lowercase whitespace-nowrap">= ${tenorTahun} thn</span>
                             </label>
                             <input type="number" step="1" min="1" value="${tenorBulan}" placeholder="36" 
-                                    class="w-full mt-0.5 font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-right focus:bg-white focus:outline-none" 
+                                    class="w-full mt-0.5 font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 sm:py-1 text-right focus:bg-white focus:outline-none" 
                                     oninput="updateItemUtang(${index}, 'tenor_bulan', this.value)">
                         </div>
-                        <div>
+                        <div class="col-span-2 sm:col-span-1">
                             <label class="block text-[10px] text-rose-500 font-bold uppercase">Cicilan / Bulan</label>
-                            <div id="utang_cicilan_label_${index}" class="utang-cicilan-label mt-0.5 font-extrabold text-rose-700 bg-rose-50/80 border border-rose-200 rounded-lg px-2 py-1 text-right truncate" title="${formatRupiahString(cicilanVal)}">
+                            <div id="utang_cicilan_label_${index}" class="utang-cicilan-label mt-0.5 font-extrabold text-rose-700 bg-rose-50/80 border border-rose-200 rounded-lg px-2 py-1.5 sm:py-1 text-right truncate" title="${formatRupiahString(cicilanVal)}">
                                 ${formatRupiahString(cicilanVal)}
                             </div>
                         </div>

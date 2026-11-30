@@ -18,44 +18,44 @@ if (!function_exists('badgeSumberData')) {
     }
 }
 ?>
-<div id="tab-laporan" class="tab-panel bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden">
+<div id="tab-laporan" class="tab-panel bg-white rounded-2xl sm:rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden">
 
     <!-- ============================================================
          HEADER LAPORAN KEUANGAN
          ============================================================ -->
-    <div class="px-6 sm:px-8 pt-6 sm:pt-8 pb-4 border-b border-slate-100">
+    <div class="px-4 sm:px-8 pt-5 sm:pt-8 pb-4 border-b border-slate-100">
         <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-            <div>
+            <div class="min-w-0">
                 <h2 class="text-base sm:text-lg font-bold text-slate-900 tracking-tight">Laporan Keuangan Lengkap</h2>
-                <p class="text-[12px] text-slate-500 mt-1 max-w-xl">
+                <p class="text-[11px] sm:text-[12px] text-slate-500 mt-1 max-w-xl leading-relaxed">
                     Ringkasan lengkap hasil analisa pengajuan: profil usaha, pinjaman bank (SLIK), mutasi rekening, jaminan (agunan), serta Data Keuangan, Neraca, dan Arus Kas.
                 </p>
             </div>
-            <div class="flex items-center gap-2 flex-wrap relative">
-                <span class="px-3 py-1 rounded-full text-[11px] font-bold text-blue-700 bg-blue-100">Badan Usaha</span>
+            <div class="flex items-center gap-2 flex-wrap relative w-full sm:w-auto shrink-0">
+                <span class="px-3 py-1 rounded-full text-[11px] font-bold text-blue-700 bg-blue-100 whitespace-nowrap">Badan Usaha</span>
 
                 <!-- BUTTON HITUNG ULANG -->
                 <button type="button" onclick="generateLaporanKeuangan()"
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition cursor-pointer whitespace-nowrap">
+                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
                     <span>Hitung Ulang</span>
                 </button>
 
                 <!-- DROPDOWN UNDUH LAPORAN -->
                 <div class="relative inline-block text-left" id="wrapperDropdownUnduh">
                     <button type="button" id="btnDropdownUnduh" onclick="toggleDropdownUnduh(event)"
-                            class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 transition shadow-2xs">
-                        <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            class="inline-flex items-center justify-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 transition shadow-2xs cursor-pointer whitespace-nowrap">
+                        <svg class="w-4 h-4 text-white shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
                         </svg>
                         <span>Unduh Laporan</span>
-                        <svg id="chevronUnduh" class="w-3.5 h-3.5 text-white transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg id="chevronUnduh" class="w-3.5 h-3.5 text-white transition-transform duration-200 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/>
                         </svg>
                     </button>
 
                     <!-- Dropdown Menu Card -->
-                    <div id="menuDropdownUnduh" class="hidden absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-slate-200/90 py-2.5 z-50">
+                    <div id="menuDropdownUnduh" class="hidden absolute left-0 sm:left-auto sm:right-0 mt-2 w-[min(18rem,calc(100vw-3rem))] sm:w-72 bg-white rounded-2xl shadow-xl border border-slate-200/90 py-2.5 z-50">
                         <!-- Header -->
                         <div class="px-4 py-1.5 text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">
                             FORMAT DOKUMEN
@@ -63,60 +63,60 @@ if (!function_exists('badgeSumberData')) {
 
                         <!-- Item 1: Unduh Laporan Lengkap (PDF) -->
                         <button type="button" onclick="unduhLaporanPDF('semua')"
-                                class="w-full text-left px-4 py-2 hover:bg-slate-50 flex items-center justify-between transition group">
+                                class="w-full text-left px-4 py-2 hover:bg-slate-50 flex items-center justify-between gap-2 transition group">
                             <div class="flex items-center gap-2.5 min-w-0">
                                 <div class="w-6 h-6 rounded flex items-center justify-center text-rose-600 shrink-0 border border-rose-200 bg-rose-50/50">
                                     <span class="text-[9px] font-black text-rose-600">PDF</span>
                                 </div>
                                 <div class="min-w-0">
                                     <div class="text-xs font-bold text-slate-800 leading-tight">Unduh Laporan Lengkap (PDF)</div>
-                                    <div class="text-[10px] text-slate-400">Rangkuman semua tahap (Profil, SLIK, Rekening, Jaminan, LapKeu)</div>
+                                    <div class="text-[10px] text-slate-400 leading-snug">Rangkuman semua tahap (Profil, SLIK, Rekening, Jaminan, LapKeu)</div>
                                 </div>
                             </div>
-                            <span class="px-2 py-0.5 rounded text-[10px] font-bold text-rose-700 bg-rose-100">PDF</span>
+                            <span class="px-2 py-0.5 rounded text-[10px] font-bold text-rose-700 bg-rose-100 shrink-0">PDF</span>
                         </button>
 
                         <!-- Item 2: Unduh Laba Rugi (PDF) -->
                         <button type="button" onclick="unduhLaporanPDF('lr')"
-                                class="w-full text-left px-4 py-2 hover:bg-slate-50 flex items-center justify-between transition group">
+                                class="w-full text-left px-4 py-2 hover:bg-slate-50 flex items-center justify-between gap-2 transition group">
                             <div class="flex items-center gap-2.5 min-w-0">
                                 <svg class="w-5 h-5 text-rose-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
                                 </svg>
                                 <span class="text-xs font-bold text-slate-800">Unduh Data Keuangan (PDF)</span>
                             </div>
-                            <span id="badgeUnduhLR" class="px-2 py-0.5 rounded text-[10px] font-bold text-blue-700 bg-blue-100">Aktif</span>
+                            <span id="badgeUnduhLR" class="px-2 py-0.5 rounded text-[10px] font-bold text-blue-700 bg-blue-100 shrink-0">Aktif</span>
                         </button>
 
                         <!-- Item 3: Unduh Neraca (PDF) -->
                         <button type="button" onclick="unduhLaporanPDF('nr')"
-                                class="w-full text-left px-4 py-2 hover:bg-slate-50 flex items-center justify-between transition group">
+                                class="w-full text-left px-4 py-2 hover:bg-slate-50 flex items-center justify-between gap-2 transition group">
                             <div class="flex items-center gap-2.5 min-w-0">
                                 <svg class="w-5 h-5 text-rose-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
                                 </svg>
                                 <span class="text-xs font-bold text-slate-800">Unduh Neraca (PDF)</span>
                             </div>
-                            <span id="badgeUnduhNR" class="text-[10px] text-slate-400 font-semibold">.pdf</span>
+                            <span id="badgeUnduhNR" class="text-[10px] text-slate-400 font-semibold shrink-0">.pdf</span>
                         </button>
 
                         <!-- Item 4: Unduh Arus Kas (PDF) -->
                         <button type="button" onclick="unduhLaporanPDF('ak')"
-                                class="w-full text-left px-4 py-2 hover:bg-slate-50 flex items-center justify-between transition group">
+                                class="w-full text-left px-4 py-2 hover:bg-slate-50 flex items-center justify-between gap-2 transition group">
                             <div class="flex items-center gap-2.5 min-w-0">
                                 <svg class="w-5 h-5 text-rose-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
                                 </svg>
                                 <span class="text-xs font-bold text-slate-800">Unduh Arus Kas (PDF)</span>
                             </div>
-                            <span id="badgeUnduhAK" class="text-[10px] text-slate-400 font-semibold">.pdf</span>
+                            <span id="badgeUnduhAK" class="text-[10px] text-slate-400 font-semibold shrink-0">.pdf</span>
                         </button>
 
                         <div class="my-1.5 border-t border-slate-100"></div>
 
                         <!-- Item 5: Unduh Semua (Excel) -->
                         <button type="button" onclick="unduhLaporanExcel()"
-                                class="w-full text-left px-4 py-2 hover:bg-slate-50 flex items-center justify-between transition group">
+                                class="w-full text-left px-4 py-2 hover:bg-slate-50 flex items-center justify-between gap-2 transition group">
                             <div class="flex items-center gap-2.5 min-w-0">
                                 <div class="w-6 h-6 rounded flex items-center justify-center text-emerald-600 shrink-0 border border-emerald-200 bg-emerald-50/50">
                                     <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -128,7 +128,7 @@ if (!function_exists('badgeSumberData')) {
                                     <div class="text-[10px] text-slate-400">Buku besar &amp; rekapitulasi</div>
                                 </div>
                             </div>
-                            <span class="px-2 py-0.5 rounded text-[10px] font-bold text-emerald-800 bg-emerald-200">XLSX</span>
+                            <span class="px-2 py-0.5 rounded text-[10px] font-bold text-emerald-800 bg-emerald-200 shrink-0">XLSX</span>
                         </button>
                     </div>
                 </div>
@@ -139,35 +139,35 @@ if (!function_exists('badgeSumberData')) {
     <!-- ============================================================
          TAB NAVIGATION (URUTAN: DATA KEUANGAN -> NERACA -> ARUS KAS -> RASIO KEUANGAN)
          ============================================================ -->
-    <div class="px-6 sm:px-8 pt-4">
-        <div class="flex gap-6 border-b border-slate-200 overflow-x-auto">
+    <div class="px-4 sm:px-8 pt-3 sm:pt-4">
+        <div class="flex gap-4 sm:gap-6 border-b border-slate-200 overflow-x-auto no-scrollbar">
             <button type="button" onclick="switchTabLaporan('lr')" id="navBU_lr"
-                    class="tabNavBU pb-3 text-xs font-bold border-b-2 text-blue-600 border-blue-600 transition whitespace-nowrap">Data Keuangan</button>
+                    class="tabNavBU pb-2.5 sm:pb-3 text-xs font-bold border-b-2 text-blue-600 border-blue-600 transition whitespace-nowrap shrink-0 cursor-pointer">Data Keuangan</button>
             <button type="button" onclick="switchTabLaporan('nr')" id="navBU_nr"
-                    class="tabNavBU pb-3 text-xs font-bold border-b-2 text-slate-500 border-transparent hover:text-slate-800 transition whitespace-nowrap">Neraca</button>
+                    class="tabNavBU pb-2.5 sm:pb-3 text-xs font-bold border-b-2 text-slate-500 border-transparent hover:text-slate-800 transition whitespace-nowrap shrink-0 cursor-pointer">Neraca</button>
             <button type="button" onclick="switchTabLaporan('ak')" id="navBU_ak"
-                    class="tabNavBU pb-3 text-xs font-bold border-b-2 text-slate-500 border-transparent hover:text-slate-800 transition whitespace-nowrap">Arus Kas</button>
+                    class="tabNavBU pb-2.5 sm:pb-3 text-xs font-bold border-b-2 text-slate-500 border-transparent hover:text-slate-800 transition whitespace-nowrap shrink-0 cursor-pointer">Arus Kas</button>
             <button type="button" onclick="switchTabLaporan('rk')" id="navBU_rk"
-                    class="tabNavBU pb-3 text-xs font-bold border-b-2 text-slate-500 border-transparent hover:text-slate-800 transition whitespace-nowrap">Rasio &amp; Kapasitas Bayar</button>
+                    class="tabNavBU pb-2.5 sm:pb-3 text-xs font-bold border-b-2 text-slate-500 border-transparent hover:text-slate-800 transition whitespace-nowrap shrink-0 cursor-pointer">Rasio &amp; Kapasitas Bayar</button>
         </div>
     </div>
 
     <!-- ============================================================
          TAB 1: DATA KEUANGAN (PENDAPATAN & BIAYA)
          ============================================================ -->
-    <div id="panelBU_lr" class="tabPanelBU px-6 sm:px-8 py-5">
+    <div id="panelBU_lr" class="tabPanelBU px-4 sm:px-8 py-4 sm:py-5">
         <!-- Subheader box -->
-        <div class="bg-blue-50/70 p-3 rounded-xl flex justify-between items-center text-xs font-extrabold text-blue-900 uppercase tracking-wider mb-4">
-            <span>DATA KEUANGAN USAHA (PENDAPATAN &amp; PENGELUARAN)</span>
-            <span class="text-blue-700 font-semibold normal-case text-[11px]">Periode <?= date('Y') ?></span>
+        <div class="bg-blue-50/70 p-3 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 text-xs font-extrabold text-blue-900 uppercase tracking-wider mb-4">
+            <span class="leading-snug">DATA KEUANGAN USAHA (PENDAPATAN &amp; PENGELUARAN)</span>
+            <span class="text-blue-700 font-semibold normal-case text-[11px] whitespace-nowrap shrink-0">Periode <?= date('Y') ?></span>
         </div>
 
         <div class="space-y-3 text-xs sm:text-sm">
             <!-- 1. PENDAPATAN / OMSET -->
             <div>
-                <div class="flex justify-between items-center py-1">
-                    <span class="text-slate-700 font-bold">Pendapatan Usaha (Penjualan / Omzet)</span>
-                    <span class="font-bold text-slate-900" id="bu_lr_pendapatan">—</span>
+                <div class="flex justify-between items-start sm:items-center gap-3 py-1">
+                    <span class="text-slate-700 font-bold min-w-0 leading-snug">Pendapatan Usaha (Penjualan / Omzet)</span>
+                    <span class="font-bold text-slate-900 whitespace-nowrap shrink-0 tabular-nums" id="bu_lr_pendapatan">—</span>
                 </div>
                 <!-- Container Rincian Pendapatan Dinamis -->
                 <div id="containerPendapatanLaporan" class="space-y-1.5 my-1">
@@ -177,9 +177,9 @@ if (!function_exists('badgeSumberData')) {
 
             <!-- 2. HPP (BIAYA MODAL / KULAKAN) -->
             <div>
-                <div class="flex justify-between items-center py-1">
-                    <span class="text-slate-700 font-bold">Biaya Modal / Kulakan (HPP)</span>
-                    <span class="font-bold text-slate-900" id="bu_lr_hpp">—</span>
+                <div class="flex justify-between items-start sm:items-center gap-3 py-1">
+                    <span class="text-slate-700 font-bold min-w-0 leading-snug">Biaya Modal / Kulakan (HPP)</span>
+                    <span class="font-bold text-slate-900 whitespace-nowrap shrink-0 tabular-nums" id="bu_lr_hpp">—</span>
                 </div>
                 <!-- Container Rincian HPP Dinamis -->
                 <div id="containerHppLaporan" class="space-y-1.5 my-1">
@@ -188,19 +188,19 @@ if (!function_exists('badgeSumberData')) {
             </div>
 
             <!-- Highlight: Laba Kotor -->
-            <div class="bg-blue-50/80 rounded-xl p-3 flex justify-between items-center font-bold text-blue-900">
-                <span>Keuntungan Kotor (Laba Kotor)</span>
-                <span id="bu_lr_laba_kotor" class="text-blue-700 font-black">—</span>
+            <div class="bg-blue-50/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 font-bold text-blue-900">
+                <span class="leading-snug">Keuntungan Kotor (Laba Kotor)</span>
+                <span id="bu_lr_laba_kotor" class="text-blue-700 font-black whitespace-nowrap shrink-0 tabular-nums">—</span>
             </div>
 
             <!-- 3. PENGELUARAN / BEBAN OPERASIONAL -->
             <div>
-                <div class="flex justify-between items-start py-1">
-                    <div>
-                        <span class="text-slate-700 font-bold block">Beban Operasional &amp; Administrasi (Pengeluaran Usaha)</span>
-                        <span class="text-[11px] text-slate-400 block">Gaji karyawan, sewa kantor/gudang, listrik &amp; utilitas, logistik, operasional rutin</span>
+                <div class="flex justify-between items-start gap-3 py-1">
+                    <div class="min-w-0">
+                        <span class="text-slate-700 font-bold block leading-snug">Beban Operasional &amp; Administrasi (Pengeluaran Usaha)</span>
+                        <span class="text-[11px] text-slate-400 block mt-0.5 leading-snug">Gaji karyawan, sewa kantor/gudang, listrik &amp; utilitas, logistik, operasional rutin</span>
                     </div>
-                    <span class="font-bold text-slate-900 shrink-0 ml-4" id="bu_lr_beban_op">—</span>
+                    <span class="font-bold text-slate-900 whitespace-nowrap shrink-0 tabular-nums" id="bu_lr_beban_op">—</span>
                 </div>
 
                 <!-- Container Rincian Pengeluaran Dinamis -->
@@ -210,20 +210,20 @@ if (!function_exists('badgeSumberData')) {
             </div>
 
             <!-- Highlight: Laba Operasional -->
-            <div class="bg-blue-50/80 rounded-xl p-3 flex justify-between items-center font-bold text-blue-900">
-                <span>Keuntungan Operasional Usaha</span>
-                <span id="bu_lr_laba_op" class="text-blue-700 font-black">—</span>
+            <div class="bg-blue-50/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 font-bold text-blue-900">
+                <span class="leading-snug">Keuntungan Operasional Usaha</span>
+                <span id="bu_lr_laba_op" class="text-blue-700 font-black whitespace-nowrap shrink-0 tabular-nums">—</span>
             </div>
 
-            <div class="flex justify-between items-center py-1" id="row_bu_lr_beban_bunga" style="display: <?= $showBebanBunga ? 'flex' : 'none' ?>;">
-                <span class="text-slate-600 font-medium">Biaya Bunga Pinjaman Bank</span>
-                <span class="font-bold text-slate-900" id="bu_lr_beban_bunga">—</span>
+            <div class="flex justify-between items-start sm:items-center gap-3 py-1" id="row_bu_lr_beban_bunga" style="display: <?= $showBebanBunga ? 'flex' : 'none' ?>;">
+                <span class="text-slate-600 font-medium min-w-0 leading-snug">Biaya Bunga Pinjaman Bank</span>
+                <span class="font-bold text-slate-900 whitespace-nowrap shrink-0 tabular-nums" id="bu_lr_beban_bunga">—</span>
             </div>
 
             <!-- Highlight: LABA BERSIH (Rumus: Pendapatan - Beban = Laba Bersih) -->
-            <div class="bg-blue-50/90 rounded-xl p-3 flex justify-between items-center font-bold text-blue-900 text-xs sm:text-sm">
-                <span class="tracking-wide">KEUNTUNGAN BERSIH AKHIR (LABA BERSIH)</span>
-                <span id="bu_lr_laba_bersih" class="text-blue-700 font-bold">—</span>
+            <div class="bg-blue-50/90 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 font-bold text-blue-900 text-xs sm:text-sm">
+                <span class="tracking-wide leading-snug">KEUNTUNGAN BERSIH AKHIR (LABA BERSIH)</span>
+                <span id="bu_lr_laba_bersih" class="text-blue-700 font-extrabold whitespace-nowrap shrink-0 tabular-nums">—</span>
             </div>
         </div>
     </div>
@@ -231,13 +231,13 @@ if (!function_exists('badgeSumberData')) {
     <!-- ============================================================
          TAB 2: NERACA (POSISI HARTA, UTANG & MODAL)
          ============================================================ -->
-    <div id="panelBU_nr" class="tabPanelBU hidden px-6 sm:px-8 py-5">
-        <div class="bg-blue-50/70 p-3 rounded-xl flex justify-between items-center text-xs font-extrabold text-blue-900 uppercase tracking-wider mb-4">
-            <span>NERACA KEUANGAN (POSISI HARTA, UTANG &amp; MODAL)</span>
-            <span class="text-blue-700 font-semibold normal-case text-[11px]">Des <?= date('Y') ?></span>
+    <div id="panelBU_nr" class="tabPanelBU hidden px-4 sm:px-8 py-4 sm:py-5">
+        <div class="bg-blue-50/70 p-3 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 text-xs font-extrabold text-blue-900 uppercase tracking-wider mb-4">
+            <span class="leading-snug">NERACA KEUANGAN (POSISI HARTA, UTANG &amp; MODAL)</span>
+            <span class="text-blue-700 font-semibold normal-case text-[11px] whitespace-nowrap shrink-0">Des <?= date('Y') ?></span>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6 items-start">
 
             <!-- KOLOM KIRI: HARTA USAHA (ASET) -->
             <div>
@@ -246,29 +246,29 @@ if (!function_exists('badgeSumberData')) {
                 </div>
 
                 <div class="space-y-3 text-xs sm:text-sm">
-                    <div class="flex justify-between items-center py-1">
-                        <span class="text-slate-600 font-medium">Uang Kas &amp; Saldo Bank</span>
-                        <span class="font-bold text-slate-900" id="bu_nr_kas">—</span>
+                    <div class="flex justify-between items-start sm:items-center gap-3 py-1">
+                        <span class="text-slate-600 font-medium min-w-0 leading-snug">Uang Kas &amp; Saldo Bank</span>
+                        <span class="font-bold text-slate-900 whitespace-nowrap shrink-0 tabular-nums" id="bu_nr_kas">—</span>
                     </div>
-                    <div class="flex justify-between items-center py-1" id="row_bu_nr_piutang" style="display: <?= (!empty($nrData['piutang_usaha']) && (float)$nrData['piutang_usaha'] > 0) ? 'flex' : 'none' ?>;">
-                        <span class="text-slate-600 font-medium">Tagihan ke Pelanggan (Piutang)</span>
-                        <span class="font-bold text-slate-900" id="bu_nr_piutang">—</span>
+                    <div class="flex justify-between items-start sm:items-center gap-3 py-1" id="row_bu_nr_piutang" style="display: <?= (!empty($nrData['piutang_usaha']) && (float)$nrData['piutang_usaha'] > 0) ? 'flex' : 'none' ?>;">
+                        <span class="text-slate-600 font-medium min-w-0 leading-snug">Tagihan ke Pelanggan (Piutang)</span>
+                        <span class="font-bold text-slate-900 whitespace-nowrap shrink-0 tabular-nums" id="bu_nr_piutang">—</span>
                     </div>
-                    <div class="flex justify-between items-center py-1" id="row_bu_nr_persediaan" style="display: <?= (!empty($nrData['persediaan']) && (float)$nrData['persediaan'] > 0) ? 'flex' : 'none' ?>;">
-                        <span class="text-slate-600 font-medium">Stok Barang Dagang (Persediaan)</span>
-                        <span class="font-bold text-slate-900" id="bu_nr_persediaan">—</span>
+                    <div class="flex justify-between items-start sm:items-center gap-3 py-1" id="row_bu_nr_persediaan" style="display: <?= (!empty($nrData['persediaan']) && (float)$nrData['persediaan'] > 0) ? 'flex' : 'none' ?>;">
+                        <span class="text-slate-600 font-medium min-w-0 leading-snug">Stok Barang Dagang (Persediaan)</span>
+                        <span class="font-bold text-slate-900 whitespace-nowrap shrink-0 tabular-nums" id="bu_nr_persediaan">—</span>
                     </div>
 
                     <!-- Highlight: Total Aset Lancar -->
-                    <div class="bg-blue-50/80 rounded-xl p-3 flex justify-between items-center font-bold text-blue-900">
-                        <span>Total Harta Lancar</span>
-                        <span id="bu_nr_total_aset_lancar" class="text-blue-700 font-bold">—</span>
+                    <div class="bg-blue-50/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 font-bold text-blue-900">
+                        <span class="leading-snug">Total Harta Lancar</span>
+                        <span id="bu_nr_total_aset_lancar" class="text-blue-700 font-bold whitespace-nowrap shrink-0 tabular-nums">—</span>
                     </div>
 
                     <div id="row_bu_nr_aset_tetap" style="display: <?= $showAsetTetap ? 'block' : 'none' ?>;" class="py-1">
-                        <div class="flex justify-between items-center">
-                            <span class="text-slate-600 font-medium" id="lbl_bu_nr_aset_tetap">Aset Tetap / Peralatan Usaha (Neto)</span>
-                            <span class="font-bold text-slate-900" id="bu_nr_aset_tetap_neto">—</span>
+                        <div class="flex justify-between items-start sm:items-center gap-3">
+                            <span class="text-slate-600 font-medium min-w-0 leading-snug" id="lbl_bu_nr_aset_tetap">Aset Tetap / Peralatan Usaha (Neto)</span>
+                            <span class="font-bold text-slate-900 whitespace-nowrap shrink-0 tabular-nums" id="bu_nr_aset_tetap_neto">—</span>
                         </div>
                         <!-- Rincian Aset Tetap Dinamis dari Kotak 3 Tab 9 -->
                         <div id="containerAsetLaporan" class="space-y-1.5 my-1">
@@ -277,9 +277,9 @@ if (!function_exists('badgeSumberData')) {
                     </div>
 
                     <!-- Highlight: TOTAL ASET (Rumus: Aset = Liabilitas + Ekuitas) -->
-                    <div class="bg-blue-50/90 rounded-xl p-3 flex justify-between items-center font-bold text-blue-900 text-xs sm:text-sm">
-                        <span class="tracking-wide">TOTAL KESELURUHAN HARTA (ASET)</span>
-                        <span id="bu_nr_total_aset" class="text-blue-700 font-bold">—</span>
+                    <div class="bg-blue-50/90 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 font-bold text-blue-900 text-xs sm:text-sm">
+                        <span class="tracking-wide leading-snug">TOTAL KESELURUHAN HARTA (ASET)</span>
+                        <span id="bu_nr_total_aset" class="text-blue-700 font-extrabold whitespace-nowrap shrink-0 tabular-nums">—</span>
                     </div>
                 </div>
             </div>
@@ -291,40 +291,40 @@ if (!function_exists('badgeSumberData')) {
                 </div>
 
                 <div class="space-y-3 text-xs sm:text-sm">
-                    <div class="flex justify-between items-center py-1" id="row_bu_nr_utang_usaha" style="display: <?= (!empty($nrData['utang_usaha']) && (float)$nrData['utang_usaha'] > 0) ? 'flex' : 'none' ?>;">
-                        <span class="text-slate-600 font-medium">Utang ke Supplier (Pemasok)</span>
-                        <span class="font-bold text-slate-900" id="bu_nr_utang_usaha">—</span>
+                    <div class="flex justify-between items-start sm:items-center gap-3 py-1" id="row_bu_nr_utang_usaha" style="display: <?= (!empty($nrData['utang_usaha']) && (float)$nrData['utang_usaha'] > 0) ? 'flex' : 'none' ?>;">
+                        <span class="text-slate-600 font-medium min-w-0 leading-snug">Utang ke Supplier (Pemasok)</span>
+                        <span class="font-bold text-slate-900 whitespace-nowrap shrink-0 tabular-nums" id="bu_nr_utang_usaha">—</span>
                     </div>
-                    <div class="flex justify-between items-center py-1" id="row_bu_nr_utang_bank" style="display: <?= $showUtangBank ? 'flex' : 'none' ?>;">
-                        <span class="text-slate-600 font-medium">Utang Pinjaman ke Bank</span>
-                        <span class="font-bold text-slate-900" id="bu_nr_utang_bank">—</span>
+                    <div class="flex justify-between items-start sm:items-center gap-3 py-1" id="row_bu_nr_utang_bank" style="display: <?= $showUtangBank ? 'flex' : 'none' ?>;">
+                        <span class="text-slate-600 font-medium min-w-0 leading-snug">Utang Pinjaman ke Bank</span>
+                        <span class="font-bold text-slate-900 whitespace-nowrap shrink-0 tabular-nums" id="bu_nr_utang_bank">—</span>
                     </div>
 
                     <!-- Highlight: Total Liabilitas -->
-                    <div class="bg-blue-50/80 rounded-xl p-3 flex justify-between items-center font-bold text-blue-900">
-                        <span id="lbl_bu_nr_total_liab">Total Seluruh Utang (Liabilitas)</span>
-                        <span id="bu_nr_total_liab" class="text-blue-700 font-bold">—</span>
+                    <div class="bg-blue-50/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 font-bold text-blue-900">
+                        <span id="lbl_bu_nr_total_liab" class="leading-snug">Total Seluruh Utang (Liabilitas)</span>
+                        <span id="bu_nr_total_liab" class="text-blue-700 font-bold whitespace-nowrap shrink-0 tabular-nums">—</span>
                     </div>
 
-                    <div class="flex justify-between items-center py-1" id="row_bu_nr_modal" style="display: <?= $showModalDisetor ? 'flex' : 'none' ?>;">
-                        <span class="text-slate-600 font-medium">Modal Sendiri yang Disetor</span>
-                        <span class="font-bold text-slate-900" id="bu_nr_modal">—</span>
+                    <div class="flex justify-between items-start sm:items-center gap-3 py-1" id="row_bu_nr_modal" style="display: <?= $showModalDisetor ? 'flex' : 'none' ?>;">
+                        <span class="text-slate-600 font-medium min-w-0 leading-snug">Modal Sendiri yang Disetor</span>
+                        <span class="font-bold text-slate-900 whitespace-nowrap shrink-0 tabular-nums" id="bu_nr_modal">—</span>
                     </div>
-                    <div class="flex justify-between items-center py-1">
-                        <span class="text-slate-600 font-medium">Sisa Keuntungan yang Disimpan (Laba Ditahan)</span>
-                        <span class="font-bold text-slate-900" id="bu_nr_laba_ditahan">—</span>
+                    <div class="flex justify-between items-start sm:items-center gap-3 py-1">
+                        <span class="text-slate-600 font-medium min-w-0 leading-snug">Sisa Keuntungan yang Disimpan (Laba Ditahan)</span>
+                        <span class="font-bold text-slate-900 whitespace-nowrap shrink-0 tabular-nums" id="bu_nr_laba_ditahan">—</span>
                     </div>
 
                     <!-- Highlight: Total Ekuitas (Rumus: Ekuitas = Aset - Liabilitas) -->
-                    <div class="bg-blue-50/80 rounded-xl p-3 flex justify-between items-center font-bold text-blue-900">
-                        <span>Total Modal Bersih Sendiri (Ekuitas)</span>
-                        <span id="bu_nr_total_ekuitas" class="text-blue-700 font-bold">—</span>
+                    <div class="bg-blue-50/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 font-bold text-blue-900">
+                        <span class="leading-snug">Total Modal Bersih Sendiri (Ekuitas)</span>
+                        <span id="bu_nr_total_ekuitas" class="text-blue-700 font-bold whitespace-nowrap shrink-0 tabular-nums">—</span>
                     </div>
 
                     <!-- Highlight: TOTAL LIABILITAS & EKUITAS (Rumus: Aset = Liabilitas + Ekuitas) -->
-                    <div class="bg-blue-50/90 rounded-xl p-3 flex justify-between items-center font-bold text-blue-900 text-xs sm:text-sm">
-                        <span class="tracking-wide">TOTAL UTANG + MODAL (ASET)</span>
-                        <span id="bu_nr_total_liab_ekuitas" class="text-blue-700 font-bold">—</span>
+                    <div class="bg-blue-50/90 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 font-bold text-blue-900 text-xs sm:text-sm">
+                        <span class="tracking-wide leading-snug">TOTAL UTANG + MODAL (ASET)</span>
+                        <span id="bu_nr_total_liab_ekuitas" class="text-blue-700 font-extrabold whitespace-nowrap shrink-0 tabular-nums">—</span>
                     </div>
                 </div>
             </div>
@@ -335,48 +335,48 @@ if (!function_exists('badgeSumberData')) {
     <!-- ============================================================
          TAB 3: ARUS KAS (HASIL AKHIR ALIRAN UANG KAS)
          ============================================================ -->
-    <div id="panelBU_ak" class="tabPanelBU hidden px-6 sm:px-8 py-5">
+    <div id="panelBU_ak" class="tabPanelBU hidden px-4 sm:px-8 py-4 sm:py-5">
         <!-- Subheader box -->
-        <div class="bg-blue-50/70 p-3 rounded-xl flex justify-between items-center text-xs font-extrabold text-blue-900 uppercase tracking-wider mb-4">
-            <span>ARUS KAS USAHA (HASIL AKHIR ALIRAN UANG KAS)</span>
-            <span class="text-blue-700 font-semibold normal-case text-[11px]">Periode <?= date('Y') ?></span>
+        <div class="bg-blue-50/70 p-3 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 text-xs font-extrabold text-blue-900 uppercase tracking-wider mb-4">
+            <span class="leading-snug">ARUS KAS USAHA (HASIL AKHIR ALIRAN UANG KAS)</span>
+            <span class="text-blue-700 font-semibold normal-case text-[11px] whitespace-nowrap shrink-0">Periode <?= date('Y') ?></span>
         </div>
 
         <div class="space-y-3 text-xs sm:text-sm">
             <!-- I. Aktivitas Operasi -->
             <div class="text-xs font-bold text-blue-700 uppercase tracking-wider pt-1">Arus Kas dari Usaha Pokok (Operasional)</div>
-            <div class="flex justify-between items-center py-0.5">
-                <span class="text-slate-600 font-medium">Keuntungan Bersih (Laba Bersih)</span>
-                <span class="font-bold text-slate-900" id="bu_ak_laba_bersih">—</span>
+            <div class="flex justify-between items-start sm:items-center gap-3 py-0.5">
+                <span class="text-slate-600 font-medium min-w-0 leading-snug">Keuntungan Bersih (Laba Bersih)</span>
+                <span class="font-bold text-slate-900 whitespace-nowrap shrink-0 tabular-nums" id="bu_ak_laba_bersih">—</span>
             </div>
-            <div class="bg-blue-50/80 rounded-xl p-3 flex justify-between items-center font-bold text-blue-900">
-                <span>Total Kas dari Usaha Pokok (Kas Operasi)</span>
-                <span id="bu_ak_kas_operasi" class="text-blue-700 font-bold">—</span>
+            <div class="bg-blue-50/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 font-bold text-blue-900">
+                <span class="leading-snug">Total Kas dari Usaha Pokok (Kas Operasi)</span>
+                <span id="bu_ak_kas_operasi" class="text-blue-700 font-bold whitespace-nowrap shrink-0 tabular-nums">—</span>
             </div>
 
             <!-- II. Aktivitas Pendanaan -->
             <div class="text-xs font-bold text-blue-700 uppercase tracking-wider pt-2" id="judul_bu_ak_pendanaan">Arus Kas Utang &amp; Modal (Pendanaan)</div>
-            <div class="flex justify-between items-center py-0.5">
-                <span class="text-slate-600 font-medium">Bayar Pokok Pinjaman ke Bank</span>
-                <span class="font-bold text-slate-900" id="bu_ak_cicilan">—</span>
+            <div class="flex justify-between items-start sm:items-center gap-3 py-0.5">
+                <span class="text-slate-600 font-medium min-w-0 leading-snug">Bayar Pokok Pinjaman ke Bank</span>
+                <span class="font-bold text-slate-900 whitespace-nowrap shrink-0 tabular-nums" id="bu_ak_cicilan">—</span>
             </div>
-            <div class="bg-blue-50/80 rounded-xl p-3 flex justify-between items-center font-bold text-blue-900">
-                <span>Total Kas Pendanaan &amp; Pembiayaan</span>
-                <span id="bu_ak_kas_pendanaan" class="text-blue-700 font-bold">—</span>
+            <div class="bg-blue-50/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 font-bold text-blue-900">
+                <span class="leading-snug">Total Kas Pendanaan &amp; Pembiayaan</span>
+                <span id="bu_ak_kas_pendanaan" class="text-blue-700 font-bold whitespace-nowrap shrink-0 tabular-nums">—</span>
             </div>
 
             <!-- Kenaikan Bersih & Kas Akhir (Rumus Kenaikan Kas & Kas Akhir) -->
-            <div class="bg-blue-50/80 rounded-xl p-3 flex justify-between items-center font-bold text-blue-900">
-                <span>Kenaikan (Penurunan) Kas Bersih Tahun Ini</span>
-                <span id="bu_ak_kenaikan_bersih" class="text-blue-700 font-bold">—</span>
+            <div class="bg-blue-50/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 font-bold text-blue-900">
+                <span class="leading-snug">Kenaikan (Penurunan) Kas Bersih Tahun Ini</span>
+                <span id="bu_ak_kenaikan_bersih" class="text-blue-700 font-bold whitespace-nowrap shrink-0 tabular-nums">—</span>
             </div>
-            <div class="flex justify-between items-center py-1">
-                <span class="text-slate-600 font-medium">Uang Kas di Awal Tahun (Kas Awal)</span>
-                <span class="font-bold text-slate-900" id="bu_ak_saldo_awal">—</span>
+            <div class="flex justify-between items-start sm:items-center gap-3 py-1">
+                <span class="text-slate-600 font-medium min-w-0 leading-snug">Uang Kas di Awal Tahun (Kas Awal)</span>
+                <span class="font-bold text-slate-900 whitespace-nowrap shrink-0 tabular-nums" id="bu_ak_saldo_awal">—</span>
             </div>
-            <div class="bg-blue-50/90 rounded-xl p-3 flex justify-between items-center font-bold text-blue-900 text-xs sm:text-sm">
-                <span class="tracking-wide">SISA UANG KAS DI AKHIR TAHUN (Kas Akhir)</span>
-                <span id="bu_ak_kas_akhir" class="text-blue-700 font-bold">—</span>
+            <div class="bg-blue-50/90 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 font-bold text-blue-900 text-xs sm:text-sm">
+                <span class="tracking-wide leading-snug">SISA UANG KAS DI AKHIR TAHUN (Kas Akhir)</span>
+                <span id="bu_ak_kas_akhir" class="text-blue-700 font-extrabold whitespace-nowrap shrink-0 tabular-nums">—</span>
             </div>
         </div>
     </div>
@@ -384,59 +384,59 @@ if (!function_exists('badgeSumberData')) {
     <!-- ============================================================
          TAB 4: RASIO KEUANGAN & KAPASITAS BAYAR (DSCR)
          ============================================================ -->
-    <div id="panelBU_rk" class="tabPanelBU hidden px-6 sm:px-8 py-5">
+    <div id="panelBU_rk" class="tabPanelBU hidden px-4 sm:px-8 py-4 sm:py-5">
         <!-- Subheader box -->
-        <div class="bg-blue-50/70 p-3 rounded-xl flex justify-between items-center text-xs font-extrabold text-blue-900 uppercase tracking-wider mb-4">
-            <span>ANALISA KEMAMPUAN ANGSURAN &amp; RASIO KEUANGAN USAHA (INTEGRASI DATA KEUANGAN &amp; SLIK)</span>
-            <span class="text-blue-700 font-semibold normal-case text-[11px]">Standar OJK &amp; Perbankan</span>
+        <div class="bg-blue-50/70 p-3 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 text-xs font-extrabold text-blue-900 uppercase tracking-wider mb-4">
+            <span class="leading-snug">ANALISA KEMAMPUAN ANGSURAN &amp; RASIO KEUANGAN USAHA (INTEGRASI DATA KEUANGAN &amp; SLIK)</span>
+            <span class="text-blue-700 font-semibold normal-case text-[11px] whitespace-nowrap shrink-0">Standar OJK &amp; Perbankan</span>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6 items-start">
             <!-- Kolom Kiri: Aliran Kas & Kapasitas Bayar Bulanan -->
             <div class="space-y-3 text-xs sm:text-sm">
                 <div class="bg-blue-100/70 p-2.5 rounded-lg text-xs font-extrabold text-blue-900 uppercase tracking-wider mb-2">
                     KAPASITAS ANGSURAN BULANAN
                 </div>
 
-                <div class="flex justify-between items-center py-1">
-                    <span class="text-slate-600 font-medium">Pendapatan / Omset Usaha Bulanan</span>
-                    <span class="font-bold text-slate-900" id="bu_rk_pendapatan">—</span>
+                <div class="flex justify-between items-start sm:items-center gap-3 py-1">
+                    <span class="text-slate-600 font-medium min-w-0 leading-snug">Pendapatan / Omset Usaha Bulanan</span>
+                    <span class="font-bold text-slate-900 whitespace-nowrap shrink-0 tabular-nums" id="bu_rk_pendapatan">—</span>
                 </div>
 
-                <div class="flex justify-between items-center py-1">
-                    <span class="text-slate-600 font-medium">Beban Pokok &amp; Operasional Usaha (HPP + Biaya)</span>
-                    <span class="font-bold text-rose-600" id="bu_rk_beban">—</span>
+                <div class="flex justify-between items-start sm:items-center gap-3 py-1">
+                    <span class="text-slate-600 font-medium min-w-0 leading-snug">Beban Pokok &amp; Operasional Usaha (HPP + Biaya)</span>
+                    <span class="font-bold text-rose-600 whitespace-nowrap shrink-0 tabular-nums" id="bu_rk_beban">—</span>
                 </div>
 
-                <div class="p-2.5 bg-blue-50/80 rounded-xl flex justify-between items-center font-bold text-blue-900 text-xs">
-                    <span>Laba Bersih Operasional Usaha</span>
-                    <span id="bu_rk_laba_bersih" class="text-blue-700 font-black">—</span>
+                <div class="p-2.5 sm:p-3 bg-blue-50/80 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 font-bold text-blue-900 text-xs">
+                    <span class="leading-snug">Laba Bersih Operasional Usaha</span>
+                    <span id="bu_rk_laba_bersih" class="text-blue-700 font-black whitespace-nowrap shrink-0 tabular-nums">—</span>
                 </div>
 
-                <div class="flex justify-between items-center py-1">
-                    <div>
-                        <span class="text-slate-600 font-medium block">Cicilan Pinjaman Berjalan (SLIK OJK &amp; Bank Lain)</span>
-                        <span class="text-[10px] text-slate-400 block">* Terkoneksi otomatis dari fasilitas SLIK dan pinjaman aktif</span>
+                <div class="flex justify-between items-start gap-3 py-1">
+                    <div class="min-w-0">
+                        <span class="text-slate-600 font-medium block leading-snug">Cicilan Pinjaman Berjalan (SLIK OJK &amp; Bank Lain)</span>
+                        <span class="text-[10px] text-slate-400 block mt-0.5 leading-snug">* Terkoneksi otomatis dari fasilitas SLIK dan pinjaman aktif</span>
                     </div>
-                    <span class="font-bold text-rose-600 shrink-0 ml-4" id="bu_rk_cicilan_slik">—</span>
+                    <span class="font-bold text-rose-600 whitespace-nowrap shrink-0 tabular-nums" id="bu_rk_cicilan_slik">—</span>
                 </div>
 
-                <div class="p-3 bg-emerald-50/90 border border-emerald-200 rounded-xl flex justify-between items-center font-extrabold text-emerald-900 text-xs sm:text-sm">
-                    <div>
-                        <span class="tracking-wide block">SURPLUS BERSIH TERSEDIA (KAS BEBAS)</span>
-                        <span class="text-[10px] text-emerald-700 font-medium font-sans">* Laba Operasional dikurangi Total Cicilan Pinjaman SLIK</span>
+                <div class="p-3 bg-emerald-50/90 border border-emerald-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-3 font-extrabold text-emerald-900 text-xs sm:text-sm">
+                    <div class="min-w-0">
+                        <span class="tracking-wide block leading-snug">SURPLUS BERSIH TERSEDIA (KAS BEBAS)</span>
+                        <span class="text-[10px] text-emerald-700 font-medium font-sans block mt-0.5 leading-snug">* Laba Operasional dikurangi Total Cicilan Pinjaman SLIK</span>
                     </div>
-                    <span id="bu_rk_surplus_tersedia" class="text-emerald-700 font-black">—</span>
+                    <span id="bu_rk_surplus_tersedia" class="text-emerald-700 font-black whitespace-nowrap shrink-0 tabular-nums">—</span>
                 </div>
 
-                <div class="flex justify-between items-center py-1">
-                    <span class="text-slate-600 font-medium">Estimasi Angsuran Baru yang Diajukan</span>
-                    <span class="font-bold text-blue-700" id="bu_rk_angsuran_baru">—</span>
+                <div class="flex justify-between items-start sm:items-center gap-3 py-1">
+                    <span class="text-slate-600 font-medium min-w-0 leading-snug">Estimasi Angsuran Baru yang Diajukan</span>
+                    <span class="font-bold text-blue-700 whitespace-nowrap shrink-0 tabular-nums" id="bu_rk_angsuran_baru">—</span>
                 </div>
 
-                <div class="p-3 bg-blue-50/90 rounded-xl flex justify-between items-center font-extrabold text-blue-900 text-xs sm:text-sm border border-blue-200">
-                    <span class="tracking-wide">SISA KAS AKHIR SETELAH ANGSURAN BARU</span>
-                    <span id="bu_rk_sisa_kas" class="text-blue-700 font-black">—</span>
+                <div class="p-3 bg-blue-50/90 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 font-extrabold text-blue-900 text-xs sm:text-sm border border-blue-200">
+                    <span class="tracking-wide leading-snug">SISA KAS AKHIR SETELAH ANGSURAN BARU</span>
+                    <span id="bu_rk_sisa_kas" class="text-blue-700 font-black whitespace-nowrap shrink-0 tabular-nums">—</span>
                 </div>
             </div>
 
@@ -446,13 +446,13 @@ if (!function_exists('badgeSumberData')) {
                     MATRIKS RASIO KEUANGAN &amp; STATUS KELAYAKAN
                 </div>
 
-                <div class="grid grid-cols-2 gap-3 text-xs">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 text-xs">
                     <!-- DSCR -->
                     <div class="p-3.5 bg-white border border-slate-200/90 rounded-xl space-y-1 shadow-2xs">
                         <span class="text-[10px] font-bold text-slate-400 uppercase block">DSCR (Coverage Ratio)</span>
-                        <div class="flex items-baseline justify-between">
-                            <span id="bu_rasio_dscr" class="text-base font-bold text-emerald-600">0.00x</span>
-                            <span class="text-[10px] text-slate-500 font-bold bg-slate-100 px-1.5 py-0.5 rounded">Min 1.30x</span>
+                        <div class="flex flex-wrap items-baseline justify-between gap-1.5">
+                            <span id="bu_rasio_dscr" class="text-base font-bold text-emerald-600 tabular-nums">0.00x</span>
+                            <span class="text-[10px] text-slate-500 font-bold bg-slate-100 px-1.5 py-0.5 rounded whitespace-nowrap">Min 1.30x</span>
                         </div>
                         <span class="text-[10px] text-slate-400 block leading-tight">Surplus Bersih &divide; Angsuran Baru</span>
                     </div>
@@ -460,9 +460,9 @@ if (!function_exists('badgeSumberData')) {
                     <!-- DSR / DBR -->
                     <div class="p-3.5 bg-white border border-slate-200/90 rounded-xl space-y-1 shadow-2xs">
                         <span class="text-[10px] font-bold text-slate-400 uppercase block">DSR / DBR (Debt Service)</span>
-                        <div class="flex items-baseline justify-between">
-                            <span id="bu_rasio_dsr" class="text-base font-bold text-blue-700">0.00%</span>
-                            <span class="text-[10px] text-slate-500 font-bold bg-slate-100 px-1.5 py-0.5 rounded">Maks 35-40%</span>
+                        <div class="flex flex-wrap items-baseline justify-between gap-1.5">
+                            <span id="bu_rasio_dsr" class="text-base font-bold text-blue-700 tabular-nums">0.00%</span>
+                            <span class="text-[10px] text-slate-500 font-bold bg-slate-100 px-1.5 py-0.5 rounded whitespace-nowrap">Maks 35-40%</span>
                         </div>
                         <span class="text-[10px] text-slate-400 block leading-tight">Total Cicilan &divide; Pendapatan</span>
                     </div>
@@ -470,9 +470,9 @@ if (!function_exists('badgeSumberData')) {
                     <!-- CR -->
                     <div class="p-3.5 bg-white border border-slate-200/90 rounded-xl space-y-1 shadow-2xs">
                         <span class="text-[10px] font-bold text-slate-400 uppercase block">Current Ratio (CR)</span>
-                        <div class="flex items-baseline justify-between">
-                            <span id="bu_rasio_cr" class="text-base font-bold text-slate-800">0.00%</span>
-                            <span class="text-[10px] text-slate-500 font-bold bg-slate-100 px-1.5 py-0.5 rounded">Min 120%</span>
+                        <div class="flex flex-wrap items-baseline justify-between gap-1.5">
+                            <span id="bu_rasio_cr" class="text-base font-bold text-slate-800 tabular-nums">0.00%</span>
+                            <span class="text-[10px] text-slate-500 font-bold bg-slate-100 px-1.5 py-0.5 rounded whitespace-nowrap">Min 120%</span>
                         </div>
                         <span class="text-[10px] text-slate-400 block leading-tight">Aset Lancar &divide; Utang Lancar</span>
                     </div>
@@ -480,17 +480,17 @@ if (!function_exists('badgeSumberData')) {
                     <!-- DER -->
                     <div class="p-3.5 bg-white border border-slate-200/90 rounded-xl space-y-1 shadow-2xs">
                         <span class="text-[10px] font-bold text-slate-400 uppercase block">DER (Debt to Equity)</span>
-                        <div class="flex items-baseline justify-between">
-                            <span id="bu_rasio_der" class="text-base font-bold text-amber-600">0.00x</span>
-                            <span class="text-[10px] text-slate-500 font-bold bg-slate-100 px-1.5 py-0.5 rounded">Maks 3.00x</span>
+                        <div class="flex flex-wrap items-baseline justify-between gap-1.5">
+                            <span id="bu_rasio_der" class="text-base font-bold text-amber-600 tabular-nums">0.00x</span>
+                            <span class="text-[10px] text-slate-500 font-bold bg-slate-100 px-1.5 py-0.5 rounded whitespace-nowrap">Maks 3.00x</span>
                         </div>
                         <span class="text-[10px] text-slate-400 block leading-tight">Total Utang &divide; Modal Bersih</span>
                     </div>
                 </div>
 
                 <!-- Box Status Kelayakan -->
-                <div id="boxStatusKelayakanRasioBU" class="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-2.5 text-xs text-emerald-800 font-medium">
-                    <svg class="w-5 h-5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                <div id="boxStatusKelayakanRasioBU" class="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-start sm:items-center gap-2.5 text-xs text-emerald-800 font-medium leading-relaxed">
+                    <svg class="w-5 h-5 text-emerald-600 shrink-0 mt-0.5 sm:mt-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                     <span id="labelStatusKelayakanRasioBU">Rasio keuangan debitur sangat sehat (DSCR ≥ 1.30x) dan memiliki kapasitas pembayaran yang memadai.</span>
                 </div>
             </div>
@@ -1429,6 +1429,28 @@ async function unduhLaporanExcel() {
 // ============================================================
 // POPULATE DATA KE DOM SECARA READ-ONLY
 // ============================================================
+/** Render baris rincian laporan keuangan secara seragam agar nominal Rp tidak terpotong di layar sempit. */
+function renderDetailBarisLaporanBU(containerId, items, { borderBgClass, fallbackNama, formatFn }) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+    container.innerHTML = '';
+    if (!Array.isArray(items) || items.length === 0) return;
+
+    items.forEach(item => {
+        const nom = parseFloat(item.nominal || 0);
+        const nama = (item.nama && item.nama.trim() !== '') ? item.nama : '';
+        if (nom > 0 || nama !== '') {
+            const row = document.createElement('div');
+            row.className = `flex justify-between items-start sm:items-center gap-3 py-1.5 pl-3 sm:pl-4 pr-2.5 border-l-2 rounded-r-lg ${borderBgClass}`;
+            row.innerHTML = `
+                <span class="text-slate-600 text-xs sm:text-sm font-medium min-w-0 leading-snug">• ${escapeHtmlText(nama || fallbackNama)}</span>
+                <span class="font-bold text-slate-800 text-xs sm:text-sm whitespace-nowrap shrink-0 tabular-nums">${formatFn(nom)}</span>
+            `;
+            container.appendChild(row);
+        }
+    });
+}
+
 function isiDataLaporanBU(data) {
     if (!data) return;
     const lr = data.laba_rugi || {};
@@ -1458,24 +1480,11 @@ function isiDataLaporanBU(data) {
     }
     window._currentDetailPendapatan = Array.isArray(listPendapatan) ? listPendapatan : [];
 
-    const contPendapatan = document.getElementById('containerPendapatanLaporan');
-    if (contPendapatan) {
-        contPendapatan.innerHTML = '';
-        if (window._currentDetailPendapatan.length > 0) {
-            window._currentDetailPendapatan.forEach(item => {
-                const nom = parseFloat(item.nominal || 0);
-                if (nom > 0 || (item.nama && item.nama.trim() !== '')) {
-                    const row = document.createElement('div');
-                    row.className = 'flex justify-between items-center py-1 pl-4 border-l-2 border-blue-500 bg-blue-50/50 rounded-r-lg pr-2';
-                    row.innerHTML = `
-                        <span class="text-slate-600 text-xs sm:text-sm font-medium">• ${escapeHtmlText(item.nama || 'Omset Penjualan')}</span>
-                        <span class="font-bold text-slate-800 text-xs sm:text-sm">${rpFmt(nom)}</span>
-                    `;
-                    contPendapatan.appendChild(row);
-                }
-            });
-        }
-    }
+    renderDetailBarisLaporanBU('containerPendapatanLaporan', window._currentDetailPendapatan, {
+        borderBgClass: 'border-blue-500 bg-blue-50/50',
+        fallbackNama: 'Omset Penjualan',
+        formatFn: rpFmt
+    });
 
     // 2. Simpan & render rincian HPP dinamis dari Kotak 2B Tab 9
     let listHpp = lr.detail_hpp || [];
@@ -1495,24 +1504,11 @@ function isiDataLaporanBU(data) {
     }
     window._currentDetailHpp = Array.isArray(listHpp) ? listHpp : [];
 
-    const contHpp = document.getElementById('containerHppLaporan');
-    if (contHpp) {
-        contHpp.innerHTML = '';
-        if (window._currentDetailHpp.length > 0) {
-            window._currentDetailHpp.forEach(item => {
-                const nom = parseFloat(item.nominal || 0);
-                if (nom > 0 || (item.nama && item.nama.trim() !== '')) {
-                    const row = document.createElement('div');
-                    row.className = 'flex justify-between items-center py-1 pl-4 border-l-2 border-rose-400 bg-rose-50/40 rounded-r-lg pr-2';
-                    row.innerHTML = `
-                        <span class="text-slate-600 text-xs sm:text-sm font-medium">• ${escapeHtmlText(item.nama || 'Biaya Modal / Kulakan')}</span>
-                        <span class="font-bold text-slate-800 text-xs sm:text-sm">${rpFmtParen(nom)}</span>
-                    `;
-                    contHpp.appendChild(row);
-                }
-            });
-        }
-    }
+    renderDetailBarisLaporanBU('containerHppLaporan', window._currentDetailHpp, {
+        borderBgClass: 'border-rose-400 bg-rose-50/40',
+        fallbackNama: 'Biaya Modal / Kulakan',
+        formatFn: rpFmtParen
+    });
 
     // 3. Simpan & render rincian pengeluaran/beban operasional dinamis dari Kotak 2A Tab 9
     let listBeban = lr.detail_beban_lainnya || [];
@@ -1531,24 +1527,11 @@ function isiDataLaporanBU(data) {
     const nominalBebanOpTampil = totBebanDinamis > 0 ? totBebanDinamis : (lr.beban_operasional || lr.beban_lainnya || 0);
     setT('bu_lr_beban_op', rpFmtParen(nominalBebanOpTampil));
 
-    const contBeban = document.getElementById('containerBebanLainLaporan');
-    if (contBeban) {
-        contBeban.innerHTML = '';
-        if (window._currentDetailBebanLain.length > 0) {
-            window._currentDetailBebanLain.forEach(item => {
-                const nom = parseFloat(item.nominal || 0);
-                if (nom > 0 || (item.nama && item.nama.trim() !== '')) {
-                    const row = document.createElement('div');
-                    row.className = 'flex justify-between items-center py-1 pl-4 border-l-2 border-slate-400 bg-slate-50/70 rounded-r-lg pr-2';
-                    row.innerHTML = `
-                        <span class="text-slate-600 text-xs sm:text-sm font-medium">• ${escapeHtmlText(item.nama || 'Pengeluaran Usaha')}</span>
-                        <span class="font-bold text-slate-800 text-xs sm:text-sm">${rpFmtParen(nom)}</span>
-                    `;
-                    contBeban.appendChild(row);
-                }
-            });
-        }
-    }
+    renderDetailBarisLaporanBU('containerBebanLainLaporan', window._currentDetailBebanLain, {
+        borderBgClass: 'border-slate-400 bg-slate-50/70',
+        fallbackNama: 'Pengeluaran Usaha',
+        formatFn: rpFmtParen
+    });
 
     setT('bu_lr_penyusutan', rpFmtParen(lr.beban_penyusutan));
     setT('bu_lr_laba_op', rpFmt(lr.laba_operasional));
@@ -1658,20 +1641,11 @@ function isiDataLaporanBU(data) {
         if (lblAset) {
             lblAset.textContent = 'Aset Tetap / Peralatan Usaha (Neto)';
         }
-        if (contAset) {
-            window._currentDetailAset.forEach(item => {
-                const nom = parseFloat(item.nominal || 0);
-                if (nom > 0 || (item.nama && item.nama.trim() !== '')) {
-                    const row = document.createElement('div');
-                    row.className = 'flex justify-between items-center py-1 pl-4 border-l-2 border-emerald-500 bg-emerald-50/50 rounded-r-lg pr-2';
-                    row.innerHTML = `
-                        <span class="text-slate-600 text-xs sm:text-sm font-medium">• ${escapeHtmlText(item.nama || 'Aset / Peralatan')}</span>
-                        <span class="font-bold text-slate-800 text-xs sm:text-sm">${rpFmt(nom)}</span>
-                    `;
-                    contAset.appendChild(row);
-                }
-            });
-        }
+        renderDetailBarisLaporanBU('containerAsetLaporan', window._currentDetailAset, {
+            borderBgClass: 'border-emerald-500 bg-emerald-50/50',
+            fallbackNama: 'Aset / Peralatan',
+            formatFn: rpFmt
+        });
     } else {
         if (lblAset) {
             lblAset.textContent = 'Aset Tetap / Peralatan Usaha (Neto)';

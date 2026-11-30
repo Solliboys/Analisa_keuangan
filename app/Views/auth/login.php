@@ -89,10 +89,10 @@ if ($jam >= 4 && $jam < 11) {
         <div class="flex-1 lg:col-span-7 flex flex-col justify-between px-4 sm:px-10 py-5 sm:py-8 bg-white">
             <!-- Top Bar -->
             <div class="flex items-center justify-between gap-3 max-w-xl w-full mx-auto">
-                <a href="<?= base_url('/') ?>" class="flex items-center gap-2 shrink-0">
+                <div class="flex items-center gap-2 shrink-0 select-none">
                     <img src="<?= base_url($brandLogo) ?>" alt="<?= esc($brandName) ?>" class="h-7 w-7 object-contain">
                     <span class="text-sm font-bold text-slate-950 tracking-tight"><?= esc($brandName) ?></span>
-                </a>
+                </div>
                 <a href="<?= base_url('/') ?>" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-200 text-xs font-medium text-slate-600 hover:text-blue-700 hover:border-blue-200 hover:bg-blue-50/50 transition shrink-0">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
@@ -352,17 +352,25 @@ if ($jam >= 4 && $jam < 11) {
         <aside class="hidden lg:flex lg:col-span-5 bg-blue-800 border-l border-blue-900 text-white relative overflow-hidden flex-col justify-between p-10 xl:p-12">
             <div class="absolute inset-0 bg-grid-dark pointer-events-none"></div>
 
-            <div class="relative z-10 flex items-center justify-between">
-                <span class="text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-200">Portal Internal</span>
-                <span class="text-[11px] font-medium text-blue-200/80"><?= esc($brandLembaga) ?></span>
+            <div class="relative z-10 flex items-center justify-between gap-4 pb-5 border-b border-blue-700/60">
+                <div class="flex items-center gap-3 min-w-0 select-none">
+                    <div class="w-10 h-10 rounded-xl bg-white p-1.5 flex items-center justify-center shadow-sm ring-1 ring-white/20 shrink-0">
+                        <img src="<?= base_url($brandLogo) ?>" alt="<?= esc($brandName) ?>" class="w-full h-full object-contain">
+                    </div>
+                    <div class="min-w-0 leading-tight">
+                        <span class="block text-sm font-bold text-white tracking-tight truncate"><?= esc($brandName) ?></span>
+                        <span class="block text-[11px] font-medium text-blue-200/85 truncate mt-0.5"><?= esc($brandSlogan) ?></span>
+                    </div>
+                </div>
+                <span class="px-2.5 py-1 rounded-md bg-blue-900/50 border border-blue-700/70 text-[11px] font-medium text-blue-100 shrink-0 truncate max-w-[180px]"><?= esc($brandLembaga) ?></span>
             </div>
 
             <div class="relative z-10 space-y-6 my-auto py-8">
-                <div class="w-11 h-11 rounded-lg bg-white p-1.5 flex items-center justify-center shadow-xs">
-                    <img src="<?= base_url($brandLogo) ?>" alt="<?= esc($brandName) ?>" class="w-full h-full object-contain">
-                </div>
-
-                <div class="space-y-2.5">
+                <div class="space-y-3">
+                    <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-blue-900/60 border border-blue-700/70 text-[10px] font-semibold uppercase tracking-[0.14em] text-blue-200">
+                        <span class="w-1.5 h-1.5 rounded-full bg-sky-300"></span>
+                        <span>Portal Internal</span>
+                    </div>
                     <h2 class="text-2xl font-bold text-white tracking-[-0.02em] leading-snug">
                         Satu alur kerja terpadu untuk persetujuan pembiayaan.
                     </h2>

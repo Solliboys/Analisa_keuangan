@@ -195,8 +195,9 @@
             $draftCount = 0;
             foreach ($daftar_kredit as $k) {
                 $totalPlafon += (float)($k['plafon_pengajuan'] ?? 0);
-                if (strtolower($k['status_pengajuan'] ?? '') === 'disetujui') $approvedCount++;
-                if (strtolower($k['status_pengajuan'] ?? '') === 'draft') $draftCount++;
+                $stMetaK = getStatusPengajuanMeta($k);
+                if (in_array($stMetaK['key'], ['disetujui', 'bersyarat'], true)) $approvedCount++;
+                if (in_array($stMetaK['key'], ['draft', 'diajukan', 'menunggu_ceo', 'revisi'], true)) $draftCount++;
             }
         ?>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
@@ -325,40 +326,10 @@
                                     <!-- Status Pengajuan -->
                                     <td class="py-3.5 px-4 text-center whitespace-nowrap">
                                         <?php
-                                            $rawStatus = trim($row['status_pengajuan'] ?? '');
-                                            if (empty($rawStatus) && !empty($row['status_komite'])) {
-                                                $rawStatus = trim($row['status_komite']);
-                                            }
-                                            if (empty($rawStatus)) {
-                                                $rawStatus = 'Draft';
-                                            }
-                                            $st = strtolower($rawStatus);
-
-                                            if (strpos($st, 'bersyarat') !== false) {
-                                                $badgeClass = 'bg-amber-50 text-amber-800 border-amber-300 ring-1 ring-amber-200/50';
-                                                $dotClass   = 'bg-amber-500';
-                                                $statusLabel= 'Bersyarat';
-                                            } elseif ($st === 'disetujui' || strpos($st, 'setuju') !== false) {
-                                                $badgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-300 ring-1 ring-emerald-200/50';
-                                                $dotClass   = 'bg-emerald-500';
-                                                $statusLabel= 'Disetujui';
-                                            } elseif ($st === 'ditolak' || strpos($st, 'tolak') !== false) {
-                                                $badgeClass = 'bg-rose-50 text-rose-700 border-rose-300 ring-1 ring-rose-200/50';
-                                                $dotClass   = 'bg-rose-500';
-                                                $statusLabel= 'Ditolak';
-                                            } elseif ($st === 'revisi' || strpos($st, 'revisi') !== false) {
-                                                $badgeClass = 'bg-purple-50 text-purple-700 border-purple-300 ring-1 ring-purple-200/50';
-                                                $dotClass   = 'bg-purple-600';
-                                                $statusLabel= 'Perlu Revisi';
-                                            } elseif ($st === 'diajukan') {
-                                                $badgeClass = 'bg-blue-50 text-blue-700 border-blue-200';
-                                                $dotClass   = 'bg-blue-500';
-                                                $statusLabel= 'Diajukan';
-                                            } else {
-                                                $badgeClass = 'bg-slate-100 text-slate-700 border-slate-200';
-                                                $dotClass   = 'bg-slate-400';
-                                                $statusLabel= 'Draft';
-                                            }
+                                            $stMeta      = getStatusPengajuanMeta($row);
+                                            $badgeClass  = $stMeta['badge'];
+                                            $dotClass    = $stMeta['dot'];
+                                            $statusLabel = $stMeta['label'];
                                         ?>
                                         <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border <?= $badgeClass ?> shadow-2xs">
                                             <span class="w-1.5 h-1.5 rounded-full <?= $dotClass ?>"></span>

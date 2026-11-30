@@ -192,9 +192,6 @@ async function eksekusiKirimKePetugasSlik(idxTarget = null) {
             const btnBanner = document.getElementById('btnAksiBannerSlik');
             if (btnBanner) btnBanner.innerText = 'Kirim Ulang ke Petugas';
 
-            const textBtnHeader = document.getElementById('textBtnKirimSlikHeader');
-            if (textBtnHeader) textBtnHeader.innerText = 'Antrean Petugas SLIK';
-
             // Sinkronkan status baris dari hasil server agar baris yang sudah Telah Terbit tidak tertimpa Menunggu
             if (typeof syncDomBarisSlikDariArray === 'function') {
                 syncDomBarisSlikDariArray();
@@ -1355,7 +1352,7 @@ function bukaModalUploadHasilSlik(idx) {
     const subPdf = document.getElementById('labelFileSubPdf');
 
     if (labelTxt) {
-        labelTxt.innerText = (rowItem && rowItem.berkas_txt) ? rowItem.berkas_txt.split('/').pop() : 'Drag and drop a file here or click';
+        labelTxt.innerText = (rowItem && rowItem.berkas_txt) ? rowItem.berkas_txt.split('/').pop() : 'Pilih atau lepas file .TXT';
         labelTxt.title = labelTxt.innerText;
     }
     if (subTxt) {
@@ -1363,7 +1360,7 @@ function bukaModalUploadHasilSlik(idx) {
     }
 
     if (labelPdf) {
-        labelPdf.innerText = (rowItem && rowItem.berkas_pdf) ? rowItem.berkas_pdf.split('/').pop() : 'Drag and drop a file here or click';
+        labelPdf.innerText = (rowItem && rowItem.berkas_pdf) ? rowItem.berkas_pdf.split('/').pop() : 'Pilih atau lepas file .PDF';
         labelPdf.title = labelPdf.innerText;
     }
     if (subPdf) {
@@ -1505,9 +1502,9 @@ async function submitFormUploadHasilSlik(e) {
         const headerBadge = document.getElementById('headerStatusSlikBadge');
         if (headerBadge && data.status_slik) {
             if (data.status_slik === 'Terbit' || data.status_slik === 'Telah Terbit') {
-                headerBadge.innerHTML = '<span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-300 ring-1 ring-emerald-200/50 flex items-center gap-1.5 shadow-2xs"><svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>SLIK Telah Terbit</span>';
+                headerBadge.innerHTML = '<span class="px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full text-[11px] sm:text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-300 ring-1 ring-emerald-200/50 inline-flex items-center gap-1.5 shadow-2xs whitespace-nowrap"><svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>SLIK Terbit</span>';
             } else {
-                headerBadge.innerHTML = '<span class="px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-300 ring-1 ring-amber-200/50 flex items-center gap-1.5 shadow-2xs"><span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>Menunggu Verifikasi SLIK</span>';
+                headerBadge.innerHTML = '<span class="px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full text-[11px] sm:text-xs font-bold bg-amber-50 text-amber-700 border border-amber-300 ring-1 ring-amber-200/50 inline-flex items-center gap-1.5 shadow-2xs whitespace-nowrap"><span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0"></span>Menunggu Verifikasi</span>';
             }
         }
 

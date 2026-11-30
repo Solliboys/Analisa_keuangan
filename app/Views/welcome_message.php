@@ -36,6 +36,35 @@
     }
     $waPesan = urlencode('Halo ' . $namaLembagaBersih . ', saya ingin konsultasi mengenai sistem analisis kelayakan kredit.');
     $waUrl   = 'https://wa.me/' . $waNumber . '?text=' . $waPesan;
+
+    if (!function_exists('landingSvgIcon')) {
+        /** Render inline SVG icon agar tidak pernah tampil teks ligature Material Symbols saat refresh/offline. */
+        function landingSvgIcon(string $name, string $class = 'w-4 h-4'): string
+        {
+            $paths = [
+                'auto_awesome'   => '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/>',
+                'arrow_forward'  => '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+                'menu'           => '<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>',
+                'close'          => '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+                'bolt'           => '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
+                'play_circle'    => '<circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/>',
+                'hub'            => '<circle cx="12" cy="12" r="2.5"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="m13.8 10.2 3.7-3.7"/><path d="M10.2 10.2 6.5 6.5"/><path d="m10.2 13.8-3.7 3.7"/><path d="m13.8 13.8 3.7 3.7"/>',
+                'verified'       => '<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/>',
+                'picture_as_pdf' => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/>',
+                'check'          => '<path d="M20 6 9 17l-5-5"/>',
+                'check_circle'   => '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+                'expand_more'    => '<path d="m6 9 6 6 6-6"/>',
+                'chat'           => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+                'verified_user'  => '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
+                'lock'           => '<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+                'speed'          => '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+                'mail'           => '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+                'call'           => '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
+            ];
+            $inner = $paths[$name] ?? $paths['check_circle'];
+            return '<svg class="inline-block shrink-0 ' . htmlspecialchars($class, ENT_QUOTES, 'UTF-8') . '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">' . $inner . '</svg>';
+        }
+    }
 ?>
 <!DOCTYPE html>
 <html class="scroll-smooth overflow-x-hidden w-full max-w-full" lang="id">
@@ -46,12 +75,8 @@
     <title><?= esc($namaWebBersih) ?> - Autonomous Underwriting AI &amp; Evaluasi 5C</title>
     <meta name="description" content="Platform Credit Engine dan Analisis Kelayakan Kredit modern berbasis AI 5C terintegrasi SLIK OJK untuk <?= esc($namaLembagaBersih) ?> dan Lembaga Keuangan.">
 
-    <!-- Fonts & Icons -->
+    <!-- Local Self-Hosted Fonts (Bebas CDN External Flash) -->
     <link rel="stylesheet" href="<?= base_url('fonts/plus-jakarta-sans/plus-jakarta-sans.css') ?>">
-    <link href="https://fonts.googleapis.com" rel="preconnect"/>
-    <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
     <link rel="shortcut icon" type="image/png" href="<?= !empty($logoWeb) ? base_url($logoWeb) : base_url('favicon.ico') ?>">
 
     <!-- TAILWIND LOKAL & ASSETS EKSTERNAL (Tersinkron & Terpisah Bersih) -->
@@ -77,19 +102,19 @@
 <header class="fixed top-0 inset-x-0 z-50 bg-white/85 backdrop-blur-md border-b border-slate-100 transition-all">
     <div class="max-w-7xl mx-auto h-16 sm:h-20 px-3.5 sm:px-8 flex items-center justify-between">
         <!-- Logo & Dynamic Brand Identity -->
-        <a class="flex items-center gap-2 sm:gap-3 group shrink min-w-0 pr-1 sm:pr-0" href="<?= base_url() ?>">
+        <div class="flex items-center gap-2 sm:gap-3 shrink min-w-0 pr-1 sm:pr-0 select-none">
             <?php if (!empty($logoWeb)): ?>
-                <img src="<?= base_url($logoWeb) ?>" alt="<?= esc($namaWebBersih) ?>" class="h-8 sm:h-10 w-auto max-w-[120px] sm:max-w-[150px] object-contain rounded-lg sm:rounded-xl shadow-2xs group-hover:scale-105 transition-transform shrink-0">
+                <img src="<?= base_url($logoWeb) ?>" alt="<?= esc($namaWebBersih) ?>" class="h-8 sm:h-10 w-auto max-w-[120px] sm:max-w-[150px] object-contain rounded-lg sm:rounded-xl shadow-2xs shrink-0">
             <?php else: ?>
-                <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-2xl bg-gradient-to-tr from-blue-600 to-sky-400 flex items-center justify-center text-white shadow-md shadow-blue-500/20 group-hover:scale-105 transition-transform shrink-0">
-                    <span class="material-symbols-outlined text-[18px] sm:text-[22px]">auto_awesome</span>
+                <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-2xl bg-gradient-to-tr from-blue-600 to-sky-400 flex items-center justify-center text-white shadow-md shadow-blue-500/20 shrink-0">
+                    <?= landingSvgIcon('auto_awesome', 'w-[18px] h-[18px] sm:w-[22px] sm:h-[22px]') ?>
                 </div>
             <?php endif; ?>
             <div class="flex flex-col text-left min-w-0">
                 <span class="text-xs sm:text-[17px] font-extrabold tracking-tight text-slate-900 leading-tight truncate max-w-[150px] sm:max-w-none"><?= esc($namaWebBersih) ?><span class="text-blue-600">.</span></span>
                 <span class="hidden sm:block text-[9px] sm:text-[11px] font-semibold tracking-wider text-slate-400 uppercase truncate max-w-[160px] sm:max-w-none"><?= esc($sloganWebBersih) ?></span>
             </div>
-        </a>
+        </div>
 
         <!-- Center Navigation Desktop (Tanpa Kotak Abu-abu) -->
         <nav class="hidden md:flex items-center gap-6 lg:gap-8">
@@ -103,11 +128,12 @@
         <div class="flex items-center gap-1.5 sm:gap-3 shrink-0">
             <a class="inline-flex items-center gap-1 px-3 py-1.5 sm:px-5 sm:py-2.5 rounded-full bg-white hover:bg-blue-50 text-blue-600 hover:text-blue-700 border border-blue-200/90 font-bold text-xs sm:text-sm transition-all duration-200 shadow-xs hover:shadow-sm shrink-0" href="<?= base_url('auth') ?>">
                 <span>Login</span>
-                <span class="material-symbols-outlined text-[13px] sm:text-[16px]">arrow_forward</span>
+                <?= landingSvgIcon('arrow_forward', 'w-3.5 h-3.5 sm:w-4 sm:h-4') ?>
             </a>
             <!-- Mobile Navigation Toggle Button -->
             <button type="button" onclick="toggleMobileMenu()" class="md:hidden p-1.5 sm:p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer shrink-0" aria-label="Toggle Mobile Menu">
-                <span class="material-symbols-outlined text-[24px]" id="mobileMenuIcon">menu</span>
+                <span id="mobileMenuIconOpen"><?= landingSvgIcon('menu', 'w-6 h-6') ?></span>
+                <span id="mobileMenuIconClose" class="hidden"><?= landingSvgIcon('close', 'w-6 h-6') ?></span>
             </button>
         </div>
     </div>
@@ -122,7 +148,7 @@
             <div class="pt-2 mt-1 border-t border-slate-100">
                 <a class="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 text-white font-bold text-xs shadow-xs" href="<?= base_url('auth') ?>">
                     <span>Masuk ke Akun (Login)</span>
-                    <span class="material-symbols-outlined text-[15px]">arrow_forward</span>
+                    <?= landingSvgIcon('arrow_forward', 'w-4 h-4') ?>
                 </a>
             </div>
         </nav>
@@ -152,10 +178,10 @@
         <div class="relative z-20 flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-3.5 mb-5 sm:mb-8 w-full sm:w-auto px-4 sm:px-0 max-w-xs sm:max-w-none mx-auto">
             <a class="w-full sm:w-auto px-5 sm:px-7 py-2.5 sm:py-3.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-base transition-all duration-200 shadow-md shadow-blue-500/25 hover:shadow-blue-500/40 flex items-center justify-center gap-2 group cursor-pointer text-center" href="<?= base_url('simulasi') ?>">
                 <span>Uji Coba Simulasi</span>
-                <span class="material-symbols-outlined text-[16px] sm:text-[18px] group-hover:translate-x-1 transition-transform">bolt</span>
+                <?= landingSvgIcon('bolt', 'w-4 h-4 sm:w-[18px] sm:h-[18px] group-hover:translate-x-1 transition-transform') ?>
             </a>
             <a class="w-full sm:w-auto px-5 sm:px-6 py-2 sm:py-3 rounded-full bg-white text-slate-700 hover:text-blue-600 border border-slate-200/90 hover:border-slate-300 font-semibold text-xs sm:text-base transition-all shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer text-center" href="#alur-kerja">
-                <span class="material-symbols-outlined text-[18px] sm:text-[20px] text-slate-400">play_circle</span>
+                <?= landingSvgIcon('play_circle', 'w-[18px] h-[18px] sm:w-5 sm:h-5 text-slate-400') ?>
                 <span>Alur Kerja</span>
             </a>
         </div>
@@ -202,7 +228,7 @@
             <div class="absolute -top-6 left-0 xl:-left-8 z-30 animate-float-slow hidden lg:flex">
                 <div class="glass-card rounded-2xl px-4 py-3 flex items-center gap-3.5 shadow-lg border border-slate-200/90 transition-all hover:scale-105">
                     <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-400 via-rose-500 to-indigo-600 flex items-center justify-center text-white shadow-sm shrink-0">
-                        <span class="material-symbols-outlined text-[20px]">hub</span>
+                        <?= landingSvgIcon('hub', 'w-5 h-5') ?>
                     </div>
                     <div class="text-left">
                         <div class="text-[11px] font-semibold text-slate-500 leading-tight">Total Fasilitas Teranalisis</div>
@@ -215,7 +241,7 @@
             <div class="absolute -top-6 right-0 xl:-right-8 z-30 animate-float-medium hidden lg:flex">
                 <div class="glass-card rounded-2xl px-4 py-3 flex items-center gap-3.5 shadow-lg border border-slate-200/90 transition-all hover:scale-105">
                     <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-purple-500 to-pink-500 flex items-center justify-center text-white shadow-sm shrink-0">
-                        <span class="material-symbols-outlined text-[20px]">verified</span>
+                        <?= landingSvgIcon('verified', 'w-5 h-5') ?>
                     </div>
                     <div class="text-left">
                         <div class="flex items-center gap-1.5">
@@ -494,7 +520,7 @@
                     </div>
                     <div class="flex items-center gap-2.5 sm:gap-3 pt-1 border-t border-slate-200">
                         <div class="w-8 h-8 rounded-lg bg-red-50 text-red-600 flex items-center justify-center shrink-0">
-                            <span class="material-symbols-outlined text-[18px] sm:text-[20px]">picture_as_pdf</span>
+                            <?= landingSvgIcon('picture_as_pdf', 'w-[18px] h-[18px] sm:w-5 sm:h-5') ?>
                         </div>
                         <div class="text-left">
                             <span class="text-xs font-bold text-slate-800 block">Laporan Analisis Kredit</span>
@@ -522,7 +548,7 @@
                     <div class="pt-1">
                         <a class="inline-flex items-center justify-center w-full sm:w-auto gap-2 px-6 py-2.5 sm:py-3 rounded-full bg-slate-950 text-white font-bold text-xs sm:text-sm hover:bg-blue-600 transition-colors shadow-sm cursor-pointer" href="<?= base_url('auth') ?>">
                             <span>Daftar Akses</span>
-                            <span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+                            <?= landingSvgIcon('arrow_forward', 'w-4 h-4') ?>
                         </a>
                     </div>
                 </div>
@@ -544,11 +570,11 @@
                         <div class="grid grid-cols-12 p-2.5 sm:p-4 items-center w-full min-w-0">
                             <div class="col-span-6 font-semibold text-slate-800 pr-1">Scoring 5C Otomatis</div>
                             <div class="col-span-3 flex justify-center text-slate-300">
-                                <span class="material-symbols-outlined text-[16px] sm:text-[18px]">close</span>
+                                <?= landingSvgIcon('close', 'w-4 h-4 sm:w-[18px] sm:h-[18px]') ?>
                             </div>
                             <div class="col-span-3 flex justify-center text-blue-600">
                                 <div class="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-blue-500 text-white flex items-center justify-center">
-                                    <span class="material-symbols-outlined text-[12px] sm:text-[14px]">check</span>
+                                    <?= landingSvgIcon('check', 'w-3 h-3 sm:w-3.5 sm:h-3.5') ?>
                                 </div>
                             </div>
                         </div>
@@ -556,11 +582,11 @@
                         <div class="grid grid-cols-12 p-2.5 sm:p-4 items-center w-full min-w-0">
                             <div class="col-span-6 font-semibold text-slate-800 pr-1">Integrasi SLIK OJK</div>
                             <div class="col-span-3 flex justify-center text-slate-300">
-                                <span class="material-symbols-outlined text-[16px] sm:text-[18px]">close</span>
+                                <?= landingSvgIcon('close', 'w-4 h-4 sm:w-[18px] sm:h-[18px]') ?>
                             </div>
                             <div class="col-span-3 flex justify-center text-blue-600">
                                 <div class="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-blue-500 text-white flex items-center justify-center">
-                                    <span class="material-symbols-outlined text-[12px] sm:text-[14px]">check</span>
+                                    <?= landingSvgIcon('check', 'w-3 h-3 sm:w-3.5 sm:h-3.5') ?>
                                 </div>
                             </div>
                         </div>
@@ -568,11 +594,11 @@
                         <div class="grid grid-cols-12 p-2.5 sm:p-4 items-center w-full min-w-0">
                             <div class="col-span-6 font-semibold text-slate-800 pr-1">Laporan PDF 1-Klik</div>
                             <div class="col-span-3 flex justify-center text-slate-300">
-                                <span class="material-symbols-outlined text-[16px] sm:text-[18px]">close</span>
+                                <?= landingSvgIcon('close', 'w-4 h-4 sm:w-[18px] sm:h-[18px]') ?>
                             </div>
                             <div class="col-span-3 flex justify-center text-blue-600">
                                 <div class="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-blue-500 text-white flex items-center justify-center">
-                                    <span class="material-symbols-outlined text-[12px] sm:text-[14px]">check</span>
+                                    <?= landingSvgIcon('check', 'w-3 h-3 sm:w-3.5 sm:h-3.5') ?>
                                 </div>
                             </div>
                         </div>
@@ -582,7 +608,7 @@
                             <div class="col-span-3 flex justify-center text-slate-400 text-[10px] sm:text-xs">Manual Email</div>
                             <div class="col-span-3 flex justify-center text-blue-600">
                                 <div class="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-blue-500 text-white flex items-center justify-center">
-                                    <span class="material-symbols-outlined text-[12px] sm:text-[14px]">check</span>
+                                    <?= landingSvgIcon('check', 'w-3 h-3 sm:w-3.5 sm:h-3.5') ?>
                                 </div>
                             </div>
                         </div>
@@ -620,7 +646,7 @@
                     </p>
                 </div>
                 <div class="pt-3 border-t border-slate-100 flex items-center gap-2 text-xs font-semibold text-blue-600">
-                    <span class="material-symbols-outlined text-[16px]">check_circle</span>
+                    <?= landingSvgIcon('check_circle', 'w-4 h-4') ?>
                     <span>Pengusul Kredit</span>
                 </div>
             </div>
@@ -637,7 +663,7 @@
                     </p>
                 </div>
                 <div class="pt-3 border-t border-slate-100 flex items-center gap-2 text-xs font-semibold text-blue-600">
-                    <span class="material-symbols-outlined text-[16px]">check_circle</span>
+                    <?= landingSvgIcon('check_circle', 'w-4 h-4') ?>
                     <span>iDeb SLIK OJK</span>
                 </div>
             </div>
@@ -655,7 +681,7 @@
                     </p>
                 </div>
                 <div class="pt-3 border-t border-blue-100 flex items-center gap-2 text-xs font-bold text-blue-700">
-                    <span class="material-symbols-outlined text-[16px]">verified</span>
+                    <?= landingSvgIcon('verified', 'w-4 h-4') ?>
                     <span>Senior Reviewer AI</span>
                 </div>
             </div>
@@ -672,7 +698,7 @@
                     </p>
                 </div>
                 <div class="pt-3 border-t border-slate-100 flex items-center gap-2 text-xs font-semibold text-blue-600">
-                    <span class="material-symbols-outlined text-[16px]">check_circle</span>
+                    <?= landingSvgIcon('check_circle', 'w-4 h-4') ?>
                     <span>Laporan Resmi &amp; PDF</span>
                 </div>
             </div>
@@ -691,7 +717,7 @@
             <details class="group bg-white rounded-xl sm:rounded-2xl border border-slate-200/90 p-4 sm:p-5 cursor-pointer">
                 <summary class="flex items-center justify-between font-bold text-slate-800 text-sm sm:text-base gap-2">
                     <span>Bagaimana verifikasi data SLIK OJK berjalan di <?= esc($namaWebBersih) ?>?</span>
-                    <span class="material-symbols-outlined text-slate-400 group-open:rotate-180 transition-transform shrink-0">expand_more</span>
+                    <?= landingSvgIcon('expand_more', 'w-5 h-5 text-slate-400 group-open:rotate-180 transition-transform') ?>
                 </summary>
                 <p class="text-xs sm:text-sm text-slate-500 leading-relaxed mt-2.5 pt-2.5 border-t border-slate-100">
                     Sistem langsung memetakan baki debet aktif, angsuran perbankan lain, dan riwayat kolektibilitas debitur untuk mitigasi risiko.
@@ -700,7 +726,7 @@
             <details class="group bg-white rounded-xl sm:rounded-2xl border border-slate-200/90 p-4 sm:p-5 cursor-pointer">
                 <summary class="flex items-center justify-between font-bold text-slate-800 text-sm sm:text-base gap-2">
                     <span>Apakah format dokumen laporan sesuai standar audit?</span>
-                    <span class="material-symbols-outlined text-slate-400 group-open:rotate-180 transition-transform shrink-0">expand_more</span>
+                    <?= landingSvgIcon('expand_more', 'w-5 h-5 text-slate-400 group-open:rotate-180 transition-transform') ?>
                 </summary>
                 <p class="text-xs sm:text-sm text-slate-500 leading-relaxed mt-2.5 pt-2.5 border-t border-slate-100">
                     Ya, mencakup analisis 5C, rasio DSCR/LTV, mitigasi risiko, dan lembar persetujuan berjenjang komite (four-eyes principle).
@@ -709,7 +735,7 @@
             <details class="group bg-white rounded-xl sm:rounded-2xl border border-slate-200/90 p-4 sm:p-5 cursor-pointer">
                 <summary class="flex items-center justify-between font-bold text-slate-800 text-sm sm:text-base gap-2">
                     <span>Apakah data calon debitur dijamin kerahasiaannya?</span>
-                    <span class="material-symbols-outlined text-slate-400 group-open:rotate-180 transition-transform shrink-0">expand_more</span>
+                    <?= landingSvgIcon('expand_more', 'w-5 h-5 text-slate-400 group-open:rotate-180 transition-transform') ?>
                 </summary>
                 <p class="text-xs sm:text-sm text-slate-500 leading-relaxed mt-2.5 pt-2.5 border-t border-slate-100">
                     Seluruh data diamankan dengan enkripsi standar perbankan AES-256 dan protokol TLS 1.3 sesuai regulasi perlindungan data.
@@ -724,7 +750,7 @@
             <div class="absolute -top-24 left-1/2 -translate-x-1/2 w-[600px] h-[300px] bg-white/15 rounded-full blur-3xl pointer-events-none"></div>
             <div class="relative z-10 max-w-2xl mx-auto space-y-3 sm:space-y-5">
                 <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-[11px] sm:text-xs font-bold uppercase tracking-wider text-blue-100 border border-white/20">
-                    <span class="material-symbols-outlined text-[15px] sm:text-[16px]">bolt</span>
+                    <?= landingSvgIcon('bolt', 'w-3.5 h-3.5 sm:w-4 sm:h-4') ?>
                     <span>Mulai Sekarang</span>
                 </div>
                 <h2 class="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight leading-tight">
@@ -738,14 +764,14 @@
                         Uji Coba Simulasi
                     </a>
                     <a class="w-full sm:w-auto px-6 sm:px-7 py-3 rounded-full bg-white/10 hover:bg-white/20 text-white font-semibold text-xs sm:text-sm transition-colors border border-white/20 cursor-pointer text-center inline-flex items-center justify-center gap-1.5" href="<?= esc($waUrl) ?>" target="_blank" rel="noopener noreferrer">
-                        <span class="material-symbols-outlined text-[16px]">chat</span>
+                        <?= landingSvgIcon('chat', 'w-4 h-4') ?>
                         <span>Hubungi Kami</span>
                     </a>
                 </div>
                 <div class="flex flex-wrap items-center justify-center gap-3 sm:gap-6 pt-2 text-[10px] sm:text-xs font-semibold text-blue-100/90">
-                    <span class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">verified_user</span> Standar OJK</span>
-                    <span class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">lock</span> AES-256</span>
-                    <span class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">speed</span> Hemat 95% Waktu</span>
+                    <span class="flex items-center gap-1"><?= landingSvgIcon('verified_user', 'w-3.5 h-3.5') ?> Standar OJK</span>
+                    <span class="flex items-center gap-1"><?= landingSvgIcon('lock', 'w-3.5 h-3.5') ?> AES-256</span>
+                    <span class="flex items-center gap-1"><?= landingSvgIcon('speed', 'w-3.5 h-3.5') ?> Hemat 95% Waktu</span>
                 </div>
             </div>
         </div>
@@ -763,7 +789,7 @@
                         <img src="<?= base_url($logoWeb) ?>" alt="Logo" class="h-8 sm:h-10 w-auto max-w-[130px] sm:max-w-[150px] object-contain rounded-xl">
                     <?php else: ?>
                         <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white">
-                            <span class="material-symbols-outlined text-[18px] sm:text-[20px]">auto_awesome</span>
+                            <?= landingSvgIcon('auto_awesome', 'w-[18px] h-[18px] sm:w-5 sm:h-5') ?>
                         </div>
                     <?php endif; ?>
                     <span class="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight"><?= esc($namaWebBersih) ?><span class="text-blue-600">.</span></span>
@@ -772,7 +798,7 @@
                     Platform analisis kelayakan kredit dan scoring 5C terstandar untuk <?= esc($namaLembagaBersih) ?>.
                 </p>
                 <div class="flex items-center gap-2 text-xs font-semibold text-slate-600 pt-1">
-                    <span class="material-symbols-outlined text-[16px] text-blue-600">verified</span>
+                    <?= landingSvgIcon('verified', 'w-4 h-4 text-blue-600') ?>
                     <span>Standar Kepatuhan OJK</span>
                 </div>
             </div>
@@ -810,11 +836,11 @@
                 </p>
                 <div class="space-y-1.5 sm:space-y-2 pt-1 text-xs">
                     <div class="flex items-center gap-2 text-slate-600">
-                        <span class="material-symbols-outlined text-[15px] sm:text-[16px] text-blue-600 shrink-0">mail</span>
+                        <?= landingSvgIcon('mail', 'w-[15px] h-[15px] sm:w-4 sm:h-4 text-blue-600') ?>
                         <a href="mailto:<?= esc($emailWeb) ?>" class="hover:text-blue-600 transition-colors font-medium truncate"><?= esc($emailWeb) ?></a>
                     </div>
                     <div class="flex items-center gap-2 text-slate-600">
-                        <span class="material-symbols-outlined text-[15px] sm:text-[16px] text-blue-600 shrink-0">call</span>
+                        <?= landingSvgIcon('call', 'w-[15px] h-[15px] sm:w-4 sm:h-4 text-blue-600') ?>
                         <a href="<?= esc($waUrl) ?>" target="_blank" rel="noopener noreferrer" class="font-medium hover:text-blue-600 transition-colors inline-flex items-center gap-1.5" title="Hubungi via WhatsApp">
                             <span><?= esc($teleponWeb) ?></span>
                             <span class="text-[10px] text-emerald-600 font-bold bg-emerald-50 px-1.5 py-0.5 rounded-full border border-emerald-200">WA</span>

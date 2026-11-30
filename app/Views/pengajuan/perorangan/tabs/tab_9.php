@@ -1,17 +1,17 @@
-<div id="tab-9" class="tab-panel bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-xs">
+<div id="tab-9" class="tab-panel bg-white rounded-2xl sm:rounded-3xl border border-slate-200/90 p-3.5 sm:p-8 shadow-xs">
     <!-- Section Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100 mb-6">
-        <div class="flex items-center gap-3">
-            <div class="w-8 h-8 rounded-xl bg-blue-600 text-white font-extrabold flex items-center justify-center text-xs shadow-xs">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-4 sm:pb-5 border-b border-slate-100 mb-5 sm:mb-6">
+        <div class="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0">
+            <div class="w-8 h-8 rounded-xl bg-blue-600 text-white font-extrabold flex items-center justify-center text-xs shadow-xs shrink-0">
                 9
             </div>
-            <div>
-                <h3 class="text-xs sm:text-sm font-bold text-slate-800 tracking-wider uppercase">ANALISA DATA KEUANGAN &amp; PENGHASILAN (PERORANGAN / WIRASWASTA)</h3>
-                <p class="text-[11px] text-slate-500">Perhitungan data keuangan operasional dari mutasi rekening, penghasilan bulanan, pengeluaran rutin, dan belanja aset</p>
+            <div class="min-w-0">
+                <h3 class="text-xs sm:text-sm font-bold text-slate-800 tracking-wider uppercase leading-snug">ANALISA DATA KEUANGAN &amp; PENGHASILAN (PERORANGAN / WIRASWASTA)</h3>
+                <p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed">Perhitungan data keuangan operasional dari mutasi rekening, penghasilan bulanan, pengeluaran rutin, dan belanja aset</p>
             </div>
         </div>
-        <div class="flex items-center gap-2 self-start sm:self-auto">
-            <span class="px-2.5 py-1 rounded-md text-[11px] font-bold text-blue-700 bg-blue-50 border border-blue-200 shadow-2xs">
+        <div class="flex items-center gap-2 self-start sm:self-auto shrink-0">
+            <span class="px-2.5 py-1 rounded-md text-[11px] font-bold text-blue-700 bg-blue-50 border border-blue-200 shadow-2xs whitespace-nowrap">
                 Perorangan / Karyawan / Wiraswasta
             </span>
         </div>
@@ -255,27 +255,27 @@
     ?>
 
     <!-- Layout 3 Kotak Data Keuangan Perorangan (1: Pendapatan [Biru], 2: Pengeluaran [Merah], 3: Aset [Hijau]) -->
-    <div class="space-y-6">
+    <div class="space-y-4 sm:space-y-6">
         
         <!-- ======================================================== -->
         <!-- KOTAK 1: PENDAPATAN / PENGHASILAN BULANAN (AKSEN BIRU)   -->
         <!-- ======================================================== -->
-        <div class="p-5 sm:p-6 bg-blue-50/25 rounded-2xl border border-blue-200/90 shadow-2xs hover:border-blue-300 transition">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-3.5 mb-4 border-b border-blue-100 gap-2">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center font-black text-xs shadow-xs">
+        <div class="p-3.5 sm:p-6 bg-blue-50/25 rounded-2xl border border-blue-200/90 shadow-2xs hover:border-blue-300 transition">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-3.5 mb-3.5 sm:mb-4 border-b border-blue-100 gap-2.5">
+                <div class="flex items-start sm:items-center gap-2.5 min-w-0">
+                    <div class="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center font-black text-xs shadow-xs shrink-0">
                         1
                     </div>
-                    <div>
-                        <h3 class="font-bold text-xs text-slate-800 uppercase tracking-wider flex items-center gap-2">
+                    <div class="min-w-0">
+                        <h3 class="font-bold text-xs text-slate-800 uppercase tracking-wider flex flex-wrap items-center gap-1.5">
                             <span>PENDAPATAN / PENGHASILAN BULANAN</span>
-                            <span class="px-2 py-0.5 text-[10px] font-semibold bg-blue-100 text-blue-700 rounded-full">Pemasukan</span>
+                            <span class="px-2 py-0.5 text-[10px] font-semibold bg-blue-100 text-blue-700 rounded-full whitespace-nowrap">Pemasukan</span>
                         </h3>
-                        <span class="text-[11px] text-slate-400 font-medium">Rincian sumber pendapatan operasional atau penghasilan yang dinamis</span>
+                        <span class="text-[11px] text-slate-400 font-medium block mt-0.5 leading-snug">Rincian sumber pendapatan operasional atau penghasilan yang dinamis</span>
                     </div>
                 </div>
-                <button type="button" onclick="tambahPendapatan('', 0);" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-blue-700 bg-white hover:bg-blue-50 border border-blue-300 rounded-xl shadow-2xs transition cursor-pointer self-start sm:self-auto">
-                    <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                <button type="button" onclick="tambahPendapatan('', 0);" class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-bold text-blue-700 bg-white hover:bg-blue-50 border border-blue-300 rounded-xl shadow-2xs transition cursor-pointer shrink-0">
+                    <svg class="w-3.5 h-3.5 text-blue-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
                     <span>Tambah Pendapatan</span>
                 </button>
             </div>
@@ -286,44 +286,44 @@
             </div>
 
             <!-- Bar Ringkasan Total Pendapatan Bulanan -->
-            <div class="p-3 bg-white border border-blue-200/90 rounded-xl flex justify-between items-center text-xs shadow-2xs">
+            <div class="p-3 bg-white border border-blue-200/90 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 text-xs shadow-2xs">
                 <span class="font-bold text-slate-700 uppercase tracking-wider text-[11px]">Total Pendapatan / Penghasilan Bulanan:</span>
-                <span id="nomTotalPendapatanDinamis" class="text-sm font-black text-blue-700">Rp <?= number_format($nomPendapatanPR, 0, ',', '.') ?></span>
+                <span id="nomTotalPendapatanDinamis" class="text-sm font-black text-blue-700 whitespace-nowrap shrink-0">Rp <?= number_format($nomPendapatanPR, 0, ',', '.') ?></span>
             </div>
         </div>
 
         <!-- ======================================================== -->
         <!-- KOTAK 2: PENGELUARAN (MERAH)                             -->
         <!-- ======================================================== -->
-        <div class="p-5 sm:p-6 bg-rose-50/20 rounded-2xl border border-rose-200/90 shadow-2xs hover:border-rose-300 transition">
-            <div class="flex items-center justify-between pb-3.5 mb-4 border-b border-rose-100">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-7 h-7 rounded-lg bg-rose-600 text-white flex items-center justify-center font-black text-xs shadow-xs">
+        <div class="p-3.5 sm:p-6 bg-rose-50/20 rounded-2xl border border-rose-200/90 shadow-2xs hover:border-rose-300 transition">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-3.5 mb-3.5 sm:mb-4 border-b border-rose-100 gap-2">
+                <div class="flex items-start sm:items-center gap-2.5 min-w-0">
+                    <div class="w-7 h-7 rounded-lg bg-rose-600 text-white flex items-center justify-center font-black text-xs shadow-xs shrink-0">
                         2
                     </div>
-                    <div>
-                        <h3 class="font-bold text-xs text-slate-800 uppercase tracking-wider flex items-center gap-2">
+                    <div class="min-w-0">
+                        <h3 class="font-bold text-xs text-slate-800 uppercase tracking-wider flex flex-wrap items-center gap-1.5">
                             <span>PENGELUARAN</span>
-                            <span class="px-2 py-0.5 text-[10px] font-semibold bg-rose-100 text-rose-700 rounded-full">Arus Keluar</span>
+                            <span class="px-2 py-0.5 text-[10px] font-semibold bg-rose-100 text-rose-700 rounded-full whitespace-nowrap">Arus Keluar</span>
                         </h3>
-                        <span class="text-[11px] text-slate-400 font-medium">Rincian pengeluaran kebutuhan hidup, operasional rutin, dan modal bahan/kulakan (HPP) yang dinamis</span>
+                        <span class="text-[11px] text-slate-400 font-medium block mt-0.5 leading-snug">Rincian pengeluaran kebutuhan hidup, operasional rutin, dan modal bahan/kulakan (HPP) yang dinamis</span>
                     </div>
                 </div>
             </div>
 
-            <div class="space-y-5">
+            <div class="space-y-4 sm:space-y-5">
                 <!-- Sub-Bagian 2A: Pengeluaran (Beban Kebutuhan Hidup & Operasional) - DI ATAS -->
-                <div class="p-4 bg-white/80 rounded-xl border border-rose-100 shadow-2xs">
-                    <div class="flex items-center justify-between mb-2.5">
-                        <div>
-                            <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                                <span class="w-2 h-2 rounded-full bg-rose-500"></span>
-                                A. Pengeluaran (Beban Kebutuhan Hidup &amp; Operasional)
+                <div class="p-3 sm:p-4 bg-white/80 rounded-xl border border-rose-100 shadow-2xs">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-3">
+                        <div class="min-w-0">
+                            <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-start sm:items-center gap-1.5 leading-snug">
+                                <span class="w-2 h-2 rounded-full bg-rose-500 shrink-0 mt-1 sm:mt-0"></span>
+                                <span>A. Pengeluaran (Beban Kebutuhan Hidup &amp; Operasional)</span>
                             </h4>
-                            <p class="text-[10px] text-slate-400">Kebutuhan rumah tangga, operasional rutin, transportasi, listrik/air, logistik, dll</p>
+                            <p class="text-[10px] text-slate-400 mt-0.5 leading-relaxed">Kebutuhan rumah tangga, operasional rutin, transportasi, listrik/air, logistik, dll</p>
                         </div>
-                        <button type="button" onclick="tambahBebanLain('', 0);" class="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg shadow-2xs transition cursor-pointer">
-                            <svg class="w-3.5 h-3.5 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                        <button type="button" onclick="tambahBebanLain('', 0);" class="w-full sm:w-auto inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:py-1 text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg shadow-2xs transition cursor-pointer shrink-0">
+                            <svg class="w-3.5 h-3.5 text-rose-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
                             <span>Tambah Pengeluaran</span>
                         </button>
                     </div>
@@ -334,29 +334,29 @@
                     </div>
 
                     <!-- Subtotal Pengeluaran -->
-                    <div class="p-2.5 bg-rose-50/60 border border-rose-200/70 rounded-xl flex justify-between items-center text-xs">
+                    <div class="p-2.5 bg-rose-50/60 border border-rose-200/70 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2 text-xs">
                         <span class="font-bold text-slate-600 text-[11px] uppercase tracking-wider">Subtotal Pengeluaran:</span>
-                        <span id="nomBebanLainRK" class="font-bold text-rose-700 text-xs sm:text-sm">Rp 0</span>
+                        <span id="nomBebanLainRK" class="font-bold text-rose-700 text-xs sm:text-sm whitespace-nowrap shrink-0">Rp 0</span>
                     </div>
                 </div>
 
                 <!-- Sub-Bagian 2B: Pengeluaran HPP (Bahan Baku / Modal Kulakan) - DI BAWAH -->
-                <div class="p-4 bg-white/80 rounded-xl border border-rose-100 shadow-2xs">
-                    <div class="flex items-center justify-between mb-2.5">
-                        <div>
-                            <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                                <span class="w-2 h-2 rounded-full bg-rose-500"></span>
-                                B. Pengeluaran HPP (Bahan Baku / Modal Kulakan)
+                <div class="p-3 sm:p-4 bg-white/80 rounded-xl border border-rose-100 shadow-2xs">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-3">
+                        <div class="min-w-0">
+                            <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-start sm:items-center gap-1.5 leading-snug">
+                                <span class="w-2 h-2 rounded-full bg-rose-500 shrink-0 mt-1 sm:mt-0"></span>
+                                <span>B. Pengeluaran HPP (Bahan Baku / Modal Kulakan)</span>
                             </h4>
-                            <p class="text-[10px] text-slate-400">Biaya pokok barang dagang, pembelian stok bahan, atau modal kulakan</p>
+                            <p class="text-[10px] text-slate-400 mt-0.5 leading-relaxed">Biaya pokok barang dagang, pembelian stok bahan, atau modal kulakan</p>
                         </div>
-                        <div class="flex items-center gap-1.5 shrink-0">
-                            <button type="button" id="btnSinkronDebitHpp" onclick="sinkronHppDariMutasiDebit();" class="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg shadow-2xs transition cursor-pointer <?= $totRekDebitPR > 0 ? '' : 'hidden' ?>" title="Isi otomatis HPP dari rata-rata mutasi debit Rekening Koran dikurangi beban operasional &amp; cicilan">
-                                <svg class="w-3.5 h-3.5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                        <div class="flex flex-wrap items-center gap-1.5 w-full sm:w-auto shrink-0">
+                            <button type="button" id="btnSinkronDebitHpp" onclick="sinkronHppDariMutasiDebit();" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:py-1 text-[11px] font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg shadow-2xs transition cursor-pointer <?= $totRekDebitPR > 0 ? '' : 'hidden' ?>" title="Isi otomatis HPP dari rata-rata mutasi debit Rekening Koran dikurangi beban operasional &amp; cicilan">
+                                <svg class="w-3.5 h-3.5 text-amber-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
                                 <span>Sinkron Mutasi Debit</span>
                             </button>
-                            <button type="button" onclick="tambahHppOnly('', 0);" class="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg shadow-2xs transition cursor-pointer">
-                                <svg class="w-3.5 h-3.5 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                            <button type="button" onclick="tambahHppOnly('', 0);" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:py-1 text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg shadow-2xs transition cursor-pointer">
+                                <svg class="w-3.5 h-3.5 text-rose-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
                                 <span>Tambah HPP</span>
                             </button>
                         </div>
@@ -368,7 +368,7 @@
                             <svg class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
                             <span id="textAlertSinkronDebitHpp" class="text-[11px] text-amber-900 font-medium leading-relaxed"></span>
                         </div>
-                        <button type="button" onclick="sinkronHppDariMutasiDebit();" class="inline-flex items-center justify-center gap-1 px-3 py-1.5 text-[11px] font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-lg shadow-2xs transition cursor-pointer shrink-0">
+                        <button type="button" onclick="sinkronHppDariMutasiDebit();" class="w-full sm:w-auto inline-flex items-center justify-center gap-1 px-3 py-1.5 text-[11px] font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-lg shadow-2xs transition cursor-pointer shrink-0">
                             <span>Terapkan ke HPP</span>
                         </button>
                     </div>
@@ -379,36 +379,36 @@
                     </div>
 
                     <!-- Subtotal HPP -->
-                    <div class="p-2.5 bg-rose-50/60 border border-rose-200/70 rounded-xl flex justify-between items-center text-xs">
+                    <div class="p-2.5 bg-rose-50/60 border border-rose-200/70 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2 text-xs">
                         <span class="font-bold text-slate-600 text-[11px] uppercase tracking-wider">Subtotal HPP (Bahan/Kulakan):</span>
-                        <div class="flex items-center gap-1.5">
-                            <span id="nomTotalHppDinamis" class="font-bold text-rose-700 text-xs sm:text-sm">Rp <?= number_format($nomHppAwalPR, 0, ',', '.') ?></span>
-                            <span id="badgePersenHpp" class="text-[11px] text-slate-500 font-medium">(<?= esc($persenHppPR) ?>% dari Omzet)</span>
+                        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                            <span id="nomTotalHppDinamis" class="font-bold text-rose-700 text-xs sm:text-sm whitespace-nowrap">Rp <?= number_format($nomHppAwalPR, 0, ',', '.') ?></span>
+                            <span id="badgePersenHpp" class="text-[11px] text-slate-500 font-medium whitespace-nowrap">(<?= esc($persenHppPR) ?>% dari Omzet)</span>
                         </div>
                     </div>
 
                     <!-- Laba Kotor Usaha (Gross Profit): Tepat di bawah Subtotal HPP -->
-                    <div class="p-3 bg-blue-50/70 border border-blue-200/80 rounded-xl flex justify-between items-center text-xs shadow-2xs mt-2.5">
-                        <div>
+                    <div class="p-3 bg-blue-50/70 border border-blue-200/80 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-3 text-xs shadow-2xs mt-2.5">
+                        <div class="min-w-0">
                             <span class="font-bold text-blue-900 text-[11px] uppercase tracking-wider block">Laba Kotor Usaha (Gross Profit):</span>
-                            <span class="text-[10px] text-blue-600 font-medium">* Total Pendapatan / Penghasilan dikurangi Subtotal HPP</span>
+                            <span class="text-[10px] text-blue-600 font-medium block mt-0.5 leading-snug">* Total Pendapatan / Penghasilan dikurangi Subtotal HPP</span>
                         </div>
-                        <span id="grossRK" class="text-sm font-bold text-blue-700">Rp 0</span>
+                        <span id="grossRK" class="text-sm font-bold text-blue-700 whitespace-nowrap shrink-0">Rp 0</span>
                     </div>
                 </div>
 
                 <!-- Sub-Bagian 2C: Pengeluaran Cicilan Bulanan (Daftar Hutang / Pinjaman Berjalan) -->
-                <div class="p-4 bg-white/80 rounded-xl border border-rose-100 shadow-2xs">
-                    <div class="flex items-center justify-between mb-2.5">
-                        <div>
-                            <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                                <span class="w-2 h-2 rounded-full bg-rose-500"></span>
-                                C. Pengeluaran Cicilan Bulanan (Daftar Hutang / Pinjaman Berjalan)
+                <div class="p-3 sm:p-4 bg-white/80 rounded-xl border border-rose-100 shadow-2xs">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-3">
+                        <div class="min-w-0">
+                            <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-start sm:items-center gap-1.5 leading-snug">
+                                <span class="w-2 h-2 rounded-full bg-rose-500 shrink-0 mt-1 sm:mt-0"></span>
+                                <span>C. Pengeluaran Cicilan Bulanan (Daftar Hutang / Pinjaman Berjalan)</span>
                             </h4>
-                            <p class="text-[10px] text-slate-400">Cicilan pinjaman berjalan di bank/lembaga lain: [Plafon + (Plafon &times; Bunga &times; Tenor)] &divide; (Tenor &times; 12 Bulan)</p>
+                            <p class="text-[10px] text-slate-400 mt-0.5 leading-relaxed">Cicilan pinjaman berjalan di bank/lembaga lain: [Plafon + (Plafon &times; Bunga &times; Tenor)] &divide; (Tenor &times; 12 Bulan)</p>
                         </div>
-                        <button type="button" onclick="tambahUtang('', 0, 12, 1);" class="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg shadow-2xs transition cursor-pointer">
-                            <svg class="w-3.5 h-3.5 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                        <button type="button" onclick="tambahUtang('', 0, 12, 1);" class="w-full sm:w-auto inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:py-1 text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg shadow-2xs transition cursor-pointer shrink-0">
+                            <svg class="w-3.5 h-3.5 text-rose-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
                             <span>Tambah Hutang</span>
                         </button>
                     </div>
@@ -419,19 +419,19 @@
                     </div>
 
                     <!-- Subtotal Cicilan Bulanan Hutang -->
-                    <div class="p-2.5 bg-rose-50/60 border border-rose-200/70 rounded-xl flex justify-between items-center text-xs">
+                    <div class="p-2.5 bg-rose-50/60 border border-rose-200/70 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2 text-xs">
                         <span class="font-bold text-slate-600 text-[11px] uppercase tracking-wider">Subtotal Cicilan Bulanan Hutang:</span>
-                        <span id="nomTotalCicilanUtangDinamis" class="font-bold text-rose-700 text-xs sm:text-sm">Rp 0</span>
+                        <span id="nomTotalCicilanUtangDinamis" class="font-bold text-rose-700 text-xs sm:text-sm whitespace-nowrap shrink-0">Rp 0</span>
                     </div>
                 </div>
 
                 <!-- Ringkasan Terpisah: Total Seluruh Pengeluaran -->
-                <div class="p-3.5 bg-white border border-rose-200/90 rounded-xl flex justify-between items-center text-xs shadow-2xs">
-                    <div>
+                <div class="p-3 sm:p-3.5 bg-white border border-rose-200/90 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-3 text-xs shadow-2xs">
+                    <div class="min-w-0">
                         <span class="font-bold text-slate-700 text-[11px] uppercase tracking-wider block">Total Seluruh Pengeluaran:</span>
-                        <span class="text-[10px] text-slate-400 font-medium">* Akumulasi Subtotal Beban Pengeluaran + Subtotal HPP + Subtotal Cicilan Bulanan Hutang</span>
+                        <span class="text-[10px] text-slate-400 font-medium block mt-0.5 leading-snug">* Akumulasi Subtotal Beban Pengeluaran + Subtotal HPP + Subtotal Cicilan Bulanan Hutang</span>
                     </div>
-                    <span id="nomTotalPengeluaranBU" class="text-sm font-bold text-rose-700">Rp 0</span>
+                    <span id="nomTotalPengeluaranBU" class="text-sm font-bold text-rose-700 whitespace-nowrap shrink-0">Rp 0</span>
                 </div>
             </div>
         </div>
@@ -439,21 +439,21 @@
         <!-- ======================================================== -->
         <!-- KOTAK 3: BELANJA / PEMBELIAN ASET (AKSEN HIJAU)          -->
         <!-- ======================================================== -->
-        <div class="p-5 sm:p-6 bg-emerald-50/20 rounded-2xl border border-emerald-200/90 shadow-2xs hover:border-emerald-300 transition">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-3.5 mb-4 border-b border-emerald-100 gap-2">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-black text-xs shadow-xs">
+        <div class="p-3.5 sm:p-6 bg-emerald-50/20 rounded-2xl border border-emerald-200/90 shadow-2xs hover:border-emerald-300 transition">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-3.5 mb-3.5 sm:mb-4 border-b border-emerald-100 gap-2.5">
+                <div class="flex items-start sm:items-center gap-2.5 min-w-0">
+                    <div class="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-black text-xs shadow-xs shrink-0">
                         3
                     </div>
-                    <div>
+                    <div class="min-w-0">
                         <h3 class="font-bold text-xs text-slate-800 uppercase tracking-wider flex items-center gap-2">
                             <span>ASET</span>
                         </h3>
-                        <span class="text-[11px] text-slate-400 font-medium">Rincian pembelian aset usaha, kendaraan, inventaris kantor/rumah, atau barang modal</span>
+                        <span class="text-[11px] text-slate-400 font-medium block mt-0.5 leading-snug">Rincian pembelian aset usaha, kendaraan, inventaris kantor/rumah, atau barang modal</span>
                     </div>
                 </div>
-                <button type="button" onclick="tambahAsetOnly('', 0);" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-emerald-700 bg-white hover:bg-emerald-50 border border-emerald-300 rounded-xl shadow-2xs transition cursor-pointer self-start sm:self-auto">
-                    <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                <button type="button" onclick="tambahAsetOnly('', 0);" class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-bold text-emerald-700 bg-white hover:bg-emerald-50 border border-emerald-300 rounded-xl shadow-2xs transition cursor-pointer shrink-0">
+                    <svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
                     <span>Tambah Aset</span>
                 </button>
             </div>
@@ -464,29 +464,29 @@
             </div>
 
             <!-- Bar Ringkasan Total Aset Kotak 3 -->
-            <div class="p-3 bg-white border border-emerald-200/90 rounded-xl flex justify-between items-center text-xs shadow-2xs">
-                <div>
-                    <span class="font-bold text-slate-700 uppercase tracking-wider text-[11px]">Total Pembelian Aset:</span>
-                    <p class="text-[10px] text-slate-400">* Pembelian aset dicatat sebagai belanja modal (Capex) dan tidak memotong Laba Kotor</p>
+            <div class="p-3 bg-white border border-emerald-200/90 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-3 text-xs shadow-2xs">
+                <div class="min-w-0">
+                    <span class="font-bold text-slate-700 uppercase tracking-wider text-[11px] block">Total Pembelian Aset:</span>
+                    <p class="text-[10px] text-slate-400 mt-0.5 leading-snug">* Pembelian aset dicatat sebagai belanja modal (Capex) dan tidak memotong Laba Kotor</p>
                 </div>
-                <span id="nomTotalAsetDinamis" class="text-sm font-bold text-emerald-700">Rp 0</span>
+                <span id="nomTotalAsetDinamis" class="text-sm font-bold text-emerald-700 whitespace-nowrap shrink-0">Rp 0</span>
             </div>
         </div>
 
         <!-- ======================================================== -->
         <!-- BANNER TOTAL: SISA PENGHASILAN BERSIH (SURPLUS / CASHFLOW)-->
         <!-- ======================================================== -->
-        <div class="p-4 sm:p-5 bg-blue-700 bg-gradient-to-r from-blue-700 to-indigo-700 text-white rounded-2xl flex items-center justify-between gap-4 shadow-sm" style="background-color: #1d4ed8 !important; background-image: linear-gradient(135deg, #1d4ed8, #2563eb) !important; color: #ffffff !important;">
-            <div class="flex items-center gap-3 min-w-0">
-                <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+        <div class="p-4 sm:p-5 bg-blue-700 bg-gradient-to-r from-blue-700 to-indigo-700 text-white rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4 shadow-sm" style="background-color: #1d4ed8 !important; background-image: linear-gradient(135deg, #1d4ed8, #2563eb) !important; color: #ffffff !important;">
+            <div class="flex items-start sm:items-center gap-3 min-w-0">
+                <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
                     <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
                 </div>
                 <div class="min-w-0">
-                    <div class="text-[10px] font-bold uppercase tracking-wider text-blue-100 truncate">Sisa Penghasilan Bersih (Surplus / Net Cashflow)</div>
-                    <div class="text-xs sm:text-sm font-bold text-white truncate">Pendapatan dikurangi HPP, Beban &amp; Cicilan Utang Berjalan</div>
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-blue-100">Sisa Penghasilan Bersih (Surplus / Net Cashflow)</div>
+                    <div class="text-xs sm:text-sm font-bold text-white leading-snug sm:truncate">Pendapatan dikurangi HPP, Beban &amp; Cicilan Utang Berjalan</div>
                 </div>
             </div>
-            <div class="text-right shrink-0">
+            <div class="text-left sm:text-right pl-12 sm:pl-0 shrink-0">
                 <span id="nettRK" class="text-lg sm:text-xl font-black text-white tracking-tight whitespace-nowrap block" style="color: #ffffff !important;">Rp 0</span>
             </div>
         </div>
