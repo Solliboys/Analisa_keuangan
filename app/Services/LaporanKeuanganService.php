@@ -47,12 +47,12 @@ class LaporanKeuanganService
         }
 
         $pendapatan = $this->cleanNumber($input['pendapatan'] ?? $input['pendapatan_rk'] ?? 0);
-        if (!empty($detailPendapatanList)) {
+        if (array_key_exists('detail_pendapatan_rk', $input) && $input['detail_pendapatan_rk'] !== '' && $input['detail_pendapatan_rk'] !== null) {
             $sumPend = 0;
             foreach ($detailPendapatanList as $dp) {
                 $sumPend += $this->cleanNumber($dp['nominal'] ?? 0);
             }
-            if ($sumPend > 0) {
+            if ($sumPend > 0 || !empty($detailPendapatanList)) {
                 $pendapatan = $sumPend;
             }
         }
@@ -79,12 +79,12 @@ class LaporanKeuanganService
             ? $this->cleanNumber($input['hpp'])
             : $this->cleanNumber($input['hpp_nominal_rk'] ?? 0);
 
-        if (!empty($detailHppList)) {
+        if (array_key_exists('detail_hpp_rk', $input) && $input['detail_hpp_rk'] !== '' && $input['detail_hpp_rk'] !== null) {
             $sumHpp = 0;
             foreach ($detailHppList as $ih) {
                 $sumHpp += $this->cleanNumber($ih['nominal'] ?? 0);
             }
-            if ($sumHpp > 0) {
+            if ($sumHpp > 0 || !empty($detailHppList)) {
                 $hppNom = $sumHpp;
             }
         }
@@ -118,12 +118,12 @@ class LaporanKeuanganService
         }
 
         $bebanLainnya = $this->cleanNumber($input['beban_lainnya'] ?? $input['beban_lainnya_nominal_rk'] ?? 0);
-        if (!empty($detailBebanList)) {
+        if (array_key_exists('detail_beban_lainnya_rk', $input) && $input['detail_beban_lainnya_rk'] !== '' && $input['detail_beban_lainnya_rk'] !== null) {
             $sumDetail = 0;
             foreach ($detailBebanList as $item) {
                 $sumDetail += $this->cleanNumber($item['nominal'] ?? 0);
             }
-            if ($sumDetail > 0) {
+            if ($sumDetail > 0 || !empty($detailBebanList)) {
                 $bebanLainnya = $sumDetail;
             }
         }
@@ -247,9 +247,6 @@ class LaporanKeuanganService
                 $pembelianAsetTetap = $sumAset;
             }
         }
-        if ($pembelianAsetTetap <= 0 && !empty($input['tujuan_pembiayaan']) && stripos($input['tujuan_pembiayaan'], 'investasi') !== false) {
-            $pembelianAsetTetap = $this->cleanNumber($input['plafon_pengajuan'] ?? $input['plafon'] ?? 0);
-        }
 
         // Total Aset Tetap Bruto Akhir
         if ($hargaPerolehanAset > 0) {
@@ -258,7 +255,7 @@ class LaporanKeuanganService
             $hargaPerolehanAkhir = $saldoAwalAsetTetap + $pembelianAsetTetap;
         }
 
-        // Akumulasi Penyusutan
+        // Akumulasi Penyusutan (0 jika tidak ada penyusutan tahunan atau input manual)
         $akumulasiPenyusutan = isset($input['neraca_akumulasi_penyusutan']) && $input['neraca_akumulasi_penyusutan'] !== ''
             ? $this->cleanNumber($input['neraca_akumulasi_penyusutan'])
             : (isset($input['akumulasi_penyusutan']) && $input['akumulasi_penyusutan'] !== ''
@@ -343,9 +340,8 @@ class LaporanKeuanganService
         // Auto-balance untuk UMKM/Badan Usaha jika input aset tetap / modal disetor belum diinput terpisah
         $selisihNeraca = round($totalAset - $totalLiabEkuitas, 2);
         if (abs($selisihNeraca) >= 1.0) {
-            // Jika Utang + Ekuitas > Aset dan belum ada aset tetap yang diinput manual:
-            // Selisihnya adalah Aset Tetap / Peralatan Usaha yang dibiayai dari Utang Bank
-            if ($totalLiabEkuitas > $totalAset && $hargaPerolehanAset == 0 && $saldoAwalAsetTetap == 0) {
+            // Jika Utang + Ekuitas > Aset dan belum ada aset tetap (termasuk rincian aset Kotak 3) yang diinput manual:
+            if ($totalLiabEkuitas > $totalAset && $hargaPerolehanAset == 0 && $saldoAwalAsetTetap == 0 && $pembelianAsetTetap == 0 && empty($detailAsetList)) {
                 $selisihAset = $totalLiabEkuitas - $totalAset;
                 $asetTetapNeto += $selisihAset;
                 $hargaPerolehanAkhir += $selisihAset;
