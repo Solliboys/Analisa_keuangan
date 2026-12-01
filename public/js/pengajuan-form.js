@@ -1077,12 +1077,6 @@ function goToTab(tabIndex) {
                 generateLaporanKeuangan(true);
             }
         } else {
-            const isUsaha = (typeof window.isPeroranganPunyaUsaha === 'function')
-                ? window.isPeroranganPunyaUsaha()
-                : Boolean(document.getElementById('ada_bukti_pendapatan_lain_rk')?.checked);
-            if (typeof window.gantiKategoriDebitur === 'function') {
-                window.gantiKategoriDebitur(isUsaha ? 'usaha' : 'gaji', false);
-            }
             if (typeof hitungLabaRugi === 'function') {
                 hitungLabaRugi();
             }
@@ -1789,10 +1783,11 @@ function terapkanLabaRugiRekeningKeTab9() {
     }
 
     const isBU = Boolean(window.IS_BADAN_USAHA);
-    const punyaUsaha = isBU || (typeof window.isPeroranganPunyaUsaha === 'function' ? window.isPeroranganPunyaUsaha() : true);
+    const hasManualHpp = Array.isArray(daftarHpp) && daftarHpp.some(it => (it.kategori || 'hpp').toLowerCase() !== 'aset' && parseNominal(it.nominal || 0) > 0);
+    const applyAutoHpp = isBU || hasManualHpp;
     const useTab9RekSync = isBU || Boolean(document.getElementById('nomHppRKInput'));
     if (useTab9RekSync && typeof syncRekeningKeLabaRugiBU === 'function') {
-        syncRekeningKeLabaRugiBU(avgKredit, punyaUsaha ? hppRatio : 0, true, punyaUsaha ? debitMurni : 0);
+        syncRekeningKeLabaRugiBU(avgKredit, applyAutoHpp ? hppRatio : 0, true, applyAutoHpp ? debitMurni : 0);
     } else {
         const pEl = document.getElementById('pendapatan_rk');
         if (pEl) {
@@ -1816,9 +1811,9 @@ function terapkanLabaRugiRekeningKeTab9() {
     }
 
     if (typeof Swal !== 'undefined') {
-        const textSync = punyaUsaha
+        const textSync = applyAutoHpp
             ? ('Rata-rata pendapatan ' + formatRupiahString(avgKredit) + '/bulan & HPP mutasi debit ' + formatRupiahString(debitMurni) + '/bulan berhasil diterapkan ke Tab Analisa Data Keuangan.')
-            : ('Rata-rata penghasilan ' + formatRupiahString(avgKredit) + '/bulan berhasil diterapkan ke Tab Analisa Data Keuangan (Tanpa HPP karena tidak punya usaha).');
+            : ('Rata-rata penghasilan ' + formatRupiahString(avgKredit) + '/bulan berhasil diterapkan ke Tab Analisa Data Keuangan (HPP opsional di Tab 9).');
         Swal.fire({
             icon: 'success',
             title: 'Tersinkron ke Laba Rugi!',
@@ -1843,7 +1838,8 @@ function syncRekeningKeLabaRugiBU(totalAvgKredit, hppRatio, isForce = false, nom
     const hasTab9HppInput = Boolean(document.getElementById('nomHppRKInput'));
     if (!isBU && !hasTab9HppInput) return;
 
-    const bolehIsiHpp = isBU || (typeof window.isPeroranganPunyaUsaha === 'function' ? window.isPeroranganPunyaUsaha() : true);
+    const hasManualHppExisting = Array.isArray(daftarHpp) && daftarHpp.some(it => (it.kategori || 'hpp').toLowerCase() !== 'aset' && parseNominal(it.nominal || 0) > 0);
+    const bolehIsiHpp = isBU || hasManualHppExisting;
     const pEl = document.getElementById('pendapatan_rk');
     const hppEl = document.getElementById('hpp_persen_rk');
     let changed = false;
@@ -1990,13 +1986,6 @@ function updateInfoSinkronDebitHpp() {
     const textEl = document.getElementById('textAlertSinkronDebitHpp');
     if (!btn && !alertBox) return;
 
-    const bolehHpp = Boolean(window.IS_BADAN_USAHA) || (typeof window.isPeroranganPunyaUsaha === 'function' ? window.isPeroranganPunyaUsaha() : true);
-    if (!bolehHpp) {
-        if (btn) btn.classList.add('hidden');
-        if (alertBox) alertBox.classList.add('hidden');
-        return;
-    }
-
     const { totalAvgDebit } = getRingkasanMutasiRekeningLive();
     if (btn) {
         btn.classList.toggle('hidden', totalAvgDebit <= 0);
@@ -2018,7 +2007,8 @@ function updateInfoSinkronDebitHpp() {
         totalHppSaatIni = parseNominal(document.getElementById('nomHppRKInput')?.value || 0);
     }
 
-    if (totalAvgDebit > 0 && debitMurni > 0 && totalHppSaatIni < (debitMurni * 0.5)) {
+    const showAlertHpp = Boolean(window.IS_BADAN_USAHA) || totalHppSaatIni > 0;
+    if (showAlertHpp && totalAvgDebit > 0 && debitMurni > 0 && totalHppSaatIni < (debitMurni * 0.5)) {
         if (textEl) {
             textEl.innerHTML = 'Mutasi debit rekening rata-rata <strong>' + formatRupiahString(totalAvgDebit) + '</strong>/bln (estimasi HPP murni <strong>' + formatRupiahString(debitMurni) + '</strong>/bln), sedangkan HPP saat ini masih <strong>' + formatRupiahString(totalHppSaatIni) + '</strong> sehingga Surplus &amp; DSCR tampak terlalu tinggi.';
         }
@@ -3946,11 +3936,10 @@ function hitungLabaRugi() {
     }
 
     const isBU = Boolean(window.IS_BADAN_USAHA);
-    const isPunyaUsahaPR = isBU ? true : (typeof window.isPeroranganPunyaUsaha === 'function' ? window.isPeroranganPunyaUsaha() : true);
     const checkAdaHpp = document.getElementById('checkAdaHppPerorangan');
-    const isAdaHpp = isBU ? true : (isPunyaUsahaPR && (checkAdaHpp ? checkAdaHpp.checked : Boolean(document.getElementById('containerHppOnlyDinamis'))));
+    const isAdaHpp = isBU ? true : (checkAdaHpp ? checkAdaHpp.checked : Boolean(document.getElementById('containerHppOnlyDinamis')));
 
-    // Hitung total HPP & total Aset dari daftarHpp jika ada
+    // Hitung total HPP & total Aset dari daftarHpp jika ada (HPP opsional: Rp 0 bila kosong)
     let totalHppDinamis = 0;
     let totalAsetDinamis = 0;
     let adaDaftarHpp = false;
@@ -3961,7 +3950,7 @@ function hitungLabaRugi() {
             const kat = (item.kategori || 'hpp').toLowerCase();
             if (kat === 'aset') {
                 totalAsetDinamis += nom;
-            } else if (isPunyaUsahaPR) {
+            } else {
                 totalHppDinamis += nom;
             }
         });
@@ -3971,18 +3960,7 @@ function hitungLabaRugi() {
     let nomHppRK = 0;
     let grossRK = pRK;
 
-    if (!isBU && !isPunyaUsahaPR) {
-        // Perorangan Tidak Punya Usaha (Karyawan / PNS / Penghasilan Tetap): Tidak ada HPP
-        const inputHppPct = document.getElementById('hpp_persen_rk');
-        const inputNomHpp = document.getElementById('nomHppRKInput');
-        if (inputHppPct) inputHppPct.value = 0;
-        if (inputNomHpp && document.activeElement !== inputNomHpp) {
-            inputNomHpp.value = '0';
-        }
-        hppPctRK = 0;
-        nomHppRK = 0;
-        grossRK = pRK;
-    } else if (isBU || document.getElementById('containerHppOnlyDinamis')) {
+    if (isBU || document.getElementById('containerHppOnlyDinamis')) {
         const containerHppOnly = document.getElementById('containerHppOnlyDinamis');
         if (containerHppOnly || adaDaftarHpp) {
             nomHppRK = totalHppDinamis;
@@ -4339,7 +4317,7 @@ function renderListHpp() {
             if (countHpp === 0) {
                 containerHppOnly.innerHTML = `
                     <div class="p-3 text-center border border-dashed border-rose-200 rounded-xl text-slate-400 text-xs bg-rose-50/30">
-                        Belum ada rincian HPP. Klik <strong class="text-rose-600 font-semibold cursor-pointer hover:underline" onclick="tambahHppOnly()">Tambah HPP</strong> untuk menambah pengeluaran kulakan/bahan baku.
+                        Belum ada rincian HPP (opsional). Klik <strong class="text-rose-600 font-semibold cursor-pointer hover:underline" onclick="tambahHppOnly()">Tambah HPP</strong> jika ada pengeluaran kulakan/bahan baku.
                     </div>
                 `;
             } else {
@@ -4418,107 +4396,16 @@ window.renderListHpp = renderListHpp;
 
 function isPeroranganPunyaUsaha() {
     if (window.IS_BADAN_USAHA) return true;
-    if (typeof window.PERORANGAN_PUNYA_USAHA === 'boolean') {
-        return window.PERORANGAN_PUNYA_USAHA;
-    }
-    const chk = document.getElementById('ada_bukti_pendapatan_lain_rk');
-    if (chk && chk.type === 'checkbox') {
-        return Boolean(chk.checked);
-    }
-    return Boolean(chk && (chk.value === '1' || chk.value === 'true'));
+    const hasHppItem = Array.isArray(window.daftarHpp) && window.daftarHpp.some(
+        it => (it.kategori || 'hpp').toLowerCase() !== 'aset' && parseNominal(it.nominal || 0) > 0
+    );
+    if (hasHppItem) return true;
+    return parseNominal(document.getElementById('nomHppRKInput')?.value || 0) > 0;
 }
 window.isPeroranganPunyaUsaha = isPeroranganPunyaUsaha;
 
 function setModeUsahaPerorangan(isPunyaUsaha, isSilent = false) {
-    if (window.IS_BADAN_USAHA) return;
-    const punyaUsaha = Boolean(isPunyaUsaha);
-    window.PERORANGAN_PUNYA_USAHA = punyaUsaha;
-
-    const chk = document.getElementById('ada_bukti_pendapatan_lain_rk');
-    if (chk) {
-        if (chk.type === 'checkbox') {
-            chk.checked = punyaUsaha;
-        } else {
-            chk.value = punyaUsaha ? '1' : '0';
-        }
-    }
-
-    // Update tombol toggle & deskripsi mode di Tab 9
-    const btnTanpa = document.getElementById('btnModeTanpaUsahaPR');
-    const btnPunya = document.getElementById('btnModePunyaUsahaPR');
-    const badgeMode = document.getElementById('badgeModeUsahaPR');
-    const descMode = document.getElementById('descModeUsahaPR');
-
-    if (btnTanpa) {
-        btnTanpa.className = 'px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ' +
-            (!punyaUsaha ? 'bg-slate-800 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-50');
-    }
-    if (btnPunya) {
-        btnPunya.className = 'px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ml-1 ' +
-            (punyaUsaha ? 'bg-blue-700 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-50');
-    }
-    if (badgeMode) {
-        badgeMode.textContent = punyaUsaha ? 'Punya Usaha (Ada HPP)' : 'Tidak Punya Usaha (Tanpa HPP)';
-        badgeMode.className = 'px-2 py-0.5 rounded-md text-[10px] font-bold ' +
-            (punyaUsaha ? 'bg-blue-100 text-blue-800' : 'bg-slate-200 text-slate-700');
-    }
-    if (descMode) {
-        descMode.textContent = punyaUsaha
-            ? 'Pemohon memiliki usaha/dagang sehingga perhitungan HPP (modal kulakan/bahan baku) & Laba Kotor diaktifkan.'
-            : 'Pemohon berpenghasilan tetap/gaji (tanpa usaha), sehingga tidak ada perhitungan HPP (HPP = Rp 0).';
-    }
-
-    // Tampilkan / sembunyikan sub-bagian HPP & perbarui label penomoran Tab 9
-    const secHpp = document.getElementById('sectionHppPerorangan');
-    const infoTanpaHpp = document.getElementById('infoTanpaHppPerorangan');
-    if (secHpp) secHpp.classList.toggle('hidden', !punyaUsaha);
-    if (infoTanpaHpp) infoTanpaHpp.classList.toggle('hidden', punyaUsaha);
-
-    const subK1 = document.getElementById('subtextKotak1PR');
-    if (subK1) {
-        subK1.textContent = punyaUsaha
-            ? 'Rincian omzet penjualan usaha & sumber penghasilan bulanan'
-            : 'Rincian gaji pokok, tunjangan, bonus, atau penghasilan tetap bulanan';
-    }
-    const subK2 = document.getElementById('subtextKotak2PR');
-    if (subK2) {
-        subK2.textContent = punyaUsaha
-            ? 'Rincian pengeluaran kebutuhan hidup, operasional rutin, modal kulakan (HPP), dan cicilan hutang'
-            : 'Rincian pengeluaran kebutuhan hidup rutin dan cicilan hutang berjalan (tanpa HPP)';
-    }
-    const title2A = document.getElementById('titleSub2APengeluaranPR');
-    if (title2A) {
-        title2A.textContent = punyaUsaha
-            ? 'A. Pengeluaran (Beban Kebutuhan Hidup & Operasional)'
-            : 'A. Pengeluaran Rutin & Biaya Hidup';
-    }
-    const sub2A = document.getElementById('subtextSub2APengeluaranPR');
-    if (sub2A) {
-        sub2A.textContent = punyaUsaha
-            ? 'Kebutuhan rumah tangga, operasional rutin usaha, transportasi, listrik/air, logistik, dll'
-            : 'Kebutuhan rumah tangga, makan, sekolah, listrik/air, transportasi, dll';
-    }
-    const headCicilan = document.getElementById('headingCicilanUtangPR');
-    if (headCicilan) {
-        headCicilan.textContent = punyaUsaha
-            ? 'C. Pengeluaran Cicilan Bulanan (Daftar Hutang / Pinjaman Berjalan)'
-            : 'B. Pengeluaran Cicilan Bulanan (Daftar Hutang / Pinjaman Berjalan)';
-    }
-    const subTotalKeluar = document.getElementById('subtextTotalPengeluaranPR');
-    if (subTotalKeluar) {
-        subTotalKeluar.textContent = punyaUsaha
-            ? '* Akumulasi Subtotal Beban Pengeluaran + Subtotal HPP + Subtotal Cicilan Bulanan Hutang'
-            : '* Akumulasi Subtotal Pengeluaran Rutin/Biaya Hidup + Subtotal Cicilan Bulanan Hutang (Tanpa HPP)';
-    }
-    const subBanner = document.getElementById('subtextBannerSurplusPR');
-    if (subBanner) {
-        subBanner.textContent = punyaUsaha
-            ? 'Pendapatan dikurangi HPP, Beban & Cicilan Utang Berjalan'
-            : 'Penghasilan dikurangi Biaya Hidup & Cicilan Utang Berjalan (Tanpa HPP)';
-    }
-
-    // Jika berganti ke Punya Usaha & ada mutasi debit belum tersinkron, beri kesempatan user atau tampilkan info;
-    // jika berganti ke Tidak Punya Usaha, pastikan HPP = 0 & disembunyikan.
+    // Form Data Keuangan Perorangan sudah terpadu dalam 1 tampilan dengan HPP bersifat opsional
     if (typeof kalkulasiTotalHppDanAset === 'function') {
         kalkulasiTotalHppDanAset();
     } else {
@@ -4527,26 +4414,13 @@ function setModeUsahaPerorangan(isPunyaUsaha, isSilent = false) {
     if (typeof updateInfoSinkronDebitHpp === 'function') {
         updateInfoSinkronDebitHpp();
     }
-    if (typeof window.gantiKategoriDebitur === 'function') {
-        window.gantiKategoriDebitur(punyaUsaha ? 'usaha' : 'gaji');
-    }
     if (typeof window.sinkronkanLaporanKeuangan === 'function') {
         window.sinkronkanLaporanKeuangan();
-    }
-
-    if (!isSilent && typeof showToast === 'function') {
-        showToast(
-            punyaUsaha
-                ? 'Mode Punya Usaha aktif: Sub-bagian HPP & Laba Kotor ditampilkan.'
-                : 'Mode Tidak Punya Usaha aktif: Perhitungan HPP ditiadakan (Rp 0).',
-            'info'
-        );
     }
 }
 window.setModeUsahaPerorangan = setModeUsahaPerorangan;
 
 function kalkulasiTotalHppDanAset() {
-    const bolehHpp = Boolean(window.IS_BADAN_USAHA) || isPeroranganPunyaUsaha();
     let totHpp = 0;
     let totAset = 0;
     daftarHpp.forEach(item => {
@@ -4554,7 +4428,7 @@ function kalkulasiTotalHppDanAset() {
         const kat = (item.kategori || 'hpp').toLowerCase();
         if (kat === 'aset') {
             totAset += nom;
-        } else if (bolehHpp) {
+        } else {
             totHpp += nom;
         }
     });
@@ -4571,10 +4445,7 @@ function kalkulasiTotalHppDanAset() {
 
     const hiddenDetail = document.getElementById('detail_hpp_rk');
     if (hiddenDetail) {
-        const listToSave = bolehHpp
-            ? daftarHpp
-            : daftarHpp.filter(it => (it.kategori || '').toLowerCase() === 'aset');
-        hiddenDetail.value = JSON.stringify(listToSave);
+        hiddenDetail.value = JSON.stringify(daftarHpp);
     }
     const hiddenTotalAset = document.getElementById('total_aset_hpp_rk');
     if (hiddenTotalAset) {
@@ -4592,11 +4463,7 @@ function kalkulasiTotalHppDanAset() {
 
     const inputNomHpp = document.getElementById('nomHppRKInput');
     if (inputNomHpp) {
-        inputNomHpp.value = bolehHpp ? totHpp : 0;
-    }
-    if (!bolehHpp) {
-        const inputPctHpp = document.getElementById('hpp_persen_rk');
-        if (inputPctHpp) inputPctHpp.value = 0;
+        inputNomHpp.value = totHpp;
     }
 
     // Jika ada pembelian aset dan form neraca/capex ada, sinkronkan nilai capex
@@ -4677,9 +4544,7 @@ function updateItemHpp(index, field, val) {
         window.daftarHpp = daftarHpp;
         const hiddenDetail = document.getElementById('detail_hpp_rk');
         if (hiddenDetail) {
-            const bolehHpp = Boolean(window.IS_BADAN_USAHA) || (typeof isPeroranganPunyaUsaha === 'function' ? isPeroranganPunyaUsaha() : true);
-            const listToSave = bolehHpp ? daftarHpp : daftarHpp.filter(it => (it.kategori || '').toLowerCase() === 'aset');
-            hiddenDetail.value = JSON.stringify(listToSave);
+            hiddenDetail.value = JSON.stringify(daftarHpp);
         }
         const listAsetKotak3 = daftarHpp.filter(it => (it.kategori || '').toLowerCase() === 'aset').map(it => ({
             nama: it.nama || 'Aset / Inventaris',

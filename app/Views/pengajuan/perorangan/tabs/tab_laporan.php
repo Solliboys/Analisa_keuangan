@@ -75,63 +75,11 @@ if (!empty($slik) && is_array($slik)) {
 // Jika tidak ada fasilitas SLIK berjalan, kewajiban SLIK = 0 (jangan tarik angsuran kredit baru)
 
 // =============================================================================
-// 3. DETEKSI STATUS PUNYA USAHA VS TIDAK PUNYA USAHA (TAB 3 & TAB 9)
+// 3. DETEKSI HPP OPSIONAL & KOMPONEN PEMASUKAN/HPP DARI TAB 9
 // =============================================================================
-$punyaUsahaDariProfilLap = false;
-if (!empty($daftar_usaha) && is_array($daftar_usaha)) {
-    foreach ($daftar_usaha as $duLap) {
-        $jpCheck = strtolower((string)($duLap['jenis_pekerjaan'] ?? ''));
-        $spCheck = strtolower((string)($duLap['status_pekerjaan'] ?? ''));
-        if (
-            strpos($jpCheck, 'usaha') !== false ||
-            strpos($jpCheck, 'wiraswasta') !== false ||
-            strpos($jpCheck, 'dagang') !== false ||
-            strpos($spCheck, 'pemilik') !== false ||
-            strpos($spCheck, 'owner') !== false
-        ) {
-            $punyaUsahaDariProfilLap = true;
-            break;
-        }
-    }
-} else {
-    $jpCheck = strtolower((string)($kredit['jenis_pekerjaan'] ?? ''));
-    $spCheck = strtolower((string)($kredit['status_pekerjaan'] ?? ''));
-    if (
-        strpos($jpCheck, 'usaha') !== false ||
-        strpos($jpCheck, 'wiraswasta') !== false ||
-        strpos($jpCheck, 'dagang') !== false ||
-        strpos($spCheck, 'pemilik') !== false ||
-        strpos($spCheck, 'owner') !== false
-    ) {
-        $punyaUsahaDariProfilLap = true;
-    }
-}
 $adaPendapatanLainChecked = !empty($keuangan['ada_bukti_pendapatan_lain_rk']) || (!empty($keuangan['pendapatan_lain_rk']) && (float)$keuangan['pendapatan_lain_rk'] > 0);
-$adaHppAwalDbLap = ((float)($keuangan['hpp_nominal_rk'] ?? 0) > 0);
-$kategoriDebiturAwal = ($adaPendapatanLainChecked || $punyaUsahaDariProfilLap || $adaHppAwalDbLap) ? 'usaha' : 'gaji';
 
-// Pemasukan awal
-$rawDetailPendapatan = $keuangan['detail_pendapatan_rk'] ?? '';
-$listDetailPendapatan = [];
-if (!empty($rawDetailPendapatan)) {
-    $decP = json_decode($rawDetailPendapatan, true);
-    if (is_array($decP) && count($decP) > 0) {
-        $listDetailPendapatan = $decP;
-    }
-}
-$totalPemasukanPokokAwal = 0;
-if (!empty($listDetailPendapatan)) {
-    foreach ($listDetailPendapatan as $p) {
-        $totalPemasukanPokokAwal += (float)($p['nominal'] ?? 0);
-    }
-} else {
-    $totalPemasukanPokokAwal = (float)($keuangan['pendapatan_rk'] ?? 0);
-    $listDetailPendapatan = [['nama' => ($kategoriDebiturAwal === 'usaha' ? 'Omzet Penjualan' : 'Gaji Pokok'), 'nominal' => $totalPemasukanPokokAwal]];
-}
-$nomPendapatanLainAwal = $adaPendapatanLainChecked ? (float)($keuangan['pendapatan_lain_rk'] ?? 0) : 0;
-$totalPemasukanAwal     = $totalPemasukanPokokAwal + $nomPendapatanLainAwal;
-
-// 2. Data Rincian HPP & Belanja Aset Dinamis dari Kotak 2B & Kotak 3 Data Keuangan
+// Data Rincian HPP & Belanja Aset Dinamis dari Kotak 2B & Kotak 3 Data Keuangan
 $rawDetailHpp = $keuangan['detail_hpp_rk'] ?? '';
 $listDetailHpp = [];
 $listAsetKotak3 = [];
@@ -161,15 +109,35 @@ if (!empty($rawDetailHpp) && $rawDetailHpp !== '[]') {
         }
     }
 }
-if ($kategoriDebiturAwal !== 'usaha') {
-    $totalHppAwal = 0;
-    $listDetailHpp = [];
-} elseif ($totalHppAwal <= 0 && !empty($keuangan['hpp_nominal_rk'])) {
+if ($totalHppAwal <= 0 && !empty($keuangan['hpp_nominal_rk'])) {
     $totalHppAwal = (float)$keuangan['hpp_nominal_rk'];
-    if ($totalHppAwal > 0) {
+    if ($totalHppAwal > 0 && empty($listDetailHpp)) {
         $listDetailHpp = [['nama' => 'Biaya Modal / Kulakan (HPP)', 'nominal' => $totalHppAwal, 'kategori' => 'hpp']];
     }
 }
+
+$kategoriDebiturAwal = ($totalHppAwal > 0) ? 'usaha' : 'gaji';
+
+// Pemasukan awal
+$rawDetailPendapatan = $keuangan['detail_pendapatan_rk'] ?? '';
+$listDetailPendapatan = [];
+if (!empty($rawDetailPendapatan)) {
+    $decP = json_decode($rawDetailPendapatan, true);
+    if (is_array($decP) && count($decP) > 0) {
+        $listDetailPendapatan = $decP;
+    }
+}
+$totalPemasukanPokokAwal = 0;
+if (!empty($listDetailPendapatan)) {
+    foreach ($listDetailPendapatan as $p) {
+        $totalPemasukanPokokAwal += (float)($p['nominal'] ?? 0);
+    }
+} else {
+    $totalPemasukanPokokAwal = (float)($keuangan['pendapatan_rk'] ?? 0);
+    $listDetailPendapatan = [['nama' => ($kategoriDebiturAwal === 'usaha' ? 'Omzet / Pendapatan' : 'Penghasilan / Gaji Pokok'), 'nominal' => $totalPemasukanPokokAwal]];
+}
+$nomPendapatanLainAwal = $adaPendapatanLainChecked ? (float)($keuangan['pendapatan_lain_rk'] ?? 0) : 0;
+$totalPemasukanAwal     = $totalPemasukanPokokAwal + $nomPendapatanLainAwal;
 
 // 3. Beban awal dari Kotak 2A
 $rawDetailBeban = $keuangan['detail_beban_lainnya_rk'] ?? '';
@@ -294,13 +262,13 @@ $derAwal  = ($kekayaanBersihAwal > 0) ? round($totalUtangLuarAwal / $kekayaanBer
     ========================================================================== -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-200">
         <div class="flex items-center gap-3">
-            <div class="w-8 h-8 rounded-xl bg-slate-800 text-white font-bold flex items-center justify-center text-xs">
+            <div class="w-8 h-8 rounded-xl bg-blue-600 text-white font-bold flex items-center justify-center text-xs shadow-xs shrink-0">
                 10
             </div>
             <div>
                 <div class="flex items-center gap-2 flex-wrap">
                     <h3 class="text-xs sm:text-sm font-bold text-slate-900 tracking-wider uppercase">LAPORAN ANALISIS KEUANGAN DEBITUR PERORANGAN</h3>
-                    <span id="badgeKategoriAktif" class="px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-300">
+                    <span id="badgeKategoriAktif" class="px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
                         <?= $kategoriDebiturAwal === 'usaha' ? 'Format Usaha (Wiraswasta)' : 'Format Penghasilan Tetap (Gaji)' ?>
                     </span>
                 </div>
@@ -309,11 +277,11 @@ $derAwal  = ($kekayaanBersihAwal > 0) ? round($totalUtangLuarAwal / $kekayaanBer
         </div>
         
         <div class="flex items-center gap-2 self-start sm:self-auto">
-            <button type="button" onclick="sinkronkanLaporanKeuangan()" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl transition cursor-pointer" title="Perbarui data langsung dari Tab 9">
-                <svg class="w-3.5 h-3.5 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+            <button type="button" onclick="sinkronkanLaporanKeuangan()" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl transition cursor-pointer" title="Perbarui data langsung dari Tab 9">
+                <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
                 <span>Sinkron Data</span>
             </button>
-            <button type="button" onclick="bukaModalPreviewLaporan()" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition cursor-pointer">
+            <button type="button" onclick="bukaModalPreviewLaporan()" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-2xs transition cursor-pointer">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                 <span>Unduh / Cetak Laporan</span>
             </button>
@@ -375,7 +343,7 @@ $derAwal  = ($kekayaanBersihAwal > 0) ? round($totalUtangLuarAwal / $kekayaanBer
     <div class="p-6 bg-white rounded-2xl border border-slate-200 space-y-5">
         <div class="flex items-center justify-between pb-3 border-b border-slate-200">
             <div class="flex items-center gap-2.5">
-                <div class="w-7 h-7 rounded-lg bg-slate-800 text-white flex items-center justify-center font-bold text-xs">
+                <div class="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs shadow-xs shrink-0">
                     1
                 </div>
                 <div>
@@ -524,7 +492,7 @@ $derAwal  = ($kekayaanBersihAwal > 0) ? round($totalUtangLuarAwal / $kekayaanBer
     <div class="p-6 bg-white rounded-2xl border border-slate-200 space-y-5">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200">
             <div class="flex items-center gap-2.5">
-                <div class="w-7 h-7 rounded-lg bg-slate-800 text-white flex items-center justify-center font-bold text-xs">
+                <div class="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs shadow-xs shrink-0">
                     2
                 </div>
                 <div>
@@ -609,7 +577,7 @@ $derAwal  = ($kekayaanBersihAwal > 0) ? round($totalUtangLuarAwal / $kekayaanBer
     <div class="p-6 bg-white rounded-2xl border border-slate-200 space-y-6">
         <div class="flex items-center justify-between pb-3 border-b border-slate-200">
             <div class="flex items-center gap-2.5">
-                <div class="w-7 h-7 rounded-lg bg-slate-800 text-white flex items-center justify-center font-bold text-xs">
+                <div class="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs shadow-xs shrink-0">
                     3
                 </div>
                 <div>
@@ -730,7 +698,7 @@ $derAwal  = ($kekayaanBersihAwal > 0) ? round($totalUtangLuarAwal / $kekayaanBer
         <div class="p-6 bg-white rounded-2xl border border-slate-200 flex flex-col justify-between">
             <div class="space-y-4">
                 <div class="flex items-center gap-2.5 pb-3 border-b border-slate-200">
-                    <div class="w-7 h-7 rounded-lg bg-slate-800 text-white flex items-center justify-center font-bold text-xs">
+                    <div class="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs shadow-xs shrink-0">
                         4
                     </div>
                     <div>
@@ -768,7 +736,7 @@ $derAwal  = ($kekayaanBersihAwal > 0) ? round($totalUtangLuarAwal / $kekayaanBer
             <div class="space-y-4">
                 <div class="flex items-center justify-between pb-3 border-b border-slate-200">
                     <div class="flex items-center gap-2.5">
-                        <div class="w-7 h-7 rounded-lg bg-slate-800 text-white flex items-center justify-center font-bold text-xs">
+                        <div class="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs shadow-xs shrink-0">
                             %
                         </div>
                         <div>
@@ -848,7 +816,7 @@ $derAwal  = ($kekayaanBersihAwal > 0) ? round($totalUtangLuarAwal / $kekayaanBer
                     <span>Kembali</span>
                 </button>
                 <div class="flex items-center gap-2">
-                    <svg class="w-4 h-4 text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                    <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                     <span class="text-xs font-bold text-slate-800" id="doc_preview_filename">Laporan_Keuangan_Perorangan.pdf</span>
                 </div>
             </div>
@@ -857,13 +825,13 @@ $derAwal  = ($kekayaanBersihAwal > 0) ? round($totalUtangLuarAwal / $kekayaanBer
                 <span class="text-xs text-slate-400 font-mono hidden sm:inline">A4 Portrait (210 × 297mm)</span>
                 
                 <!-- Tombol Cetak (Print) -->
-                <button type="button" id="btnCetakModal" onclick="cetakDokumenA4()" class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl border border-slate-300 transition shadow-2xs cursor-pointer active:scale-95">
-                    <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+                <button type="button" id="btnCetakModal" onclick="cetakDokumenA4()" class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold rounded-xl border border-blue-200 transition shadow-2xs cursor-pointer active:scale-95">
+                    <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
                     <span>Cetak (Print)</span>
                 </button>
 
                 <!-- Tombol Unduh PDF -->
-                <button type="button" id="btnUnduhPdfModal" onclick="unduhDokumenPdfLangsung()" class="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition shadow-xs cursor-pointer active:scale-95">
+                <button type="button" id="btnUnduhPdfModal" onclick="unduhDokumenPdfLangsung()" class="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition shadow-xs cursor-pointer active:scale-95">
                     <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
                     <span id="labelUnduhModal">Unduh PDF</span>
                 </button>
@@ -871,8 +839,8 @@ $derAwal  = ($kekayaanBersihAwal > 0) ? round($totalUtangLuarAwal / $kekayaanBer
         </div>
 
         <!-- Sheet Kertas A4 White Document Preview -->
-        <div class="flex-1 overflow-y-auto p-4 sm:p-8 flex justify-center bg-slate-200/70" id="printSheetContainer">
-            <div id="printSheetLaporan" class="bg-white w-full max-w-[760px] p-6 sm:p-8 shadow-xl border border-slate-200 text-slate-800 space-y-3.5 text-[11px] leading-tight rounded-sm">
+        <div class="flex-1 min-h-0 overflow-y-auto p-4 sm:p-8 bg-slate-200/70" id="printSheetContainer">
+            <div id="printSheetLaporan" class="bg-white w-full max-w-[760px] mx-auto mb-2 p-6 sm:p-8 shadow-xl border border-slate-200 text-slate-800 space-y-3.5 text-[11px] leading-tight rounded-sm">
                 
                 <!-- Header Dokumen Cetak -->
                 <div class="flex items-center justify-between text-[11px] text-slate-500 font-semibold border-b-2 border-slate-800 pb-2 mb-1">
@@ -1071,6 +1039,13 @@ $derAwal  = ($kekayaanBersihAwal > 0) ? round($totalUtangLuarAwal / $kekayaanBer
         padding: 0 !important;
         margin: 0 !important;
     }
+    #modalPreviewLaporanKeuangan #printSheetContainer {
+        display: block !important;
+        overflow: visible !important;
+        height: auto !important;
+        padding: 0 !important;
+        background: transparent !important;
+    }
     #modalPreviewLaporanKeuangan #printSheetLaporan {
         width: 100% !important;
         max-width: 100% !important;
@@ -1154,7 +1129,7 @@ function gantiKategoriDebitur(kategori) {
     if (kategori === 'usaha') {
         if (badge) {
             badge.innerText = 'Format Usaha (Wiraswasta)';
-            badge.className = 'px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-300';
+            badge.className = 'px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200';
         }
 
         if (labelKpiPemasukan) labelKpiPemasukan.innerText = 'TOTAL OMZET & PEMASUKAN';
@@ -1174,7 +1149,7 @@ function gantiKategoriDebitur(kategori) {
     } else {
         if (badge) {
             badge.innerText = 'Format Penghasilan Tetap (Gaji)';
-            badge.className = 'px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-300';
+            badge.className = 'px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200';
         }
 
         if (labelKpiPemasukan) labelKpiPemasukan.innerText = 'TOTAL GAJI & PENGHASILAN';
@@ -1200,7 +1175,7 @@ function sinkronkanLaporanKeuangan() {
     // 1. Ambil Pemasukan dari Tab 9 (Kotak 1)
     let totPemasukanPokok = 0;
     let listPendapatan = [];
-    if (Array.isArray(window.daftarPendapatan) && window.daftarPendapatan.length > 0) {
+    if (Array.isArray(window.daftarPendapatan)) {
         listPendapatan = window.daftarPendapatan;
         listPendapatan.forEach(item => {
             totPemasukanPokok += pNomLap(item.nominal);
@@ -1210,14 +1185,15 @@ function sinkronkanLaporanKeuangan() {
         listPendapatan = [{ nama: (activeKategoriDebitur === 'usaha' ? 'Omzet Penjualan' : 'Gaji Pokok'), nominal: totPemasukanPokok }];
     }
 
-    const isCheckedAdaLain = Boolean(document.getElementById('ada_bukti_pendapatan_lain_rk')?.checked);
+    const elAdaLain = document.getElementById('ada_bukti_pendapatan_lain_rk');
+    const isCheckedAdaLain = Boolean(elAdaLain && (elAdaLain.checked || elAdaLain.value === '1'));
     const nomLain = isCheckedAdaLain ? (pNomLap(document.getElementById('pendapatan_lain_rk')?.value) || 0) : 0;
     const totalPemasukan = totPemasukanPokok + nomLain;
 
     // 2. Ambil Pengeluaran Biasa / Beban Rutin dari Tab 9 (Kotak 2A)
     let listBeban = [];
     let totBeban = 0;
-    if (Array.isArray(window.daftarBebanLain) && window.daftarBebanLain.length > 0) {
+    if (Array.isArray(window.daftarBebanLain)) {
         listBeban = window.daftarBebanLain;
         listBeban.forEach(item => {
             totBeban += pNomLap(item.nominal);
@@ -1229,11 +1205,11 @@ function sinkronkanLaporanKeuangan() {
         }
     }
 
-    // 3. Ambil Rincian HPP (Kotak 2B) & Rincian Aset (Kotak 3) dari daftarHpp Tab 9
+    // 3. Ambil Rincian HPP Opsional (Kotak 2B) & Rincian Aset (Kotak 3) dari daftarHpp Tab 9
     let sourceHpp = [];
-    if (Array.isArray(window.daftarHpp) && window.daftarHpp.length > 0) {
+    if (Array.isArray(window.daftarHpp)) {
         sourceHpp = window.daftarHpp;
-    } else if (typeof daftarHpp !== 'undefined' && Array.isArray(daftarHpp) && daftarHpp.length > 0) {
+    } else if (typeof daftarHpp !== 'undefined' && Array.isArray(daftarHpp)) {
         sourceHpp = daftarHpp;
     } else {
         const rawHpp = document.getElementById('detail_hpp_rk')?.value;
@@ -1244,10 +1220,6 @@ function sinkronkanLaporanKeuangan() {
             } catch(e) {}
         }
     }
-
-    const isPunyaUsahaLap = (typeof window.isPeroranganPunyaUsaha === 'function')
-        ? window.isPeroranganPunyaUsaha()
-        : Boolean(document.getElementById('ada_bukti_pendapatan_lain_rk')?.checked);
 
     let listHpp = [];
     let listAsetKotak3 = [];
@@ -1267,7 +1239,7 @@ function sinkronkanLaporanKeuangan() {
                     });
                     totAsetKotak3 += nom;
                 }
-            } else if (isPunyaUsahaLap) {
+            } else {
                 if (item.nama || nom > 0) {
                     listHpp.push({
                         nama: item.nama || 'Biaya HPP / Modal Kulakan',
@@ -1280,8 +1252,8 @@ function sinkronkanLaporanKeuangan() {
         });
     }
 
-    // Fallback HPP dari input nominal HANYA jika punya usaha dan belum ada rincian item
-    if (isPunyaUsahaLap && totHpp === 0) {
+    // Fallback HPP dari input nominal jika belum ada rincian item namun nilai HPP > 0
+    if (totHpp === 0 && listHpp.length === 0) {
         const inputNomHpp = pNomLap(document.getElementById('nomHppRKInput')?.value || 0);
         if (inputNomHpp > 0) {
             totHpp = inputNomHpp;
@@ -1295,7 +1267,7 @@ function sinkronkanLaporanKeuangan() {
 
     // 4. Ambil Daftar Utang Luar dari Tab 9 (Daftar Hutang Dinamis) + SLIK OJK
     let listUtang = [];
-    if (Array.isArray(window.daftarUtang) && window.daftarUtang.length > 0) {
+    if (Array.isArray(window.daftarUtang)) {
         listUtang = window.daftarUtang;
     } else {
         listUtang = <?= json_encode($listDetailUtang) ?>;
@@ -1319,8 +1291,8 @@ function sinkronkanLaporanKeuangan() {
     // Total Pengeluaran = Beban Rutin + HPP + Cicilan Bulanan Hutang Berjalan (100% Sinkron Tab 9)
     const totalPengeluaran = totBeban + totHpp + totAngsBerjalan;
 
-    // Auto-deteksi kategori sesuai status punya usaha / ada HPP di Tab 9
-    const targetKategori = (isPunyaUsahaLap || isCheckedAdaLain || totHpp > 0) ? 'usaha' : 'gaji';
+    // Auto-deteksi tampilan laporan sesuai ada tidaknya HPP di Tab 9
+    const targetKategori = (totHpp > 0) ? 'usaha' : 'gaji';
     if (activeKategoriDebitur !== targetKategori) {
         gantiKategoriDebitur(targetKategori);
     }
@@ -1332,7 +1304,7 @@ function sinkronkanLaporanKeuangan() {
     let listHarta = [];
     if (listAsetKotak3.length > 0) {
         listHarta = listAsetKotak3;
-    } else if (Array.isArray(window.daftarHarta) && window.daftarHarta.length > 0) {
+    } else if (Array.isArray(window.daftarHarta)) {
         listHarta = window.daftarHarta.filter(item => pNomLap(item.nominal) > 0);
     }
 
@@ -1784,6 +1756,10 @@ function unduhDokumenPdfLangsung() {
     const pdfName = (activeKategoriDebitur === 'usaha') ? 'Laporan_Keuangan_Usaha.pdf' : 'Laporan_Keuangan_Gaji.pdf';
 
     if (typeof html2pdf !== 'undefined') {
+        const container = document.getElementById('printSheetContainer');
+        const prevScrollTop = container ? container.scrollTop : 0;
+        if (container) container.scrollTop = 0;
+
         const opt = {
             margin:       [4, 6, 4, 6],
             filename:     pdfName,
@@ -1801,10 +1777,12 @@ function unduhDokumenPdfLangsung() {
         };
 
         html2pdf().set(opt).from(sheet).save().then(function() {
+            if (container) container.scrollTop = prevScrollTop;
             if (label) label.innerText = oldText;
             if (btn) btn.disabled = false;
         }).catch(function(err) {
             console.warn('html2pdf dialihkan ke print dialog:', err);
+            if (container) container.scrollTop = prevScrollTop;
             if (label) label.innerText = oldText;
             if (btn) btn.disabled = false;
             window.print();
@@ -1820,13 +1798,6 @@ window.unduhDokumenPdfLangsung = unduhDokumenPdfLangsung;
 // Hook sinkronisasi awal saat dokumen siap
 document.addEventListener('DOMContentLoaded', function() {
     setTimeout(function() {
-        const isUsaha = (typeof window.isPeroranganPunyaUsaha === 'function')
-            ? window.isPeroranganPunyaUsaha()
-            : Boolean(document.getElementById('ada_bukti_pendapatan_lain_rk')?.checked);
-        if (typeof window.setModeUsahaPerorangan === 'function') {
-            window.setModeUsahaPerorangan(isUsaha, true);
-        }
-        gantiKategoriDebitur(isUsaha ? 'usaha' : 'gaji');
         sinkronkanLaporanKeuangan();
     }, 350);
 });
