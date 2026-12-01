@@ -110,7 +110,7 @@ if (empty($listUsaha)) {
                                 <span class="text-rose-500 font-extrabold">*</span>
                             </label>
                             <?php $sp = $u['status_pekerjaan'] ?? 'Pegawai Tetap'; ?>
-                            <select name="usaha[<?= $idx ?>][status_pekerjaan]" class="inp-status-pekerjaan w-full text-sm font-semibold text-slate-800 border border-slate-200 rounded-xl px-3.5 py-2.5 bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition shadow-2xs cursor-pointer">
+                            <select name="usaha[<?= $idx ?>][status_pekerjaan]" onchange="sinkronModeUsahaDariTab3()" class="inp-status-pekerjaan w-full text-sm font-semibold text-slate-800 border border-slate-200 rounded-xl px-3.5 py-2.5 bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition shadow-2xs cursor-pointer">
                                 <option value="Pegawai Tetap" <?= in_array($sp, ['Pegawai Tetap', 'Karyawan Tetap', 'Tetap']) ? 'selected' : '' ?>>Pegawai Tetap</option>
                                 <option value="Pegawai Kontrak" <?= in_array($sp, ['Pegawai Kontrak', 'Karyawan Kontrak', 'Kontrak']) ? 'selected' : '' ?>>Pegawai Kontrak</option>
                                 <option value="Pegawai Harian / Outsource" <?= in_array($sp, ['Pegawai Harian / Outsource', 'Outsource', 'Harian']) ? 'selected' : '' ?>>Pegawai Harian / Outsource</option>
@@ -347,12 +347,36 @@ if (empty($listUsaha)) {
 </template>
 
 <script>
+function sinkronModeUsahaDariTab3() {
+    let adaUsaha = false;
+    document.querySelectorAll('#tab-3 .card-usaha-item').forEach(card => {
+        const jp = (card.querySelector('.inp-jenis-pekerjaan')?.value || '').toLowerCase();
+        const sp = (card.querySelector('.inp-status-pekerjaan')?.value || '').toLowerCase();
+        if (
+            jp.includes('usaha') ||
+            jp.includes('wiraswasta') ||
+            jp.includes('dagang') ||
+            sp.includes('pemilik') ||
+            sp.includes('owner')
+        ) {
+            adaUsaha = true;
+        }
+    });
+    if (typeof window.setModeUsahaPerorangan === 'function') {
+        window.setModeUsahaPerorangan(adaUsaha, true);
+    }
+}
+window.sinkronModeUsahaDariTab3 = sinkronModeUsahaDariTab3;
+
 function sesuaikanStatusPekerjaan(sel) {
     if (!sel) return;
     const card = sel.closest('.card-usaha-item');
     if (!card) return;
     const statusSel = card.querySelector('.inp-status-pekerjaan');
-    if (!statusSel) return;
+    if (!statusSel) {
+        sinkronModeUsahaDariTab3();
+        return;
+    }
 
     const val = sel.value;
     if (val === 'Karyawan' || val.includes('PNS') || val.includes('BUMN')) {
@@ -366,6 +390,7 @@ function sesuaikanStatusPekerjaan(sel) {
     } else if (val === 'Freelancer') {
         statusSel.value = 'Freelance / Lepas';
     }
+    sinkronModeUsahaDariTab3();
 }
 
 function tambahBarisUsaha() {

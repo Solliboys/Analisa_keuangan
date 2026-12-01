@@ -187,7 +187,48 @@
             $listDetailUtang = $listSlikAutoUtangPR;
         }
 
-        // Auto-sync HPP dari Mutasi Debit Rekening Koran bila belum ada item HPP yang terisi (> 0)
+        // Auto-detect status Perorangan: Punya Usaha (ada HPP) vs Tidak Punya Usaha / Karyawan (tidak ada HPP)
+        $punyaUsahaDariProfilPR = false;
+        if (!empty($daftar_usaha) && is_array($daftar_usaha)) {
+            foreach ($daftar_usaha as $duPR) {
+                $jpCheck = strtolower((string)($duPR['jenis_pekerjaan'] ?? ''));
+                $spCheck = strtolower((string)($duPR['status_pekerjaan'] ?? ''));
+                if (
+                    strpos($jpCheck, 'usaha') !== false ||
+                    strpos($jpCheck, 'wiraswasta') !== false ||
+                    strpos($jpCheck, 'dagang') !== false ||
+                    strpos($spCheck, 'pemilik') !== false ||
+                    strpos($spCheck, 'owner') !== false
+                ) {
+                    $punyaUsahaDariProfilPR = true;
+                    break;
+                }
+            }
+        } else {
+            $jpCheck = strtolower((string)($kredit['jenis_pekerjaan'] ?? ''));
+            $spCheck = strtolower((string)($kredit['status_pekerjaan'] ?? ''));
+            if (
+                strpos($jpCheck, 'usaha') !== false ||
+                strpos($jpCheck, 'wiraswasta') !== false ||
+                strpos($jpCheck, 'dagang') !== false ||
+                strpos($spCheck, 'pemilik') !== false ||
+                strpos($spCheck, 'owner') !== false
+            ) {
+                $punyaUsahaDariProfilPR = true;
+            }
+        }
+
+        $hasHppItemPositifPR = false;
+        foreach ($listDetailHppPR as $itH) {
+            if (strtolower((string)($itH['kategori'] ?? 'hpp')) !== 'aset' && (float)($itH['nominal'] ?? 0) > 0) {
+                $hasHppItemPositifPR = true;
+                break;
+            }
+        }
+        $punyaUsahaFlagDbPR = !empty($keuangan['ada_bukti_pendapatan_lain_rk']) || (!empty($keuangan['pendapatan_lain_rk']) && (float)$keuangan['pendapatan_lain_rk'] > 0);
+        $isPunyaUsahaPR = $punyaUsahaDariProfilPR || $hasHppItemPositifPR || ($nomHppAwalPR > 0) || $punyaUsahaFlagDbPR;
+
+        // Auto-sync HPP dari Mutasi Debit Rekening Koran HANYA jika perorangan punya usaha & belum ada item HPP yang terisi (> 0)
         $totalBebanAwalPR = 0;
         foreach ($listDetailBeban as $b) {
             $totalBebanAwalPR += (float)($b['nominal'] ?? 0);
@@ -196,14 +237,7 @@
         foreach ($listDetailUtang as $u) {
             $totalCicilanUtangAwalPR += (float)($u['cicilan_bulanan'] ?? ($u['angsuran'] ?? 0));
         }
-        $hasHppItemPositifPR = false;
-        foreach ($listDetailHppPR as $itH) {
-            if (strtolower((string)($itH['kategori'] ?? 'hpp')) !== 'aset' && (float)($itH['nominal'] ?? 0) > 0) {
-                $hasHppItemPositifPR = true;
-                break;
-            }
-        }
-        if (!$hasHppItemPositifPR && $nomHppAwalPR <= 0 && $totRekDebitPR > 0) {
+        if ($isPunyaUsahaPR && !$hasHppItemPositifPR && $nomHppAwalPR <= 0 && $totRekDebitPR > 0) {
             $autoHppRekPR = max(0, $totRekDebitPR - $totalBebanAwalPR - $totalCicilanUtangAwalPR);
             if ($autoHppRekPR > 0) {
                 $nomHppAwalPR = $autoHppRekPR;
@@ -215,6 +249,10 @@
                     '_syncedRek' => true,
                 ]);
             }
+        }
+        if (!$isPunyaUsahaPR) {
+            $nomHppAwalPR = 0;
+            $persenHppPR = 0;
         }
 
         // Prioritas Aset: Ekstrak aset dari Kotak 3 ($listDetailHppPR kategori 'aset')
@@ -254,6 +292,34 @@
         }
     ?>
 
+    <!-- Pilihan 2 Kemungkinan Profil Perorangan: Tidak Punya Usaha (Tanpa HPP) vs Punya Usaha (Ada HPP) -->
+    <div class="mb-6 p-4 bg-slate-50/80 rounded-2xl border border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div>
+            <div class="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
+                <span>Kategori Sumber Penghasilan Perorangan</span>
+                <span id="badgeModeUsahaPR" class="px-2 py-0.5 rounded-md text-[10px] font-bold <?= $isPunyaUsahaPR ? 'bg-blue-100 text-blue-800' : 'bg-slate-200 text-slate-700' ?>">
+                    <?= $isPunyaUsahaPR ? 'Punya Usaha (Ada HPP)' : 'Tidak Punya Usaha (Tanpa HPP)' ?>
+                </span>
+            </div>
+            <p class="text-[11px] text-slate-500 mt-0.5" id="descModeUsahaPR">
+                <?= $isPunyaUsahaPR
+                    ? 'Pemohon memiliki usaha/dagang sehingga perhitungan HPP (modal kulakan/bahan baku) & Laba Kotor diaktifkan.'
+                    : 'Pemohon berpenghasilan tetap/gaji (tanpa usaha), sehingga tidak ada perhitungan HPP (HPP = Rp 0).' ?>
+            </p>
+        </div>
+
+        <div class="inline-flex rounded-xl p-1 bg-white border border-slate-200 shadow-2xs shrink-0 self-start lg:self-auto" role="group" aria-label="Kategori Usaha Perorangan">
+            <button type="button" id="btnModeTanpaUsahaPR" onclick="setModeUsahaPerorangan(false)"
+                    class="px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5 <?= !$isPunyaUsahaPR ? 'bg-slate-800 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-50' ?>">
+                <span>Tidak Punya Usaha (Karyawan / Tanpa HPP)</span>
+            </button>
+            <button type="button" id="btnModePunyaUsahaPR" onclick="setModeUsahaPerorangan(true)"
+                    class="px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ml-1 <?= $isPunyaUsahaPR ? 'bg-blue-700 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-50' ?>">
+                <span>Punya Usaha (Wiraswasta / Ada HPP)</span>
+            </button>
+        </div>
+    </div>
+
     <!-- Layout 3 Kotak Data Keuangan Perorangan (1: Pendapatan [Biru], 2: Pengeluaran [Merah], 3: Aset [Hijau]) -->
     <div class="space-y-6">
         
@@ -271,7 +337,9 @@
                             <span>PENDAPATAN / PENGHASILAN BULANAN</span>
                             <span class="px-2 py-0.5 text-[10px] font-semibold bg-blue-100 text-blue-700 rounded-full">Pemasukan</span>
                         </h3>
-                        <span class="text-[11px] text-slate-400 font-medium">Rincian sumber pendapatan operasional atau penghasilan yang dinamis</span>
+                        <span id="subtextKotak1PR" class="text-[11px] text-slate-400 font-medium">
+                            <?= $isPunyaUsahaPR ? 'Rincian omzet penjualan usaha & sumber penghasilan bulanan' : 'Rincian gaji pokok, tunjangan, bonus, atau penghasilan tetap bulanan' ?>
+                        </span>
                     </div>
                 </div>
                 <button type="button" onclick="tambahPendapatan('', 0);" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-blue-700 bg-white hover:bg-blue-50 border border-blue-300 rounded-xl shadow-2xs transition cursor-pointer self-start sm:self-auto">
@@ -306,7 +374,9 @@
                             <span>PENGELUARAN</span>
                             <span class="px-2 py-0.5 text-[10px] font-semibold bg-rose-100 text-rose-700 rounded-full">Arus Keluar</span>
                         </h3>
-                        <span class="text-[11px] text-slate-400 font-medium">Rincian pengeluaran kebutuhan hidup, operasional rutin, dan modal bahan/kulakan (HPP) yang dinamis</span>
+                        <span id="subtextKotak2PR" class="text-[11px] text-slate-400 font-medium">
+                            <?= $isPunyaUsahaPR ? 'Rincian pengeluaran kebutuhan hidup, operasional rutin, modal kulakan (HPP), dan cicilan hutang' : 'Rincian pengeluaran kebutuhan hidup rutin dan cicilan hutang berjalan (tanpa HPP)' ?>
+                        </span>
                     </div>
                 </div>
             </div>
@@ -318,9 +388,11 @@
                         <div>
                             <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
                                 <span class="w-2 h-2 rounded-full bg-rose-500"></span>
-                                A. Pengeluaran (Beban Kebutuhan Hidup &amp; Operasional)
+                                <span id="titleSub2APengeluaranPR"><?= $isPunyaUsahaPR ? 'A. Pengeluaran (Beban Kebutuhan Hidup &amp; Operasional)' : 'A. Pengeluaran Rutin &amp; Biaya Hidup' ?></span>
                             </h4>
-                            <p class="text-[10px] text-slate-400">Kebutuhan rumah tangga, operasional rutin, transportasi, listrik/air, logistik, dll</p>
+                            <p id="subtextSub2APengeluaranPR" class="text-[10px] text-slate-400">
+                                <?= $isPunyaUsahaPR ? 'Kebutuhan rumah tangga, operasional rutin usaha, transportasi, listrik/air, logistik, dll' : 'Kebutuhan rumah tangga, makan, sekolah, listrik/air, transportasi, dll' ?>
+                            </p>
                         </div>
                         <button type="button" onclick="tambahBebanLain('', 0);" class="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg shadow-2xs transition cursor-pointer">
                             <svg class="w-3.5 h-3.5 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
@@ -340,8 +412,14 @@
                     </div>
                 </div>
 
-                <!-- Sub-Bagian 2B: Pengeluaran HPP (Bahan Baku / Modal Kulakan) - DI BAWAH -->
-                <div class="p-4 bg-white/80 rounded-xl border border-rose-100 shadow-2xs">
+                <!-- Info Strip Jika Tidak Punya Usaha (Tanpa HPP) -->
+                <div id="infoTanpaHppPerorangan" class="<?= $isPunyaUsahaPR ? 'hidden' : '' ?> px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-3 text-[11px] text-slate-600">
+                    <span><strong>Tanpa Perhitungan HPP:</strong> Karena pemohon berstatus <strong>Tidak Punya Usaha</strong>, komponen modal kulakan/bahan baku (HPP) otomatis <strong>Rp 0</strong> dan tidak dihitung dari mutasi debit rekening koran.</span>
+                    <button type="button" onclick="setModeUsahaPerorangan(true)" class="text-blue-700 font-bold hover:underline shrink-0 cursor-pointer">Aktifkan HPP (Punya Usaha)</button>
+                </div>
+
+                <!-- Sub-Bagian 2B: Pengeluaran HPP (Bahan Baku / Modal Kulakan) - Hanya tampil jika Punya Usaha -->
+                <div id="sectionHppPerorangan" class="<?= $isPunyaUsahaPR ? '' : 'hidden' ?> p-4 bg-white/80 rounded-xl border border-rose-100 shadow-2xs">
                     <div class="flex items-center justify-between mb-2.5">
                         <div>
                             <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
@@ -351,7 +429,7 @@
                             <p class="text-[10px] text-slate-400">Biaya pokok barang dagang, pembelian stok bahan, atau modal kulakan</p>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
-                            <button type="button" id="btnSinkronDebitHpp" onclick="sinkronHppDariMutasiDebit();" class="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg shadow-2xs transition cursor-pointer <?= $totRekDebitPR > 0 ? '' : 'hidden' ?>" title="Isi otomatis HPP dari rata-rata mutasi debit Rekening Koran dikurangi beban operasional &amp; cicilan">
+                            <button type="button" id="btnSinkronDebitHpp" onclick="sinkronHppDariMutasiDebit();" class="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg shadow-2xs transition cursor-pointer <?= ($isPunyaUsahaPR && $totRekDebitPR > 0) ? '' : 'hidden' ?>" title="Isi otomatis HPP dari rata-rata mutasi debit Rekening Koran dikurangi beban operasional &amp; cicilan">
                                 <svg class="w-3.5 h-3.5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
                                 <span>Sinkron Mutasi Debit</span>
                             </button>
@@ -397,13 +475,13 @@
                     </div>
                 </div>
 
-                <!-- Sub-Bagian 2C: Pengeluaran Cicilan Bulanan (Daftar Hutang / Pinjaman Berjalan) -->
+                <!-- Sub-Bagian 2C (atau 2B jika tanpa HPP): Pengeluaran Cicilan Bulanan (Daftar Hutang / Pinjaman Berjalan) -->
                 <div class="p-4 bg-white/80 rounded-xl border border-rose-100 shadow-2xs">
                     <div class="flex items-center justify-between mb-2.5">
                         <div>
                             <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
                                 <span class="w-2 h-2 rounded-full bg-rose-500"></span>
-                                C. Pengeluaran Cicilan Bulanan (Daftar Hutang / Pinjaman Berjalan)
+                                <span id="headingCicilanUtangPR"><?= $isPunyaUsahaPR ? 'C. Pengeluaran Cicilan Bulanan (Daftar Hutang / Pinjaman Berjalan)' : 'B. Pengeluaran Cicilan Bulanan (Daftar Hutang / Pinjaman Berjalan)' ?></span>
                             </h4>
                             <p class="text-[10px] text-slate-400">Cicilan pinjaman berjalan di bank/lembaga lain: [Plafon + (Plafon &times; Bunga &times; Tenor)] &divide; (Tenor &times; 12 Bulan)</p>
                         </div>
@@ -429,7 +507,9 @@
                 <div class="p-3.5 bg-white border border-rose-200/90 rounded-xl flex justify-between items-center text-xs shadow-2xs">
                     <div>
                         <span class="font-bold text-slate-700 text-[11px] uppercase tracking-wider block">Total Seluruh Pengeluaran:</span>
-                        <span class="text-[10px] text-slate-400 font-medium">* Akumulasi Subtotal Beban Pengeluaran + Subtotal HPP + Subtotal Cicilan Bulanan Hutang</span>
+                        <span id="subtextTotalPengeluaranPR" class="text-[10px] text-slate-400 font-medium">
+                            <?= $isPunyaUsahaPR ? '* Akumulasi Subtotal Beban Pengeluaran + Subtotal HPP + Subtotal Cicilan Bulanan Hutang' : '* Akumulasi Subtotal Pengeluaran Rutin/Biaya Hidup + Subtotal Cicilan Bulanan Hutang (Tanpa HPP)' ?>
+                        </span>
                     </div>
                     <span id="nomTotalPengeluaranBU" class="text-sm font-bold text-rose-700">Rp 0</span>
                 </div>
@@ -483,7 +563,9 @@
                 </div>
                 <div class="min-w-0">
                     <div class="text-[10px] font-bold uppercase tracking-wider text-blue-100 truncate">Sisa Penghasilan Bersih (Surplus / Net Cashflow)</div>
-                    <div class="text-xs sm:text-sm font-bold text-white truncate">Pendapatan dikurangi HPP, Beban &amp; Cicilan Utang Berjalan</div>
+                    <div id="subtextBannerSurplusPR" class="text-xs sm:text-sm font-bold text-white truncate">
+                        <?= $isPunyaUsahaPR ? 'Pendapatan dikurangi HPP, Beban &amp; Cicilan Utang Berjalan' : 'Penghasilan dikurangi Biaya Hidup &amp; Cicilan Utang Berjalan (Tanpa HPP)' ?>
+                    </div>
                 </div>
             </div>
             <div class="text-right shrink-0">
@@ -514,8 +596,8 @@
 
         <span id="nomHppRK" class="hidden">Rp 0</span>
         <span id="nomBiayaHidupRK" class="hidden">Rp 0</span>
-        <input type="hidden" name="ada_bukti_pendapatan_lain_rk" id="ada_bukti_pendapatan_lain_rk" value="0">
-        <input type="hidden" name="pendapatan_lain_rk" id="pendapatan_lain_rk" value="0">
+        <input type="checkbox" name="ada_bukti_pendapatan_lain_rk" id="ada_bukti_pendapatan_lain_rk" value="1" class="hidden" <?= $isPunyaUsahaPR ? 'checked' : '' ?>>
+        <input type="hidden" name="pendapatan_lain_rk" id="pendapatan_lain_rk" value="<?= esc($isPunyaUsahaPR ? ($keuangan['pendapatan_lain_rk'] ?? 0) : 0) ?>">
         <input type="hidden" name="bukti_pendapatan_lain_rk" id="bukti_pendapatan_lain_rk" value="">
         <input type="hidden" name="keterangan_pendapatan_lain_rk" id="keterangan_pendapatan_lain_rk" value="">
         <span id="labelTotalPendapatanLain" class="hidden">Rp 0</span>
@@ -526,6 +608,7 @@
     </div>
 
     <script>
+    window.PERORANGAN_PUNYA_USAHA = <?= $isPunyaUsahaPR ? 'true' : 'false' ?>;
     window.TOTAL_BAKI_DEBET_SLIK = <?= (float)$totalOutstandingSlik ?>;
     window.OUTSTANDING_SLIK_DEFAULT = <?= (float)$totalOutstandingSlik ?>;
     window.CICILAN_SLIK_PER_BULAN = <?= (float)$totalCicilanSlik ?>;

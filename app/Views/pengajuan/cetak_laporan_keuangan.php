@@ -132,45 +132,45 @@ $derVal        = ($totEkuitasVal > 0) ? round($totLiabVal / $totEkuitasVal, 2) :
             border-bottom: 1px solid #cbd5e1; margin-bottom: 8px;
         }
         .doc-brand { letter-spacing: 0.8px; font-weight: 800; color: #334155; }
-        .doc-ref { color: #1e40af; font-weight: 800; }
+        .doc-ref { color: #334155; font-weight: 800; }
         .doc-title-box { margin-bottom: 10px; }
         .doc-main-title { font-size: 17px; font-weight: 900; color: #0f172a; letter-spacing: -0.3px; }
         .doc-sub-title { font-size: 10.5px; font-weight: 600; color: #475569; margin-top: 2px; }
 
         .section-banner {
-            background: #1d4ed8; color: #ffffff; font-size: 10.5px; font-weight: 800;
+            background: #1e293b; color: #ffffff; font-size: 10.5px; font-weight: 800;
             padding: 5px 10px; border-radius: 4px; letter-spacing: 0.4px; margin-top: 8px; margin-bottom: 6px;
         }
         .report-table { width: 100%; border-collapse: collapse; font-size: 10px; margin-bottom: 6px; }
-        .report-table th { background: #f8fafc; border: 1px solid #e2e8f0; padding: 4px 8px; text-align: left; font-weight: 700; color: #475569; }
+        .report-table th { background: #f8fafc; border: 1px solid #cbd5e1; padding: 4px 8px; text-align: left; font-weight: 700; color: #334155; }
         .report-table td { border: 1px solid #e2e8f0; padding: 4.5px 8px; }
         .col-desc { color: #1e293b; }
         .col-val { text-align: right; color: #0f172a; font-variant-numeric: tabular-nums; font-weight: 500; }
         .row-highlight { background: #f8fafc; font-weight: 700; }
-        .row-total-accent { background: #dbeafe; color: #1e3a8a; font-weight: 800; }
-        .row-total-accent .col-desc, .row-total-accent .col-val { color: #1e3a8a; }
+        .row-total-accent { background: #f1f5f9; color: #0f172a; font-weight: 800; border-top: 1.5px solid #94a3b8; }
+        .row-total-accent .col-desc, .row-total-accent .col-val { color: #0f172a; }
         .sub-header-row td {
-            color: #1d4ed8; font-size: 9px; font-weight: 800; padding-top: 6px; padding-bottom: 2px; letter-spacing: 0.3px; background: #eff6ff;
+            color: #334155; font-size: 9px; font-weight: 800; padding-top: 6px; padding-bottom: 2px; letter-spacing: 0.3px; background: #f8fafc;
         }
 
         .neraca-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 8px; }
         .neraca-col { display: flex; flex-direction: column; }
-        .col-section-title { font-size: 9.5px; font-weight: 800; color: #1d4ed8; letter-spacing: 0.5px; margin-bottom: 4px; }
+        .col-section-title { font-size: 9.5px; font-weight: 800; color: #1e293b; letter-spacing: 0.5px; margin-bottom: 4px; }
         .group-title { font-size: 9.5px; font-weight: 700; color: #475569; margin-bottom: 2px; }
 
         .total-banner-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 4px; margin-bottom: 8px; }
         .total-banner-cell {
-            background: #1d4ed8; color: #ffffff; padding: 8px 12px; border-radius: 4px;
+            background: #1e293b; color: #ffffff; padding: 8px 12px; border-radius: 4px;
             display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: 11px;
         }
         .total-banner-label { letter-spacing: 0.3px; }
         .total-banner-value { font-size: 12px; font-variant-numeric: tabular-nums; }
 
         .validation-status-box {
-            background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 4px; padding: 6px 12px;
+            background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px; padding: 6px 12px;
             display: flex; justify-content: space-between; align-items: center; font-size: 9.5px; margin-bottom: 8px;
         }
-        .validation-status-text { color: #166534; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+        .validation-status-text { color: #0f172a; font-weight: 700; display: flex; align-items: center; gap: 6px; }
         .validation-badge-text { color: #15803d; font-weight: 800; letter-spacing: 0.5px; font-size: 9.5px; }
 
         .doc-footer {
@@ -383,7 +383,7 @@ $derVal        = ($totEkuitasVal > 0) ? round($totLiabVal / $totEkuitasVal, 2) :
 
             <!-- V. Web Check & Legalitas -->
             <div class="section-banner">V. CEK KEABSAHAN DOKUMEN &amp; LEGALITAS USAHA</div>
-            <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 4px; padding: 8px 12px; font-size: 9.5px; color: #166534; line-height: 1.6;">
+            <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px; padding: 8px 12px; font-size: 9.5px; color: #1e293b; line-height: 1.6;">
                 <div>● <strong>Mahkamah Agung (MA) &amp; SIPP:</strong> Bebas dari perkara kepailitan, penundaan kewajiban pembayaran utang (PKPU) dan sengketa perdata beresiko.</div>
                 <div>● <strong>Pencarian Internet &amp; Berita:</strong> Reputasi usaha positif, tidak ditemukan pemberitaan negatif terkait operasional maupun pengurus.</div>
                 <div>● <strong>Daftar Hitam &amp; AML/CFT Watchlist:</strong> Lolos verifikasi kepatuhan (Status Clear / Memenuhi Syarat Pembiayaan).</div>
@@ -546,17 +546,17 @@ $derVal        = ($totEkuitasVal > 0) ? round($totLiabVal / $totEkuitasVal, 2) :
             <div class="ratio-cards-grid">
                 <div class="ratio-card">
                     <div class="ratio-title">Persentase Keuntungan Bersih (NPM)</div>
-                    <div class="ratio-value" style="color: #1d4ed8;"><?= $npmVal ?> %</div>
+                    <div class="ratio-value" style="color: #0f172a;"><?= $npmVal ?> %</div>
                     <div class="ratio-note">Standar Sehat: minimal 10.0%</div>
                 </div>
                 <div class="ratio-card">
                     <div class="ratio-title">Kemampuan Bayar Utang Lancar (Current Ratio)</div>
-                    <div class="ratio-value" style="color: #15803d;"><?= $crVal ?> %</div>
+                    <div class="ratio-value" style="color: #0f172a;"><?= $crVal ?> %</div>
                     <div class="ratio-note">Standar Likuiditas: minimal 120.0%</div>
                 </div>
                 <div class="ratio-card">
                     <div class="ratio-title">Rasio Utang terhadap Modal Sendiri (DER)</div>
-                    <div class="ratio-value" style="color: #b45309;"><?= $derVal ?> x</div>
+                    <div class="ratio-value" style="color: #0f172a;"><?= $derVal ?> x</div>
                     <div class="ratio-note">Batas Maksimal Aman: maksimal 3.0x</div>
                 </div>
             </div>

@@ -52,19 +52,19 @@ const totalTabs = 11; // Proses pengusul dibatasi sampai tahap Disbursement (Tah
 // Inisialisasi saat halaman dimuat
 document.addEventListener('DOMContentLoaded', () => {
     // 1. Inisialisasi rincian dinamis terlebih dahulu
-    try { initDaftarBuktiPendapatanLain(); } catch(e) { console.warn('initDaftarBuktiPendapatanLain:', e); }
-    try { initDaftarPendapatan(); } catch(e) { console.warn('initDaftarPendapatan:', e); }
-    try { initDaftarHpp(); } catch(e) { console.warn('initDaftarHpp:', e); }
-    try { initDaftarBebanLain(); } catch(e) { console.warn('initDaftarBebanLain:', e); }
+    try { initDaftarBuktiPendapatanLain(); } catch (e) { console.warn('initDaftarBuktiPendapatanLain:', e); }
+    try { initDaftarPendapatan(); } catch (e) { console.warn('initDaftarPendapatan:', e); }
+    try { initDaftarHpp(); } catch (e) { console.warn('initDaftarHpp:', e); }
+    try { initDaftarBebanLain(); } catch (e) { console.warn('initDaftarBebanLain:', e); }
 
     // 2. Kalkulasi keuangan dan kalkulator
-    try { hitungKalkulasiAngsuran(); } catch(e) { console.warn('hitungKalkulasiAngsuran:', e); }
-    try { hitungCoverageAgunan(); } catch(e) { console.warn('hitungCoverageAgunan:', e); }
-    try { hitungTotalSlik(); } catch(e) { console.warn('hitungTotalSlik:', e); }
-    try { hitungRataRataRekening(); } catch(e) { console.warn('hitungRataRataRekening:', e); }
-    try { hitungLabaRugi(); } catch(e) { console.warn('hitungLabaRugi:', e); }
-    try { hitungDisbursement(); } catch(e) { console.warn('hitungDisbursement:', e); }
-    try { initAutoSave(); } catch(e) { console.warn('initAutoSave:', e); }
+    try { hitungKalkulasiAngsuran(); } catch (e) { console.warn('hitungKalkulasiAngsuran:', e); }
+    try { hitungCoverageAgunan(); } catch (e) { console.warn('hitungCoverageAgunan:', e); }
+    try { hitungTotalSlik(); } catch (e) { console.warn('hitungTotalSlik:', e); }
+    try { hitungRataRataRekening(); } catch (e) { console.warn('hitungRataRataRekening:', e); }
+    try { hitungLabaRugi(); } catch (e) { console.warn('hitungLabaRugi:', e); }
+    try { hitungDisbursement(); } catch (e) { console.warn('hitungDisbursement:', e); }
+    try { initAutoSave(); } catch (e) { console.warn('initAutoSave:', e); }
 
     // Pastikan nama debitur di Tab 1 dan Tab 2 tersinkron sejak awal load
     const initNama1 = document.getElementById('nama_debitur')?.value;
@@ -147,7 +147,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 cleanUrl.searchParams.delete('tab');
                 window.history.replaceState({ tab: 1 }, '', cleanUrl.pathname + (cleanUrl.search ? cleanUrl.search : ''));
             }
-        } catch (e) {}
+        } catch (e) { }
     }
 
     if (isNew) {
@@ -156,7 +156,7 @@ document.addEventListener('DOMContentLoaded', () => {
             sessionStorage.removeItem('active_pengajuan_tab_draft');
             localStorage.removeItem('last_active_pengajuan_tab');
             Object.keys(tabValidationStatus).forEach(k => delete tabValidationStatus[k]);
-        } catch (e) {}
+        } catch (e) { }
 
         if (!isPageReload) {
             tabTarget = 1;
@@ -793,7 +793,7 @@ function handleStepperClick(targetTab) {
             updateStepperVisuals();
             const namaTabTujuan = normTarget === 7 ? 'Web Check' : 'SLIK / CLIK';
             const labelLangkah2 = window.IS_BADAN_USAHA ? 'Langkah 2: Legalitas Usaha & Tim' : 'Langkah 2: Info Pribadi Calon Debitur';
-            
+
             if (typeof Swal !== 'undefined') {
                 Swal.fire({
                     icon: 'warning',
@@ -896,7 +896,7 @@ function goToTab(tabIndex) {
         if (kid && kid !== 'draft' && kid !== '0') {
             sessionStorage.setItem('active_pengajuan_tab_' + kid, currentTab);
         }
-    } catch (e) {}
+    } catch (e) { }
 
     // Ketika berada di Tab 6, pastikan semua tahap sebelum 6 (1, 2, 3, 4, 5) ditandai HIJAU (Selesai)
     const normTab = normalizeTab(currentTab);
@@ -927,21 +927,15 @@ function goToTab(tabIndex) {
                 try {
                     const domData = hitungDataLaporanDariDOM();
                     if (domData) isiDataLaporanBU(domData);
-                } catch(e) { console.warn('Laporan DOM auto-calc:', e); }
+                } catch (e) { console.warn('Laporan DOM auto-calc:', e); }
             }
             if (typeof generateLaporanKeuangan === 'function') {
                 generateLaporanKeuangan(true);
             }
         } else {
-            const checkHpp = document.getElementById('checkAdaHppPerorangan');
-            const kid = document.getElementById('kredit_id')?.value || 'draft';
-            const savedHpp = sessionStorage.getItem('hpp_perorangan_' + kid);
-            let isUsaha = false;
-            if (checkHpp) {
-                isUsaha = checkHpp.checked;
-            } else if (savedHpp !== null) {
-                isUsaha = (savedHpp === '1');
-            }
+            const isUsaha = (typeof window.isPeroranganPunyaUsaha === 'function')
+                ? window.isPeroranganPunyaUsaha()
+                : Boolean(document.getElementById('ada_bukti_pendapatan_lain_rk')?.checked);
             if (typeof window.gantiKategoriDebitur === 'function') {
                 window.gantiKategoriDebitur(isUsaha ? 'usaha' : 'gaji', false);
             }
@@ -1564,8 +1558,8 @@ window.hitungRataRataRekening = hitungRataRataRekening;
 
 function renderRingkasanLabaRugiRekening(totalKreditAll, totalDebitAll, totalAvgKredit, totalAvgDebit) {
     const netTotal = totalKreditAll - totalDebitAll;
-    const netAvg   = totalAvgKredit - totalAvgDebit;
-    const margin   = totalAvgKredit > 0 ? ((netAvg / totalAvgKredit) * 100) : 0;
+    const netAvg = totalAvgKredit - totalAvgDebit;
+    const margin = totalAvgKredit > 0 ? ((netAvg / totalAvgKredit) * 100) : 0;
     const rasioOut = totalAvgKredit > 0 ? ((totalAvgDebit / totalAvgKredit) * 100) : 0;
 
     const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.innerText = val; };
@@ -1650,9 +1644,11 @@ function terapkanLabaRugiRekeningKeTab9() {
         return;
     }
 
-    const isBU = Boolean(window.IS_BADAN_USAHA || document.getElementById('nomHppRKInput'));
-    if (isBU && typeof syncRekeningKeLabaRugiBU === 'function') {
-        syncRekeningKeLabaRugiBU(avgKredit, hppRatio, true, debitMurni);
+    const isBU = Boolean(window.IS_BADAN_USAHA);
+    const punyaUsaha = isBU || (typeof window.isPeroranganPunyaUsaha === 'function' ? window.isPeroranganPunyaUsaha() : true);
+    const useTab9RekSync = isBU || Boolean(document.getElementById('nomHppRKInput'));
+    if (useTab9RekSync && typeof syncRekeningKeLabaRugiBU === 'function') {
+        syncRekeningKeLabaRugiBU(avgKredit, punyaUsaha ? hppRatio : 0, true, punyaUsaha ? debitMurni : 0);
     } else {
         const pEl = document.getElementById('pendapatan_rk');
         if (pEl) {
@@ -1676,10 +1672,13 @@ function terapkanLabaRugiRekeningKeTab9() {
     }
 
     if (typeof Swal !== 'undefined') {
+        const textSync = punyaUsaha
+            ? ('Rata-rata pendapatan ' + formatRupiahString(avgKredit) + '/bulan & HPP mutasi debit ' + formatRupiahString(debitMurni) + '/bulan berhasil diterapkan ke Tab Analisa Data Keuangan.')
+            : ('Rata-rata penghasilan ' + formatRupiahString(avgKredit) + '/bulan berhasil diterapkan ke Tab Analisa Data Keuangan (Tanpa HPP karena tidak punya usaha).');
         Swal.fire({
             icon: 'success',
             title: 'Tersinkron ke Laba Rugi!',
-            text: 'Rata-rata pendapatan ' + formatRupiahString(avgKredit) + '/bulan & HPP mutasi debit ' + formatRupiahString(debitMurni) + '/bulan berhasil diterapkan ke Tab Analisa Data Keuangan.',
+            text: textSync,
             confirmButtonText: 'Lanjut ke Tab Data Keuangan',
             showCancelButton: true,
             cancelButtonText: 'Tetap di Sini',
@@ -1696,9 +1695,11 @@ function terapkanLabaRugiRekeningKeTab9() {
 window.terapkanLabaRugiRekeningKeTab9 = terapkanLabaRugiRekeningKeTab9;
 
 function syncRekeningKeLabaRugiBU(totalAvgKredit, hppRatio, isForce = false, nomHppDebitMurni = null) {
-    const isBU = Boolean(window.IS_BADAN_USAHA || document.getElementById('nomHppRKInput'));
-    if (!isBU) return;
+    const isBU = Boolean(window.IS_BADAN_USAHA);
+    const hasTab9HppInput = Boolean(document.getElementById('nomHppRKInput'));
+    if (!isBU && !hasTab9HppInput) return;
 
+    const bolehIsiHpp = isBU || (typeof window.isPeroranganPunyaUsaha === 'function' ? window.isPeroranganPunyaUsaha() : true);
     const pEl = document.getElementById('pendapatan_rk');
     const hppEl = document.getElementById('hpp_persen_rk');
     let changed = false;
@@ -1712,14 +1713,15 @@ function syncRekeningKeLabaRugiBU(totalAvgKredit, hppRatio, isForce = false, nom
             changed = true;
 
             if (typeof daftarPendapatan !== 'undefined' && Array.isArray(daftarPendapatan)) {
+                const defaultNamaRek = bolehIsiHpp ? 'Omset Mutasi Rekening Koran' : 'Penghasilan Masuk (Mutasi Rekening Koran)';
                 const idxSynced = daftarPendapatan.findIndex(it => it._syncedRek || (it.nama || '').toLowerCase().includes('rekening koran'));
                 if (idxSynced >= 0) {
                     daftarPendapatan[idxSynced].nominal = totalAvgKredit;
                 } else if (daftarPendapatan.length === 0 || (isForce && daftarPendapatan.length === 1 && parseNominal(daftarPendapatan[0].nominal) === 0)) {
-                    daftarPendapatan = [{ nama: 'Omset Mutasi Rekening Koran', nominal: totalAvgKredit, _syncedRek: true }];
+                    daftarPendapatan = [{ nama: defaultNamaRek, nominal: totalAvgKredit, _syncedRek: true }];
                 } else if (isForce) {
                     daftarPendapatan[0].nominal = totalAvgKredit;
-                    if (!daftarPendapatan[0].nama) daftarPendapatan[0].nama = 'Omset Mutasi Rekening Koran';
+                    if (!daftarPendapatan[0].nama) daftarPendapatan[0].nama = defaultNamaRek;
                 }
                 window.daftarPendapatan = daftarPendapatan;
                 if (typeof renderListPendapatan === 'function') renderListPendapatan();
@@ -1727,10 +1729,12 @@ function syncRekeningKeLabaRugiBU(totalAvgKredit, hppRatio, isForce = false, nom
         }
     }
 
-    // 2. Sync HPP ke daftarHpp dinamis dari mutasi debit murni (tanpa menimpa HPP manual kecuali isForce)
-    const nomHppTarget = (nomHppDebitMurni !== null && !isNaN(nomHppDebitMurni))
-        ? Math.max(0, Math.round(nomHppDebitMurni))
-        : Math.round(totalAvgKredit * (hppRatio / 100));
+    // 2. Sync HPP ke daftarHpp dinamis dari mutasi debit murni (HANYA jika Badan Usaha atau Perorangan Punya Usaha)
+    const nomHppTarget = bolehIsiHpp
+        ? ((nomHppDebitMurni !== null && !isNaN(nomHppDebitMurni))
+            ? Math.max(0, Math.round(nomHppDebitMurni))
+            : Math.round(totalAvgKredit * (hppRatio / 100)))
+        : 0;
 
     if (nomHppTarget > 0 && typeof daftarHpp !== 'undefined' && Array.isArray(daftarHpp)) {
         const idxSyncedHpp = daftarHpp.findIndex(it =>
@@ -1841,6 +1845,13 @@ function updateInfoSinkronDebitHpp() {
     const alertBox = document.getElementById('alertSinkronDebitHpp');
     const textEl = document.getElementById('textAlertSinkronDebitHpp');
     if (!btn && !alertBox) return;
+
+    const bolehHpp = Boolean(window.IS_BADAN_USAHA) || (typeof window.isPeroranganPunyaUsaha === 'function' ? window.isPeroranganPunyaUsaha() : true);
+    if (!bolehHpp) {
+        if (btn) btn.classList.add('hidden');
+        if (alertBox) alertBox.classList.add('hidden');
+        return;
+    }
 
     const { totalAvgDebit } = getRingkasanMutasiRekeningLive();
     if (btn) {
@@ -1980,7 +1991,7 @@ function escapeHtml(str) {
 function bukaModalUploadOcrRekening() {
     const modal = document.getElementById('modalUploadOcrRekening');
     if (!modal) return;
-    
+
     // Reset file input jika belum ada hasil ekstraksi
     if (!currentOcrRekeningData) {
         const fileInput = document.getElementById('inputOcrRekeningFile');
@@ -1989,13 +2000,13 @@ function bukaModalUploadOcrRekening() {
         if (labelName) labelName.innerText = 'Klik untuk pilih berkas rekening koran atau seret berkas ke sini';
         const labelInfo = document.getElementById('labelOcrFileInfo');
         if (labelInfo) labelInfo.innerText = 'Mendukung format PDF e-Statement, JPG, PNG, atau WebP (Maksimal 20MB)';
-        
+
         document.getElementById('ocrDropzoneWrapper')?.classList.remove('hidden');
         document.getElementById('ocrLoadingState')?.classList.add('hidden');
         document.getElementById('ocrResultContainer')?.classList.add('hidden');
         document.getElementById('btnTerapkanOcr')?.classList.add('hidden');
     }
-    
+
     modal.classList.remove('hidden');
 }
 
@@ -2201,10 +2212,10 @@ async function prosesOcrRekeningKoran() {
 
     // Tampilkan Loading State
     const dropzoneWrap = document.getElementById('ocrDropzoneWrapper');
-    const optionsSec   = document.getElementById('ocrOptionsSection');
+    const optionsSec = document.getElementById('ocrOptionsSection');
     const loadingState = document.getElementById('ocrLoadingState');
-    const resultCont   = document.getElementById('ocrResultContainer');
-    const btnTerapkan  = document.getElementById('btnTerapkanOcr');
+    const resultCont = document.getElementById('ocrResultContainer');
+    const btnTerapkan = document.getElementById('btnTerapkanOcr');
 
     dropzoneWrap?.classList.add('hidden');
     optionsSec?.classList.add('hidden');
@@ -2213,7 +2224,7 @@ async function prosesOcrRekeningKoran() {
     loadingState?.classList.remove('hidden');
 
     const loadingTitle = document.getElementById('ocrLoadingTitle');
-    const loadingSub   = document.getElementById('ocrLoadingSub');
+    const loadingSub = document.getElementById('ocrLoadingSub');
     if (loadingTitle) loadingTitle.innerText = 'Membaca & Menganalisis Berkas...';
     if (loadingSub) loadingSub.innerText = 'Mengekstrak ringkasan mutasi rekening koran secara cepat...';
 
@@ -2472,13 +2483,13 @@ function terapkanHasilOcrKeFormulir() {
 
     const idx = container.querySelectorAll('.rekening-item').length;
     const namaBank = d.nama_bank || 'Bank Operasional Usaha';
-    const periode  = d.periode || '-';
-    const noRek    = d.nomor_rekening || '-';
+    const periode = d.periode || '-';
+    const noRek = d.nomor_rekening || '-';
     const atasNama = d.atas_nama || '-';
     const saldoAwalNum = parseFloat(d.saldo_awal) || 0;
-    const kreditNum    = parseFloat(d.total_mutasi_kredit) || 0;
-    const debitNum     = parseFloat(d.total_mutasi_debit) || 0;
-    const bulanNum     = Math.max(1, parseInt(d.jumlah_bulan) || 1);
+    const kreditNum = parseFloat(d.total_mutasi_kredit) || 0;
+    const debitNum = parseFloat(d.total_mutasi_debit) || 0;
+    const bulanNum = Math.max(1, parseInt(d.jumlah_bulan) || 1);
     const avgKreditNum = Math.round(kreditNum / bulanNum);
 
     const saStr = saldoAwalNum > 0 ? formatRupiahString(saldoAwalNum).replace(/^Rp\s*/, '') : '0';
@@ -2707,14 +2718,14 @@ function tambahDataRekeningKeTabelLangsung(d, filePath, fileName, fileUrl) {
 
     const idx = container.querySelectorAll('.rekening-item').length;
     const namaBank = d.nama_bank || 'Bank Operasional Usaha';
-    const periode  = d.periode || '-';
-    const noRek    = d.nomor_rekening || '-';
+    const periode = d.periode || '-';
+    const noRek = d.nomor_rekening || '-';
     const atasNama = d.atas_nama || '-';
     const saldoAwalNum = parseFloat(d.saldo_awal) || 0;
-    const kreditNum    = parseFloat(d.total_mutasi_kredit) || 0;
-    const debitNum     = parseFloat(d.total_mutasi_debit) || 0;
+    const kreditNum = parseFloat(d.total_mutasi_kredit) || 0;
+    const debitNum = parseFloat(d.total_mutasi_debit) || 0;
     const saldoAkhirNum = (d.saldo_akhir !== undefined) ? (parseFloat(d.saldo_akhir) || 0) : (saldoAwalNum + kreditNum - debitNum);
-    const bulanNum     = Math.max(1, parseInt(d.jumlah_bulan) || 1);
+    const bulanNum = Math.max(1, parseInt(d.jumlah_bulan) || 1);
     const avgKreditNum = Math.round(kreditNum / bulanNum);
 
     const saStr = saldoAwalNum > 0 ? formatRupiahString(saldoAwalNum).replace(/^Rp\s*/, '') : '0';
@@ -2843,7 +2854,7 @@ function bukaModalPdfRekening(btn) {
     if (btn && typeof btn.getAttribute === 'function') {
         const rawData = btn.getAttribute('data-extracted');
         if (rawData) {
-            try { d = JSON.parse(rawData); } catch (e) {}
+            try { d = JSON.parse(rawData); } catch (e) { }
         }
     }
     if (!d && tr) {
@@ -2863,7 +2874,7 @@ function bukaModalPdfRekening(btn) {
             try {
                 const parsedTx = typeof rawTx === 'string' ? JSON.parse(rawTx) : rawTx;
                 if (Array.isArray(parsedTx)) d.transaksi = parsedTx;
-            } catch (e) {}
+            } catch (e) { }
         }
     }
     if (!d) {
@@ -2943,13 +2954,13 @@ function bukaModalPdfRekening(btn) {
     if (!modal) return;
 
     const titleEl = document.getElementById('pdfRekTitle');
-    const subEl   = document.getElementById('pdfRekSubtitle');
-    const iframe  = document.getElementById('iframePdfRekening');
-    const img     = document.getElementById('imgPreviewRekening');
-    const btnTab  = document.getElementById('btnBukaTabBaruPdf');
+    const subEl = document.getElementById('pdfRekSubtitle');
+    const iframe = document.getElementById('iframePdfRekening');
+    const img = document.getElementById('imgPreviewRekening');
+    const btnTab = document.getElementById('btnBukaTabBaruPdf');
 
     if (titleEl) titleEl.innerText = `Berkas Asli: ${bank || 'Rekening Koran'} ${norek ? '(' + norek + ')' : ''}`;
-    if (subEl)   subEl.innerText   = `Atas Nama: ${nama || '-'} | File Rekening Resmi`;
+    if (subEl) subEl.innerText = `Atas Nama: ${nama || '-'} | File Rekening Resmi`;
 
     const lowerUrl = fileUrl.toLowerCase().split('?')[0];
     const isImg = lowerUrl.endsWith('.jpg') || lowerUrl.endsWith('.jpeg') || lowerUrl.endsWith('.png') || lowerUrl.endsWith('.webp');
@@ -2961,9 +2972,9 @@ function bukaModalPdfRekening(btn) {
 
     if (isImg) {
         if (iframe) { iframe.src = ''; iframe.classList.add('hidden'); }
-        if (img)    { img.src = fileUrl; img.classList.remove('hidden'); }
+        if (img) { img.src = fileUrl; img.classList.remove('hidden'); }
     } else {
-        if (img)    { img.src = ''; img.classList.add('hidden'); }
+        if (img) { img.src = ''; img.classList.add('hidden'); }
         if (iframe) {
             iframe.src = fileUrl;
             iframe.classList.remove('hidden');
@@ -3074,7 +3085,7 @@ function bukaModalDetailEkstraksiRekening(btn) {
                 try {
                     const parsedTx = typeof rawTx === 'string' ? JSON.parse(rawTx) : rawTx;
                     if (Array.isArray(parsedTx)) d.transaksi = parsedTx;
-                } catch (e) {}
+                } catch (e) { }
             }
             d.saldo_akhir = d.saldo_awal + d.total_mutasi_kredit - d.total_mutasi_debit;
             d.rata_rata_kredit = Math.round(d.total_mutasi_kredit / Math.max(1, d.jumlah_bulan));
@@ -3172,7 +3183,7 @@ function bukaModalDetailEkstraksiRekening(btn) {
     }
 
     const bankNorek = `${d.nama_bank || 'BANK'} - ${d.nomor_rekening || '-'}`;
-    const atasNama  = d.atas_nama || '-';
+    const atasNama = d.atas_nama || '-';
 
     // Kalkulasi per bulan
     const numMonths = months.length;
@@ -3197,7 +3208,7 @@ function bukaModalDetailEkstraksiRekening(btn) {
             txs.forEach(t => {
                 const db = parseFloat(t.debit) || 0;
                 const kr = parseFloat(t.kredit) || 0;
-                const s  = parseFloat(t.saldo) || 0;
+                const s = parseFloat(t.saldo) || 0;
                 const ket = (t.keterangan || '').toLowerCase();
 
                 if (db > 0) {
@@ -3490,8 +3501,9 @@ function hitungLabaRugi() {
     }
 
     const isBU = Boolean(window.IS_BADAN_USAHA);
+    const isPunyaUsahaPR = isBU ? true : (typeof window.isPeroranganPunyaUsaha === 'function' ? window.isPeroranganPunyaUsaha() : true);
     const checkAdaHpp = document.getElementById('checkAdaHppPerorangan');
-    const isAdaHpp = isBU ? true : (checkAdaHpp ? checkAdaHpp.checked : Boolean(document.getElementById('containerHppOnlyDinamis')));
+    const isAdaHpp = isBU ? true : (isPunyaUsahaPR && (checkAdaHpp ? checkAdaHpp.checked : Boolean(document.getElementById('containerHppOnlyDinamis'))));
 
     // Hitung total HPP & total Aset dari daftarHpp jika ada
     let totalHppDinamis = 0;
@@ -3504,7 +3516,7 @@ function hitungLabaRugi() {
             const kat = (item.kategori || 'hpp').toLowerCase();
             if (kat === 'aset') {
                 totalAsetDinamis += nom;
-            } else {
+            } else if (isPunyaUsahaPR) {
                 totalHppDinamis += nom;
             }
         });
@@ -3514,7 +3526,18 @@ function hitungLabaRugi() {
     let nomHppRK = 0;
     let grossRK = pRK;
 
-    if (isBU || document.getElementById('containerHppOnlyDinamis')) {
+    if (!isBU && !isPunyaUsahaPR) {
+        // Perorangan Tidak Punya Usaha (Karyawan / PNS / Penghasilan Tetap): Tidak ada HPP
+        const inputHppPct = document.getElementById('hpp_persen_rk');
+        const inputNomHpp = document.getElementById('nomHppRKInput');
+        if (inputHppPct) inputHppPct.value = 0;
+        if (inputNomHpp && document.activeElement !== inputNomHpp) {
+            inputNomHpp.value = '0';
+        }
+        hppPctRK = 0;
+        nomHppRK = 0;
+        grossRK = pRK;
+    } else if (isBU || document.getElementById('containerHppOnlyDinamis')) {
         const containerHppOnly = document.getElementById('containerHppOnlyDinamis');
         if (containerHppOnly || adaDaftarHpp) {
             nomHppRK = totalHppDinamis;
@@ -3889,13 +3912,13 @@ function renderListHpp() {
             `;
         } else {
             daftarHpp.forEach((item, index) => {
-            const safeNama = (item.nama || '').replace(/"/g, '&quot;');
-            const kategori = (item.kategori || 'hpp').toLowerCase();
-            const nomVal = parseNominal(item.nominal);
-            const nomStr = nomVal > 0 ? nomVal.toLocaleString('id-ID') : '';
-            const isAset = (kategori === 'aset');
+                const safeNama = (item.nama || '').replace(/"/g, '&quot;');
+                const kategori = (item.kategori || 'hpp').toLowerCase();
+                const nomVal = parseNominal(item.nominal);
+                const nomStr = nomVal > 0 ? nomVal.toLocaleString('id-ID') : '';
+                const isAset = (kategori === 'aset');
 
-            html += `
+                html += `
                 <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 p-2 bg-white border ${isAset ? 'border-emerald-200 bg-emerald-50/20' : 'border-slate-200'} rounded-xl shadow-2xs hover:border-blue-300 transition">
                     <div class="w-full sm:flex-1 min-w-0">
                         <input type="text" value="${safeNama}" 
@@ -3934,7 +3957,137 @@ function renderListHpp() {
 }
 window.renderListHpp = renderListHpp;
 
+function isPeroranganPunyaUsaha() {
+    if (window.IS_BADAN_USAHA) return true;
+    if (typeof window.PERORANGAN_PUNYA_USAHA === 'boolean') {
+        return window.PERORANGAN_PUNYA_USAHA;
+    }
+    const chk = document.getElementById('ada_bukti_pendapatan_lain_rk');
+    if (chk && chk.type === 'checkbox') {
+        return Boolean(chk.checked);
+    }
+    return Boolean(chk && (chk.value === '1' || chk.value === 'true'));
+}
+window.isPeroranganPunyaUsaha = isPeroranganPunyaUsaha;
+
+function setModeUsahaPerorangan(isPunyaUsaha, isSilent = false) {
+    if (window.IS_BADAN_USAHA) return;
+    const punyaUsaha = Boolean(isPunyaUsaha);
+    window.PERORANGAN_PUNYA_USAHA = punyaUsaha;
+
+    const chk = document.getElementById('ada_bukti_pendapatan_lain_rk');
+    if (chk) {
+        if (chk.type === 'checkbox') {
+            chk.checked = punyaUsaha;
+        } else {
+            chk.value = punyaUsaha ? '1' : '0';
+        }
+    }
+
+    // Update tombol toggle & deskripsi mode di Tab 9
+    const btnTanpa = document.getElementById('btnModeTanpaUsahaPR');
+    const btnPunya = document.getElementById('btnModePunyaUsahaPR');
+    const badgeMode = document.getElementById('badgeModeUsahaPR');
+    const descMode = document.getElementById('descModeUsahaPR');
+
+    if (btnTanpa) {
+        btnTanpa.className = 'px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ' +
+            (!punyaUsaha ? 'bg-slate-800 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-50');
+    }
+    if (btnPunya) {
+        btnPunya.className = 'px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ml-1 ' +
+            (punyaUsaha ? 'bg-blue-700 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-50');
+    }
+    if (badgeMode) {
+        badgeMode.textContent = punyaUsaha ? 'Punya Usaha (Ada HPP)' : 'Tidak Punya Usaha (Tanpa HPP)';
+        badgeMode.className = 'px-2 py-0.5 rounded-md text-[10px] font-bold ' +
+            (punyaUsaha ? 'bg-blue-100 text-blue-800' : 'bg-slate-200 text-slate-700');
+    }
+    if (descMode) {
+        descMode.textContent = punyaUsaha
+            ? 'Pemohon memiliki usaha/dagang sehingga perhitungan HPP (modal kulakan/bahan baku) & Laba Kotor diaktifkan.'
+            : 'Pemohon berpenghasilan tetap/gaji (tanpa usaha), sehingga tidak ada perhitungan HPP (HPP = Rp 0).';
+    }
+
+    // Tampilkan / sembunyikan sub-bagian HPP & perbarui label penomoran Tab 9
+    const secHpp = document.getElementById('sectionHppPerorangan');
+    const infoTanpaHpp = document.getElementById('infoTanpaHppPerorangan');
+    if (secHpp) secHpp.classList.toggle('hidden', !punyaUsaha);
+    if (infoTanpaHpp) infoTanpaHpp.classList.toggle('hidden', punyaUsaha);
+
+    const subK1 = document.getElementById('subtextKotak1PR');
+    if (subK1) {
+        subK1.textContent = punyaUsaha
+            ? 'Rincian omzet penjualan usaha & sumber penghasilan bulanan'
+            : 'Rincian gaji pokok, tunjangan, bonus, atau penghasilan tetap bulanan';
+    }
+    const subK2 = document.getElementById('subtextKotak2PR');
+    if (subK2) {
+        subK2.textContent = punyaUsaha
+            ? 'Rincian pengeluaran kebutuhan hidup, operasional rutin, modal kulakan (HPP), dan cicilan hutang'
+            : 'Rincian pengeluaran kebutuhan hidup rutin dan cicilan hutang berjalan (tanpa HPP)';
+    }
+    const title2A = document.getElementById('titleSub2APengeluaranPR');
+    if (title2A) {
+        title2A.textContent = punyaUsaha
+            ? 'A. Pengeluaran (Beban Kebutuhan Hidup & Operasional)'
+            : 'A. Pengeluaran Rutin & Biaya Hidup';
+    }
+    const sub2A = document.getElementById('subtextSub2APengeluaranPR');
+    if (sub2A) {
+        sub2A.textContent = punyaUsaha
+            ? 'Kebutuhan rumah tangga, operasional rutin usaha, transportasi, listrik/air, logistik, dll'
+            : 'Kebutuhan rumah tangga, makan, sekolah, listrik/air, transportasi, dll';
+    }
+    const headCicilan = document.getElementById('headingCicilanUtangPR');
+    if (headCicilan) {
+        headCicilan.textContent = punyaUsaha
+            ? 'C. Pengeluaran Cicilan Bulanan (Daftar Hutang / Pinjaman Berjalan)'
+            : 'B. Pengeluaran Cicilan Bulanan (Daftar Hutang / Pinjaman Berjalan)';
+    }
+    const subTotalKeluar = document.getElementById('subtextTotalPengeluaranPR');
+    if (subTotalKeluar) {
+        subTotalKeluar.textContent = punyaUsaha
+            ? '* Akumulasi Subtotal Beban Pengeluaran + Subtotal HPP + Subtotal Cicilan Bulanan Hutang'
+            : '* Akumulasi Subtotal Pengeluaran Rutin/Biaya Hidup + Subtotal Cicilan Bulanan Hutang (Tanpa HPP)';
+    }
+    const subBanner = document.getElementById('subtextBannerSurplusPR');
+    if (subBanner) {
+        subBanner.textContent = punyaUsaha
+            ? 'Pendapatan dikurangi HPP, Beban & Cicilan Utang Berjalan'
+            : 'Penghasilan dikurangi Biaya Hidup & Cicilan Utang Berjalan (Tanpa HPP)';
+    }
+
+    // Jika berganti ke Punya Usaha & ada mutasi debit belum tersinkron, beri kesempatan user atau tampilkan info;
+    // jika berganti ke Tidak Punya Usaha, pastikan HPP = 0 & disembunyikan.
+    if (typeof kalkulasiTotalHppDanAset === 'function') {
+        kalkulasiTotalHppDanAset();
+    } else {
+        hitungLabaRugi();
+    }
+    if (typeof updateInfoSinkronDebitHpp === 'function') {
+        updateInfoSinkronDebitHpp();
+    }
+    if (typeof window.gantiKategoriDebitur === 'function') {
+        window.gantiKategoriDebitur(punyaUsaha ? 'usaha' : 'gaji');
+    }
+    if (typeof window.sinkronkanLaporanKeuangan === 'function') {
+        window.sinkronkanLaporanKeuangan();
+    }
+
+    if (!isSilent && typeof showToast === 'function') {
+        showToast(
+            punyaUsaha
+                ? 'Mode Punya Usaha aktif: Sub-bagian HPP & Laba Kotor ditampilkan.'
+                : 'Mode Tidak Punya Usaha aktif: Perhitungan HPP ditiadakan (Rp 0).',
+            'info'
+        );
+    }
+}
+window.setModeUsahaPerorangan = setModeUsahaPerorangan;
+
 function kalkulasiTotalHppDanAset() {
+    const bolehHpp = Boolean(window.IS_BADAN_USAHA) || isPeroranganPunyaUsaha();
     let totHpp = 0;
     let totAset = 0;
     daftarHpp.forEach(item => {
@@ -3942,7 +4095,7 @@ function kalkulasiTotalHppDanAset() {
         const kat = (item.kategori || 'hpp').toLowerCase();
         if (kat === 'aset') {
             totAset += nom;
-        } else {
+        } else if (bolehHpp) {
             totHpp += nom;
         }
     });
@@ -3959,7 +4112,10 @@ function kalkulasiTotalHppDanAset() {
 
     const hiddenDetail = document.getElementById('detail_hpp_rk');
     if (hiddenDetail) {
-        hiddenDetail.value = JSON.stringify(daftarHpp);
+        const listToSave = bolehHpp
+            ? daftarHpp
+            : daftarHpp.filter(it => (it.kategori || '').toLowerCase() === 'aset');
+        hiddenDetail.value = JSON.stringify(listToSave);
     }
     const hiddenTotalAset = document.getElementById('total_aset_hpp_rk');
     if (hiddenTotalAset) {
@@ -3977,7 +4133,11 @@ function kalkulasiTotalHppDanAset() {
 
     const inputNomHpp = document.getElementById('nomHppRKInput');
     if (inputNomHpp) {
-        inputNomHpp.value = totHpp;
+        inputNomHpp.value = bolehHpp ? totHpp : 0;
+    }
+    if (!bolehHpp) {
+        const inputPctHpp = document.getElementById('hpp_persen_rk');
+        if (inputPctHpp) inputPctHpp.value = 0;
     }
 
     // Jika ada pembelian aset dan form neraca/capex ada, sinkronkan nilai capex
@@ -4058,7 +4218,9 @@ function updateItemHpp(index, field, val) {
         window.daftarHpp = daftarHpp;
         const hiddenDetail = document.getElementById('detail_hpp_rk');
         if (hiddenDetail) {
-            hiddenDetail.value = JSON.stringify(daftarHpp);
+            const bolehHpp = Boolean(window.IS_BADAN_USAHA) || (typeof isPeroranganPunyaUsaha === 'function' ? isPeroranganPunyaUsaha() : true);
+            const listToSave = bolehHpp ? daftarHpp : daftarHpp.filter(it => (it.kategori || '').toLowerCase() === 'aset');
+            hiddenDetail.value = JSON.stringify(listToSave);
         }
         const listAsetKotak3 = daftarHpp.filter(it => (it.kategori || '').toLowerCase() === 'aset').map(it => ({
             nama: it.nama || 'Aset / Inventaris',
@@ -4196,9 +4358,9 @@ function renderListPendapatan() {
 window.renderListPendapatan = renderListPendapatan;
 
 function tambahPendapatan(nama = '', nominal = 0) {
-    daftarPendapatan.push({ 
-        nama: nama, 
-        nominal: nominal 
+    daftarPendapatan.push({
+        nama: nama,
+        nominal: nominal
     });
     window.daftarPendapatan = daftarPendapatan;
     renderListPendapatan();
@@ -4440,7 +4602,7 @@ function renderListUtang() {
             const bakiDebetStr = bakiDebetVal > 0 ? bakiDebetVal.toLocaleString('id-ID') : plafonStr;
             const isSlik = Boolean(item.is_slik);
             const bungaVal = (item.bunga_persen !== undefined && item.bunga_persen !== null) ? item.bunga_persen : 10;
-            
+
             // Konversi Tenor Bulan dan Tahun
             let tenorBulan = 12;
             if (item.tenor_bulan !== undefined && item.tenor_bulan !== null && parseInt(item.tenor_bulan, 10) > 0) {
@@ -5121,7 +5283,7 @@ function tutupModalPreviewDokumen() {
 }
 window.tutupModalPreviewDokumen = tutupModalPreviewDokumen;
 
-document.addEventListener('keydown', function(e) {
+document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
         tutupModalPreviewDokumen();
     }

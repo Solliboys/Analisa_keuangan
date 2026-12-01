@@ -1245,15 +1245,30 @@ class Pengajuan extends BaseController
             }
         }
 
+        // Konsolidasi daftar utang dinamis (Tab 9 mengirim detail_utang_json; fallback ke detail_harta_json['daftar_utang'])
+        $rawDetailUtangPost = $input['detail_utang_json'] ?? '';
+        if (!empty($rawDetailUtangPost) && $rawDetailUtangPost !== '[]') {
+            $decUtangPost = json_decode($rawDetailUtangPost, true);
+            if (is_array($decUtangPost) && count($decUtangPost) > 0) {
+                $listUtangPost = $decUtangPost;
+            }
+        }
+
         $subtotalUtangDinamis = 0;
         $subtotalAngsuranDinamis = 0;
+        $hasSlikInUtangPost = false;
         if (!empty($listUtangPost)) {
             foreach ($listUtangPost as $u) {
-                $subtotalUtangDinamis += $this->cleanNumber($u['nominal'] ?? 0);
-                $subtotalAngsuranDinamis += $this->cleanNumber($u['angsuran'] ?? 0);
+                if (!empty($u['is_slik'])) {
+                    $hasSlikInUtangPost = true;
+                }
+                $uPokok = $u['baki_debet'] ?? ($u['plafon'] ?? ($u['nominal'] ?? 0));
+                $uAngs  = $u['cicilan_bulanan'] ?? ($u['angsuran'] ?? 0);
+                $subtotalUtangDinamis += $this->cleanNumber($uPokok);
+                $subtotalAngsuranDinamis += $this->cleanNumber($uAngs);
             }
-            $totalUtangRiil = $totOutSlik + $subtotalUtangDinamis;
-            $totAngsSlik += $subtotalAngsuranDinamis;
+            $totalUtangRiil = $hasSlikInUtangPost ? $subtotalUtangDinamis : ($totOutSlik + $subtotalUtangDinamis);
+            $totAngsSlik    = $hasSlikInUtangPost ? $subtotalAngsuranDinamis : ($totAngsSlik + $subtotalAngsuranDinamis);
         } else {
             $utangDagang = $this->cleanNumber($input['keu_neraca_utang_dagang'] ?? ($input['utang_dagang'] ?? ($input['neraca_utang_usaha'] ?? round($hppNomRK * 0.15))));
             $utangBankInput = $this->cleanNumber($input['keu_neraca_utang_bank'] ?? ($input['neraca_utang_bank_lancar'] ?? 0));
@@ -1270,15 +1285,29 @@ class Pengajuan extends BaseController
         $plafonBaru = (float)($kreditData['plafon_pengajuan'] ?? 0);
         $tenorBaru  = (int)($kreditData['tenor_bulan'] ?? 12);
         if ($tenorBaru <= 0) $tenorBaru = 12;
-        $bungaBaruPct = (float)($kreditData['bunga_per_bulan'] ?? 1.25);
-        $angsBaru = ($plafonBaru > 0) ? round(($plafonBaru / $tenorBaru) + ($plafonBaru * ($bungaBaruPct / 100))) : 0;
+        $bungaTahunPersenSave = (float)($kreditData['bunga_per_tahun'] ?? 0);
+        $bungaBaruPct = ($bungaTahunPersenSave > 0) ? ($bungaTahunPersenSave / 12) : (float)($kreditData['bunga_per_bulan'] ?? 1.25);
+        $rateBaruSave = $bungaBaruPct / 100;
+        $metodeSave   = strtoupper($kreditData['perhitungan_bunga'] ?? 'ANUITAS');
+        $skemaSave    = strtolower(($kreditData['skema_pembayaran'] ?? '') . ' ' . ($kreditData['skema_kredit'] ?? ''));
+        if ($plafonBaru <= 0) {
+            $angsBaru = 0;
+        } elseif (strpos($skemaSave, 'balloon') !== false) {
+            $angsBaru = round($plafonBaru * $rateBaruSave);
+        } elseif ($metodeSave === 'ANUITAS') {
+            $angsBaru = ($rateBaruSave > 0)
+                ? round($plafonBaru * ($rateBaruSave / (1 - pow(1 + $rateBaruSave, -$tenorBaru))))
+                : round($plafonBaru / $tenorBaru);
+        } else {
+            $angsBaru = round(($plafonBaru / $tenorBaru) + ($plafonBaru * $rateBaruSave));
+        }
         $totAngsuranGabungan = $totAngsSlik + $angsBaru;
 
-        // DSCR Dinamis (Kapasitas Surplus vs Total Beban Angsuran Gabungan)
-        $surplusKapasitas = $totalNettRK;
-        $dscrDinamis = ($totAngsuranGabungan > 0) ? round($surplusKapasitas / $totAngsuranGabungan, 2) : ($surplusKapasitas > 0 ? 99.99 : 0);
+        // Surplus setelah cicilan berjalan & DSCR atas angsuran baru (sinkron dengan Tab 9 & Tab Laporan)
+        $surplusKapasitas = $totalNettRK - $totAngsSlik;
+        $dscrDinamis = ($angsBaru > 0) ? round($surplusKapasitas / $angsBaru, 2) : ($surplusKapasitas > 0 ? 99.99 : 0);
         $dscRK = $dscrDinamis;
-        $statusRK = $dscRK >= 1.25 ? 'Aman' : ($dscRK >= 1.0 ? 'Hati-hati' : 'Berisiko');
+        $statusRK = $dscRK >= 1.3 ? 'Aman' : ($dscRK >= 1.0 ? 'Hati-hati' : 'Berisiko');
 
         // 5 Rasio Finansial
         $pemasukanAcuan = $pRK + $pLainRK;
@@ -1292,6 +1321,8 @@ class Pengajuan extends BaseController
         $buffer = ($bebanBulanan > 0) ? round($kasLiquidBebas / $bebanBulanan, 1) : 0;
 
         $detailHartaJson = json_encode([
+            'daftar_harta' => $listHartaPost,
+            'daftar_utang' => $listUtangPost,
             'aset_usaha' => [
                 'kas'       => $hartaKasUsaha,
                 'piutang'   => $hartaPiutangUsaha,
