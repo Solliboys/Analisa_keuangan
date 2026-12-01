@@ -1854,12 +1854,12 @@ function syncRekeningKeLabaRugiBU(totalAvgKredit, hppRatio, isForce = false, nom
 
             if (typeof daftarPendapatan !== 'undefined' && Array.isArray(daftarPendapatan)) {
                 const defaultNamaRek = bolehIsiHpp ? 'Omset Mutasi Rekening Koran' : 'Penghasilan Masuk (Mutasi Rekening Koran)';
-                const idxSynced = daftarPendapatan.findIndex(it => it._syncedRek || (it.nama || '').toLowerCase().includes('rekening koran'));
-                if (idxSynced >= 0) {
+                const idxSynced = daftarPendapatan.findIndex(it => !it._manualEdited && (it._syncedRek || (it.nama || '').toLowerCase().includes('rekening koran')));
+                if (idxSynced >= 0 && (isForce || parseNominal(daftarPendapatan[idxSynced].nominal || 0) === 0)) {
                     daftarPendapatan[idxSynced].nominal = totalAvgKredit;
                 } else if (daftarPendapatan.length === 0 || (isForce && daftarPendapatan.length === 1 && parseNominal(daftarPendapatan[0].nominal) === 0)) {
                     daftarPendapatan = [{ nama: defaultNamaRek, nominal: totalAvgKredit, _syncedRek: true }];
-                } else if (isForce) {
+                } else if (isForce && !(daftarPendapatan[0] && daftarPendapatan[0]._manualEdited)) {
                     daftarPendapatan[0].nominal = totalAvgKredit;
                     if (!daftarPendapatan[0].nama) daftarPendapatan[0].nama = defaultNamaRek;
                 }
@@ -1879,6 +1879,7 @@ function syncRekeningKeLabaRugiBU(totalAvgKredit, hppRatio, isForce = false, nom
     if (nomHppTarget > 0 && typeof daftarHpp !== 'undefined' && Array.isArray(daftarHpp)) {
         const idxSyncedHpp = daftarHpp.findIndex(it =>
             (it.kategori || 'hpp').toLowerCase() === 'hpp' &&
+            !it._manualEdited &&
             (it._syncedRek || (it.nama || '').toLowerCase().includes('rekening koran'))
         );
         const hppItems = daftarHpp.filter(it => (it.kategori || 'hpp').toLowerCase() === 'hpp');
@@ -1886,19 +1887,24 @@ function syncRekeningKeLabaRugiBU(totalAvgKredit, hppRatio, isForce = false, nom
 
         let hppChanged = false;
         if (idxSyncedHpp >= 0) {
-            if (parseNominal(daftarHpp[idxSyncedHpp].nominal) !== nomHppTarget) {
+            const curSyncedNom = parseNominal(daftarHpp[idxSyncedHpp].nominal);
+            // Jangan timpa nominal yang sudah diisi/disimpan user saat page load (!isForce) jika sudah > 0
+            if ((isForce || curSyncedNom === 0) && curSyncedNom !== nomHppTarget) {
                 daftarHpp[idxSyncedHpp].nominal = nomHppTarget;
                 hppChanged = true;
             }
         } else if (hppItems.length === 0) {
-            daftarHpp.push({
-                nama: 'Estimasi HPP (Mutasi Debit Rekening Koran)',
-                kategori: 'hpp',
-                nominal: nomHppTarget,
-                _syncedRek: true
-            });
-            hppChanged = true;
-        } else if (hppItems.length === 1 && totalManualHpp === 0) {
+            // Jangan buat otomatis jika user baru saja menghapus atau hanya saat isForce / awal kosong tanpa riwayat
+            if (isForce || !window._hppUserModified) {
+                daftarHpp.push({
+                    nama: 'Estimasi HPP (Mutasi Debit Rekening Koran)',
+                    kategori: 'hpp',
+                    nominal: nomHppTarget,
+                    _syncedRek: true
+                });
+                hppChanged = true;
+            }
+        } else if (hppItems.length === 1 && totalManualHpp === 0 && !hppItems[0]._manualEdited) {
             const emptyIdx = daftarHpp.findIndex(it => (it.kategori || 'hpp').toLowerCase() === 'hpp');
             if (emptyIdx >= 0) {
                 daftarHpp[emptyIdx].nama = daftarHpp[emptyIdx].nama || 'Estimasi HPP (Mutasi Debit Rekening Koran)';
@@ -4515,6 +4521,7 @@ window.tambahAsetOnly = tambahAsetOnly;
 
 function hapusHpp(index) {
     if (index >= 0 && index < daftarHpp.length) {
+        window._hppUserModified = true;
         daftarHpp.splice(index, 1);
         window.daftarHpp = daftarHpp;
         renderListHpp();
@@ -4530,6 +4537,9 @@ window.hapusHpp = hapusHpp;
 
 function updateItemHpp(index, field, val) {
     if (!daftarHpp[index]) return;
+    window._hppUserModified = true;
+    daftarHpp[index]._manualEdited = true;
+    daftarHpp[index]._syncedRek = false;
     if (field === 'nominal') {
         daftarHpp[index].nominal = parseNominal(val);
         window.daftarHpp = daftarHpp;
@@ -4691,6 +4701,8 @@ function updateItemPendapatan(index, field, val) {
             daftarPendapatan.push({ nama: '', nominal: 0 });
         }
     }
+    daftarPendapatan[index]._manualEdited = true;
+    daftarPendapatan[index]._syncedRek = false;
     if (field === 'nominal') {
         daftarPendapatan[index].nominal = parseNominal(val);
     } else {
@@ -4723,6 +4735,9 @@ function updateItemPendapatan(index, field, val) {
     }
     if (typeof sinkronkanLaporanKeuangan === 'function') {
         sinkronkanLaporanKeuangan();
+    }
+    if (typeof triggerAutoSave === 'function') {
+        triggerAutoSave(500);
     }
 }
 window.updateItemPendapatan = updateItemPendapatan;
@@ -4853,6 +4868,9 @@ function updateItemBebanLain(index, field, val) {
     }
     if (typeof sinkronkanLaporanKeuangan === 'function') {
         sinkronkanLaporanKeuangan();
+    }
+    if (typeof triggerAutoSave === 'function') {
+        triggerAutoSave(500);
     }
 }
 window.updateItemBebanLain = updateItemBebanLain;
