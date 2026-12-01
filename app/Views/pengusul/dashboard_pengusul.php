@@ -17,11 +17,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= esc($title ?? 'Workspace Account Officer') ?></title>
-    <link rel="stylesheet" href="<?= base_url('css/tailwind.min.css?v=' . (@filemtime(FCPATH . 'css/tailwind.min.css') ?: 1)) ?>">
+    <link rel="stylesheet" href="<?= asset_versioned_url('css/tailwind.min.css') ?>">
     <link rel="stylesheet" href="<?= base_url('libs/sweetalert2/sweetalert2.min.css') ?>">
     <script src="<?= base_url('libs/sweetalert2/sweetalert2.all.min.js') ?>"></script>
     <link rel="stylesheet" href="<?= base_url('fonts/plus-jakarta-sans/plus-jakarta-sans.css') ?>">
-    <script src="<?= rtrim((string)(parse_url(base_url(), PHP_URL_PATH) ?: ''), '/') ?>/js/otw-slik-sync.js?v=<?= @filemtime(FCPATH . 'js/otw-slik-sync.js') ?: 1 ?>"></script>
+    <script src="<?= asset_versioned_url('js/otw-slik-sync.js', true) ?>"></script>
     <style>
         html { color-scheme: light; }
         body { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif; -webkit-font-smoothing: antialiased; }

@@ -470,4 +470,4 @@ if (!function_exists('getAgunanFieldConfig')) {
     </div>
 </div>
 
-<script src="<?= base_url('js/pengajuan-agunan.js') ?>"></script>
+<script src="<?= asset_versioned_url('js/pengajuan-agunan.js') ?>"></script>

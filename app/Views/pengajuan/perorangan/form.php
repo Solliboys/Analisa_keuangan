@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= esc($title) ?> — OTW Approved</title>
     <link rel="shortcut icon" type="image/png" href="<?= base_url('img/logo-oap.png?v=2') ?>">
-    <link rel="stylesheet" href="<?= base_url('css/tailwind.min.css?v=' . (@filemtime(FCPATH . 'css/tailwind.min.css') ?: 1)) ?>">
+    <link rel="stylesheet" href="<?= asset_versioned_url('css/tailwind.min.css') ?>">
     <link rel="stylesheet" href="<?= base_url('fonts/plus-jakarta-sans/plus-jakarta-sans.css') ?>">
     <link rel="stylesheet" href="<?= base_url('libs/sweetalert2/sweetalert2.min.css') ?>">
     <script src="<?= base_url('libs/sweetalert2/sweetalert2.all.min.js') ?>"></script>
-    <link rel="stylesheet" href="<?= base_url('css/pengajuan-form.css?v=' . (@filemtime(FCPATH . 'css/pengajuan-form.css') ?: 1)) ?>">
+    <link rel="stylesheet" href="<?= asset_versioned_url('css/pengajuan-form.css') ?>">
 </head>
 <body class="bg-slate-50 text-slate-900 antialiased min-h-screen flex flex-col pb-24 overflow-x-hidden">
 
@@ -264,8 +264,8 @@
         window.USER_ID   = <?= (int)(session()->get('user_id') ?? 0) ?>;
         window.IS_NEW_PENGAJUAN = <?= empty($kredit_id) ? 'true' : 'false' ?>;
     </script>
-    <script src="<?= rtrim((string)(parse_url(base_url(), PHP_URL_PATH) ?: ''), '/') ?>/js/otw-slik-sync.js?v=<?= @filemtime(FCPATH . 'js/otw-slik-sync.js') ?: 1 ?>"></script>
-    <script src="<?= base_url('js/pengajuan-form.js?v=' . (@filemtime(FCPATH . 'js/pengajuan-form.js') ?: 1)) ?>"></script>
+    <script src="<?= asset_versioned_url('js/otw-slik-sync.js', true) ?>"></script>
+    <script src="<?= asset_versioned_url('js/pengajuan-form.js') ?>"></script>
 
     <!-- Modal Interaktif: Penelusuran Perkara Mahkamah Agung RI -->
     <div id="modalCekPerkaraMa" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto">

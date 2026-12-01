@@ -999,4 +999,4 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
     window.JENIS_DEBITUR_VAL = '<?= esc($kredit['jenis_debitur'] ?? 'Individu') ?>';
     window.BASE_URL = '<?= rtrim(base_url(), '/') ?>';
 </script>
-<script src="<?= base_url('js/pengajuan-slik.js?v=' . (@filemtime(FCPATH . 'js/pengajuan-slik.js') ?: 1)) ?>"></script>
+<script src="<?= asset_versioned_url('js/pengajuan-slik.js') ?>"></script>

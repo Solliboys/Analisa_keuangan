@@ -48,3 +48,35 @@ if (!function_exists('avatar_data_uri')) {
         return 'data:image/svg+xml;charset=UTF-8,' . rawurlencode($svg);
     }
 }
+
+if (!function_exists('asset_versioned_url')) {
+    /**
+     * Hasilkan URL aset lokal dengan query versi (mtime-filesize) agar cache CDN/proxy
+     * tidak pernah terjebak pada berkas kosong (0 byte) atau versi lama setelah deploy.
+     */
+    function asset_versioned_url(string $relativePath, bool $pathOnly = false): string
+    {
+        $clean = ltrim($relativePath, '/');
+        $mtime = 1;
+        $size  = 0;
+
+        if (defined('FCPATH')) {
+            $fullPath = FCPATH . str_replace('/', DIRECTORY_SEPARATOR, $clean);
+            if (is_file($fullPath)) {
+                $mtime = @filemtime($fullPath) ?: 1;
+                $size  = (int) (@filesize($fullPath) ?: 0);
+            }
+        }
+
+        $versioned = $clean . '?v=' . $mtime . '-' . $size;
+
+        if ($pathOnly) {
+            $basePath = function_exists('base_url')
+                ? rtrim((string) (parse_url(base_url(), PHP_URL_PATH) ?: ''), '/')
+                : '';
+            return $basePath . '/' . $versioned;
+        }
+
+        return function_exists('base_url') ? base_url($versioned) : ('/' . $versioned);
+    }
+}
