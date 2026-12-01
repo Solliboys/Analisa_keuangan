@@ -532,6 +532,7 @@ class GeminiAiService
             'pilar'               => $det['pilar'],
             'snapshot_hash'       => (string)($dataKredit['snapshot_hash'] ?? ''),
             'ai_updated_at'       => (string)($settings['ai_updated_at'] ?? ''),
+            'is_fallback'         => true,
         ];
 
         return [
@@ -1221,8 +1222,9 @@ class GeminiAiService
         $isFresh = is_array($existingDetail)
             && !empty($existingDetail['pilar'])
             && (($existingDetail['snapshot_hash'] ?? '') === $ctx['snapshot_hash']);
+        $needsRemoteUpgrade = $allowRemoteAi && !empty($existingDetail['is_fallback']);
 
-        if (!$forceRefresh && $isFresh && isset($analisa['skor_kelayakan_ai'])) {
+        if (!$forceRefresh && $isFresh && !$needsRemoteUpgrade && isset($analisa['skor_kelayakan_ai'])) {
             return $analisa;
         }
 

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Pendaftaran Akun Pengusul | OTW Credit Engine</title>
-    <script src="<?= base_url('libs/tailwind/tailwind.min.js') ?>"></script>
+    <link rel="stylesheet" href="<?= base_url('css/tailwind.min.css?v=' . (@filemtime(FCPATH . 'css/tailwind.min.css') ?: 1)) ?>">
     <link rel="stylesheet" href="<?= base_url('fonts/plus-jakarta-sans/plus-jakarta-sans.css') ?>">
     <style>body { font-family: 'Plus Jakarta Sans', sans-serif; }</style>
 </head>
@@ -55,8 +55,8 @@
 
             <?php if (session()->getFlashdata('error')): ?>
                 <div class="mb-4 p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl font-semibold flex items-center justify-between">
-                    <span><?= session()->getFlashdata('error') ?></span>
-                    <button onclick="this.parentElement.remove()" class="text-rose-500 font-bold">&times;</button>
+                    <span><?= esc((string) session()->getFlashdata('error')) ?></span>
+                    <button type="button" onclick="this.parentElement.remove()" class="text-rose-500 font-bold">&times;</button>
                 </div>
             <?php endif; ?>
 
@@ -65,26 +65,26 @@
                 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Nama Lengkap Petugas *</label>
-                    <input type="text" name="nama_lengkap" value="<?= old('nama_lengkap') ?>" placeholder="Contoh: Rian Pratama, S.E." required
+                    <input type="text" name="nama_lengkap" value="<?= esc((string) (old('nama_lengkap') ?? '')) ?>" placeholder="Contoh: Rian Pratama, S.E." required
                            class="w-full text-xs border border-slate-300 rounded-xl p-3 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Email Kantor / Pribadi</label>
-                        <input type="email" name="email" value="<?= old('email') ?>" placeholder="petugas@bpr.co.id"
+                        <input type="email" name="email" value="<?= esc((string) (old('email') ?? '')) ?>" placeholder="petugas@bpr.co.id"
                                class="w-full text-xs border border-slate-300 rounded-xl p-3 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Nomor WhatsApp Aktif</label>
-                        <input type="text" name="nomor_hp" value="<?= old('nomor_hp') ?>" placeholder="081234567xxx"
+                        <input type="text" name="nomor_hp" value="<?= esc((string) (old('nomor_hp') ?? '')) ?>" placeholder="081234567xxx"
                                class="w-full text-xs border border-slate-300 rounded-xl p-3 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
                     </div>
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Username Login *</label>
-                    <input type="text" name="username" value="<?= old('username') ?>" placeholder="Gunakan huruf kecil tanpa spasi" required
+                    <input type="text" name="username" value="<?= esc((string) (old('username') ?? '')) ?>" placeholder="Gunakan huruf kecil tanpa spasi" required
                            class="w-full text-xs font-mono border border-slate-300 rounded-xl p-3 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
                 </div>
 

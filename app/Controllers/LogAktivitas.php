@@ -6,6 +6,15 @@ use App\Models\LogAktivitasModel;
 
 class LogAktivitas extends BaseController
 {
+    private function hasLogAccess(): bool
+    {
+        if (!session()->get('logged_in')) {
+            return false;
+        }
+        $role = strtolower((string) (session()->get('jabatan') ?? ''));
+        return str_contains($role, 'superadmin') || str_contains($role, 'ceo') || str_contains($role, 'direk');
+    }
+
     /**
      * Menampilkan Halaman Log Aktivitas Sistem dengan Tampilan Layout seperti Pengajuan
      */
@@ -13,6 +22,9 @@ class LogAktivitas extends BaseController
     {
         if (!session()->get('logged_in')) {
             return redirect()->to('/auth')->with('error', 'Silakan login terlebih dahulu');
+        }
+        if (!$this->hasLogAccess()) {
+            return redirect()->to('/dashboard')->with('error', 'Akses log aktivitas hanya untuk Superadmin atau Direktur.');
         }
 
         $logModel = new LogAktivitasModel();
@@ -71,6 +83,9 @@ class LogAktivitas extends BaseController
         if (!session()->get('logged_in')) {
             return redirect()->to('/auth');
         }
+        if (!$this->hasLogAccess()) {
+            return redirect()->to('/dashboard')->with('error', 'Akses unduh log ditolak.');
+        }
 
         $logModel = new LogAktivitasModel();
         $logs = $logModel->orderBy('created_at', 'DESC')->findAll();
@@ -126,7 +141,10 @@ class LogAktivitas extends BaseController
     public function detail($id = null)
     {
         if (!session()->get('logged_in')) {
-            return $this->response->setJSON(['status' => false, 'message' => 'Sesi login telah berakhir.']);
+            return $this->response->setStatusCode(401)->setJSON(['status' => false, 'message' => 'Sesi login telah berakhir.']);
+        }
+        if (!$this->hasLogAccess()) {
+            return $this->response->setStatusCode(403)->setJSON(['status' => false, 'message' => 'Akses ditolak.']);
         }
 
         $logModel = new LogAktivitasModel();

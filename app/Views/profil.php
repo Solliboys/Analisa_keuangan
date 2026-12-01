@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= esc($title ?? 'Profil Pengguna') ?></title>
-    <script src="<?= base_url('libs/tailwind/tailwind.min.js') ?>"></script>
+    <link rel="stylesheet" href="<?= base_url('css/tailwind.min.css?v=' . (@filemtime(FCPATH . 'css/tailwind.min.css') ?: 1)) ?>">
     <link rel="stylesheet" href="<?= base_url('fonts/plus-jakarta-sans/plus-jakarta-sans.css') ?>">
     <style>body { font-family: 'Plus Jakarta Sans', sans-serif; }</style>
     <link rel="shortcut icon" type="image/png" href="<?= base_url('img/logo-oap.png?v=2') ?>">
@@ -60,12 +60,13 @@
             <!-- Left Card: User Identity & Avatar -->
             <div class="md:col-span-1 bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs flex flex-col items-center text-center">
                 <?php
-                    $fotoUrl = !empty($user['foto']) ? base_url($user['foto']) : 'https://ui-avatars.com/api/?name=' . urlencode($user['nama_lengkap'] ?? $nama_lengkap ?? 'AO') . '&background=2563eb&color=fff&bold=true';
+                    $fallbackAvatar = avatar_data_uri($user['nama_lengkap'] ?? $nama_lengkap ?? 'AO', '#2563eb');
+                    $fotoUrl = !empty($user['foto']) ? base_url($user['foto']) : $fallbackAvatar;
                 ?>
                 <div class="relative mb-4 group cursor-pointer" onclick="document.getElementById('inputFotoProfil').click()" title="Klik untuk ganti foto">
                     <img id="previewAvatarImg" 
-                         src="<?= $fotoUrl ?>" 
-                         onerror="this.onerror=null; this.src='https://ui-avatars.com/api/?name=<?= urlencode($user['nama_lengkap'] ?? $nama_lengkap ?? 'AO') ?>&background=2563eb&color=fff&bold=true';" 
+                         src="<?= esc($fotoUrl) ?>" 
+                         onerror="this.onerror=null; this.src='<?= esc($fallbackAvatar) ?>';" 
                          alt="Foto Profil" 
                          class="w-24 h-24 rounded-full object-cover border-4 border-white shadow-md ring-2 ring-blue-500/30">
                     <div class="absolute inset-0 rounded-full bg-slate-900/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition">

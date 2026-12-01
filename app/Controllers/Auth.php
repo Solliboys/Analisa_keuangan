@@ -9,19 +9,31 @@ class Auth extends BaseController
 {
     public function index()
     {
-        $this->ensureDemoAccounts();
-
-        // Jika ada flash message (misal baru daftar atau ada error), tetap tampilkan halaman login
-        if (session()->getFlashdata('success') || session()->getFlashdata('error')) {
-            return view('auth/login', $this->getPengaturanSistem());
-        }
-
-        // Redirect jika sudah login
+        // Redirect jika sudah login agar user aktif tidak tertahan di halaman login
         if (session()->get('logged_in')) {
             return redirect()->to('/dashboard');
         }
 
+        $this->ensureDemoAccounts();
+
         return view('auth/login', $this->getPengaturanSistem());
+    }
+
+    /**
+     * Bersihkan seluruh atribut autentikasi pada session aktif
+     */
+    private function clearAuthSession(): void
+    {
+        session()->remove([
+            'user_id',
+            'username',
+            'nama_lengkap',
+            'email',
+            'nomor_hp',
+            'foto',
+            'jabatan',
+            'logged_in',
+        ]);
     }
 
     /**
@@ -123,8 +135,33 @@ class Auth extends BaseController
             $hasEmail     = $db->fieldExists('email', 'users');
             $hasHp        = $db->fieldExists('nomor_hp', 'users');
 
+            // Ambil seluruh akun demo sekaligus dalam 1 query dan skip bcrypt jika signature DB masih identik
+            $rows = $builder->whereIn('username', array_keys($defaultUsers))->get()->getResultArray();
+            $existingByUsername = [];
+            foreach ($rows as $r) {
+                $existingByUsername[$r['username']] = $r;
+            }
+
+            $sigPayload = [];
             foreach ($defaultUsers as $uname => $meta) {
-                $user = $builder->where('username', $uname)->get()->getRowArray();
+                $u = $existingByUsername[$uname] ?? null;
+                $sigPayload[$uname] = $u ? [
+                    (int) ($u['status'] ?? 0),
+                    $u['deleted_at'] ?? null,
+                    $u['password'] ?? '',
+                    $u['nama_lengkap'] ?? '',
+                    $u['email'] ?? '',
+                    $u['nomor_hp'] ?? '',
+                ] : null;
+            }
+            $currentSig = md5((string) json_encode($sigPayload));
+            if (function_exists('cache') && cache('demo_accounts_sig_v1') === $currentSig) {
+                return;
+            }
+
+            $mutated = false;
+            foreach ($defaultUsers as $uname => $meta) {
+                $user = $existingByUsername[$uname] ?? null;
                 if (!$user) {
                     $ins = [
                         'username'     => $uname,
@@ -138,15 +175,15 @@ class Auth extends BaseController
                     if ($hasEmail && !empty($meta['email'])) $ins['email'] = $meta['email'];
                     if ($hasHp && !empty($meta['nomor_hp']))  $ins['nomor_hp'] = $meta['nomor_hp'];
                     if ($hasDeletedAt) $ins['deleted_at'] = null;
-                    $builder->insert($ins);
+                    $db->table('users')->insert($ins);
+                    $mutated = true;
                 } else {
+                    // Hormati keputusan Superadmin: akun yang dinonaktifkan/dihapus tidak boleh diaktifkan atau dipulihkan paksa
+                    if (($hasDeletedAt && !empty($user['deleted_at'])) || (int) ($user['status'] ?? 0) !== 1) {
+                        continue;
+                    }
+
                     $upd = [];
-                    if ($hasDeletedAt && !empty($user['deleted_at'])) {
-                        $upd['deleted_at'] = null;
-                    }
-                    if ((int)($user['status'] ?? 0) !== 1) {
-                        $upd['status'] = 1;
-                    }
                     if ($hasEmail && (empty($user['email']) || $user['email'] === 'info@instansi.id') && !empty($meta['email'])) {
                         $upd['email'] = $meta['email'];
                     }
@@ -164,9 +201,34 @@ class Auth extends BaseController
                         $upd['password'] = password_hash($meta['pass'], PASSWORD_DEFAULT);
                     }
                     if (!empty($upd)) {
-                        $builder->where('id', $user['id'])->update($upd);
+                        $db->table('users')->where('id', $user['id'])->update($upd);
+                        $mutated = true;
                     }
                 }
+            }
+
+            if (function_exists('cache')) {
+                if ($mutated) {
+                    $rowsAfter = $db->table('users')->whereIn('username', array_keys($defaultUsers))->get()->getResultArray();
+                    $byU = [];
+                    foreach ($rowsAfter as $r) {
+                        $byU[$r['username']] = $r;
+                    }
+                    $sigAfter = [];
+                    foreach ($defaultUsers as $uname => $meta) {
+                        $u = $byU[$uname] ?? null;
+                        $sigAfter[$uname] = $u ? [
+                            (int) ($u['status'] ?? 0),
+                            $u['deleted_at'] ?? null,
+                            $u['password'] ?? '',
+                            $u['nama_lengkap'] ?? '',
+                            $u['email'] ?? '',
+                            $u['nomor_hp'] ?? '',
+                        ] : null;
+                    }
+                    $currentSig = md5((string) json_encode($sigAfter));
+                }
+                cache()->save('demo_accounts_sig_v1', $currentSig, 3600);
             }
         } catch (\Throwable $e) {
             // Abaikan agar tidak menghambat aliran login utama
@@ -194,28 +256,30 @@ class Auth extends BaseController
     {
         $this->ensureDemoAccounts();
 
-        // Proteksi brute-force ringan berbasis sesi/IP (maks 10 percobaan gagal per 5 menit)
-        $failCount = (int) (session()->get('login_fail_count') ?? 0);
-        $lockUntil = (int) (session()->get('login_lock_until') ?? 0);
-        if ($lockUntil > time()) {
-            $sisaMenit = max(1, (int) ceil(($lockUntil - time()) / 60));
-            return redirect()->back()->withInput()->with('error', "Terlalu banyak percobaan login gagal. Coba lagi dalam {$sisaMenit} menit.");
-        }
-
         $userModel = new UserModel();
-        $username = trim($this->request->getPost('username') ?? '');
+        $username = trim((string) ($this->request->getPost('username') ?? ''));
         $password = (string) ($this->request->getPost('password') ?? '');
+
+        // Proteksi brute-force berbasis server (IP + username, maks 10 percobaan per 5 menit)
+        $throttler = \Config\Services::throttler();
+        $ipAddress = (string) $this->request->getIPAddress();
+        $throttleKey = 'login_' . md5($ipAddress . '|' . strtolower($username));
+        $ipThrottleKey = 'login_ip_' . md5($ipAddress);
+
+        try {
+            if (!$throttler->check($throttleKey, 10, 300) || !$throttler->check($ipThrottleKey, 30, 300)) {
+                $sisaMenit = max(1, (int) ceil(max(1, $throttler->getTokenTime()) / 60));
+                return redirect()->to('/auth')->withInput()->with('error', "Terlalu banyak percobaan login gagal. Coba lagi dalam {$sisaMenit} menit.");
+            }
+        } catch (\Throwable $e) {
+            log_message('warning', 'Auth throttler unavailable: ' . $e->getMessage());
+        }
 
         // Cari user termasuk yang di-soft delete (data tidak hilang dari database)
         $user = $userModel->withDeleted()->where('username', $username)->first();
 
         // Jika user tidak terdaftar sama sekali atau sudah dihapus (deleted_at terisi)
         if (!$user || !empty($user['deleted_at'])) {
-            $failCount = (int) (session()->get('login_fail_count') ?? 0) + 1;
-            session()->set('login_fail_count', $failCount);
-            if ($failCount >= 10) {
-                session()->set('login_lock_until', time() + 300);
-            }
             try {
                 LogAktivitasModel::catat(
                     'Percobaan login ditolak (' . ($user ? 'akun telah dihapus' : 'username tidak ditemukan') . '): ' . $username,
@@ -225,18 +289,17 @@ class Auth extends BaseController
                 );
             } catch (\Throwable $e) {}
 
-            session()->setFlashdata('error', 'Anda tidak terdaftar.');
-            return redirect()->to('/auth');
+            return redirect()->to('/auth')->withInput()->with('error', 'Username atau kata sandi salah.');
         }
 
         // Verifikasi password yang aman (auto-hash plaintext legacy)
         $passwordValid = false;
-        if (password_verify($password, $user['password'])) {
+        if ($password !== '' && password_verify($password, (string) $user['password'])) {
             $passwordValid = true;
             if (password_needs_rehash($user['password'], PASSWORD_BCRYPT, ['cost' => 10])) {
                 $userModel->update($user['id'], ['password' => password_hash($password, PASSWORD_BCRYPT, ['cost' => 10])]);
             }
-        } elseif (hash_equals((string) $user['password'], $password)) {
+        } elseif ($password !== '' && (string) $user['password'] !== '' && hash_equals((string) $user['password'], $password)) {
             // Akun legacy plaintext — cocokkan lalu langsung upgrade ke bcrypt hash
             $passwordValid = true;
             $userModel->update($user['id'], ['password' => password_hash($password, PASSWORD_BCRYPT, ['cost' => 10])]);
@@ -244,8 +307,11 @@ class Auth extends BaseController
 
         if ($passwordValid) {
             if ($user['status'] == 1) {
-                // Reset penghitung gagal & regenerasi ID sesi (cegah Session Fixation)
-                session()->remove(['login_fail_count', 'login_lock_until']);
+                // Reset throttle & regenerasi ID sesi (cegah Session Fixation)
+                try {
+                    $throttler->remove($throttleKey);
+                    $throttler->remove($ipThrottleKey);
+                } catch (\Throwable $e) {}
                 session()->regenerate(true);
 
                 $sessionData = [
@@ -280,7 +346,7 @@ class Auth extends BaseController
 
                 return redirect()->to('/dashboard');
             } else {
-                // Status 0: Tidak Aktif / Belum Disetujui
+                // Status 0/2: Tidak Aktif / Dinonaktifkan / Belum Disetujui
                 try {
                     LogAktivitasModel::catat(
                         'Login ditolak: Akun @' . $user['username'] . ' berstatus TIDAK AKTIF / Belum Disetujui',
@@ -290,16 +356,17 @@ class Auth extends BaseController
                     );
                 } catch (\Throwable $e) {}
 
-                session()->remove(['user_id', 'username', 'nama_lengkap', 'jabatan', 'logged_in']);
-                session()->setFlashdata('error', '⛔ Akun Anda (@' . esc($user['username']) . ') berstatus TIDAK AKTIF atau belum disetujui oleh administrator.');
-                return redirect()->to('/auth');
+                $this->clearAuthSession();
+                session()->set('inactive_req_user_id', (int) $user['id']);
+                session()->setFlashdata('inactive_account', [
+                    'username'     => (string) $user['username'],
+                    'nama_lengkap' => (string) ($user['nama_lengkap'] ?? $user['username']),
+                    'email'        => (string) ($user['email'] ?? ''),
+                ]);
+                session()->setFlashdata('error', '⛔ Akun Anda (@' . $user['username'] . ') berstatus TIDAK AKTIF atau belum disetujui oleh administrator.');
+                return redirect()->to('/auth')->withInput();
             }
         } else {
-            $failCount = (int) (session()->get('login_fail_count') ?? 0) + 1;
-            session()->set('login_fail_count', $failCount);
-            if ($failCount >= 10) {
-                session()->set('login_lock_until', time() + 300);
-            }
             try {
                 LogAktivitasModel::catat(
                     'Percobaan login gagal (password salah) untuk username: ' . $username,
@@ -309,15 +376,14 @@ class Auth extends BaseController
                 );
             } catch (\Throwable $e) {}
 
-            session()->setFlashdata('error', 'Kata sandi yang Anda masukkan salah.');
-            return redirect()->to('/auth');
+            return redirect()->to('/auth')->withInput()->with('error', 'Username atau kata sandi salah.');
         }
     }
 
     public function register()
     {
         // Jika membuka halaman registrasi, bersihkan sesi login sebelumnya agar murni sebagai pendaftar baru
-        session()->remove(['user_id', 'username', 'nama_lengkap', 'jabatan', 'logged_in']);
+        $this->clearAuthSession();
 
         return view('auth/register');
     }
@@ -325,13 +391,13 @@ class Auth extends BaseController
     public function registerProcess()
     {
         // Pastikan tidak ada sesi login yang aktif
-        session()->remove(['user_id', 'username', 'nama_lengkap', 'jabatan', 'logged_in']);
+        $this->clearAuthSession();
 
         $userModel = new UserModel();
 
         $username    = trim($this->request->getPost('username') ?? '');
-        $password    = $this->request->getPost('password');
-        $konfirmasi  = $this->request->getPost('konfirmasi_password');
+        $password    = (string) ($this->request->getPost('password') ?? '');
+        $konfirmasi  = (string) ($this->request->getPost('konfirmasi_password') ?? '');
         $namaLengkap = trim($this->request->getPost('nama_lengkap') ?? '');
         $email       = trim($this->request->getPost('email') ?? '');
         $nomorHp     = trim($this->request->getPost('nomor_hp') ?? '');
@@ -357,10 +423,10 @@ class Auth extends BaseController
             return redirect()->back()->withInput();
         }
 
-        // Cek username unik
-        $existing = $userModel->where('username', $username)->first();
+        // Cek username unik termasuk akun yang di-soft delete karena indeks username DB bersifat UNIQUE
+        $existing = $userModel->withDeleted()->where('username', $username)->first();
         if ($existing) {
-            session()->setFlashdata('error', 'Username "' . esc($username) . '" sudah digunakan. Silakan gunakan username lain.');
+            session()->setFlashdata('error', 'Username "' . $username . '" sudah digunakan. Silakan gunakan username lain.');
             return redirect()->back()->withInput();
         }
 
@@ -376,9 +442,9 @@ class Auth extends BaseController
         ]);
 
         // Pastikan sesi login tetap bersih
-        session()->remove(['user_id', 'username', 'nama_lengkap', 'jabatan', 'logged_in']);
+        $this->clearAuthSession();
 
-        session()->setFlashdata('success', 'Pendaftaran akun Pengusul atas nama "' . esc($namaLengkap) . '" (@' . esc($username) . ') BERHASIL! Status akun Anda adalah MENUNGGU PERSETUJUAN (PENDING). Harap menunggu Super Administrator menyetujui akun Anda sebelum login.');
+        session()->setFlashdata('success', 'Pendaftaran akun Pengusul atas nama "' . $namaLengkap . '" (@' . $username . ') BERHASIL! Status akun Anda adalah MENUNGGU PERSETUJUAN (PENDING). Harap menunggu Super Administrator menyetujui akun Anda sebelum login.');
         return redirect()->to('/auth');
     }
 
@@ -405,11 +471,70 @@ class Auth extends BaseController
         return redirect()->to('/login');
     }
 
+    private function isPublicEndpointThrottled(string $prefix, int $limit = 5, int $seconds = 300): bool
+    {
+        $throttler = \Config\Services::throttler();
+        $key = $prefix . '_' . md5((string) $this->request->getIPAddress());
+        try {
+            return !$throttler->check($key, $limit, $seconds);
+        } catch (\Throwable $e) {
+            log_message('warning', 'Public auth throttler unavailable: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    private function enqueuePendingAdminRequest(array $user, string $modul, string $aktivitas, array $extraDetail = []): void
+    {
+        $db = \Config\Database::connect();
+        $detail = array_merge([
+            'user_id'      => (int) $user['id'],
+            'username'     => $user['username'],
+            'nama_lengkap' => $user['nama_lengkap'],
+            'email'        => trim((string) ($user['email'] ?? '')),
+            'jabatan'      => $user['jabatan'] ?? 'Pengusul',
+        ], $extraDetail);
+
+        $existingRow = $db->table('log_aktivitas')
+            ->where('modul', $modul)
+            ->where('status', 'PENDING')
+            ->where('user_id', (int) $user['id'])
+            ->orderBy('id', 'DESC')
+            ->get()
+            ->getRowArray();
+
+        if (!$existingRow) {
+            LogAktivitasModel::catat(
+                mb_substr($aktivitas, 0, 255),
+                $modul,
+                'PENDING',
+                $detail,
+                (int) $user['id'],
+                $user['nama_lengkap'],
+                $user['jabatan'] ?? 'Pengusul'
+            );
+        } else {
+            $db->table('log_aktivitas')
+                ->where('id', (int) $existingRow['id'])
+                ->update([
+                    'aktivitas'  => mb_substr($aktivitas, 0, 255),
+                    'detail'     => json_encode($detail, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES),
+                    'created_at' => date('Y-m-d H:i:s'),
+                ]);
+        }
+    }
+
     /**
      * Pengajuan Reset Kata Sandi oleh User -> masuk ke antrean Superadmin (Manajemen User)
      */
     public function requestResetPassword()
     {
+        if ($this->isPublicEndpointThrottled('reset_pw', 5, 300)) {
+            return $this->response->setStatusCode(429)->setJSON([
+                'status'  => false,
+                'message' => 'Terlalu banyak permintaan reset kata sandi. Silakan coba lagi dalam beberapa menit.'
+            ]);
+        }
+
         $username = trim((string) ($this->request->getPost('username') ?? ''));
         $email    = trim((string) ($this->request->getPost('email') ?? ''));
 
@@ -422,56 +547,106 @@ class Auth extends BaseController
 
         $userModel = new UserModel();
         $user = $userModel->where('username', $username)->first();
-        if (!$user) {
-            return $this->response->setJSON([
-                'status'  => false,
-                'message' => 'Username tidak ditemukan di sistem.'
-            ]);
-        }
+        $registeredEmail = $user ? trim((string) ($user['email'] ?? '')) : '';
 
-        $registeredEmail = trim((string) ($user['email'] ?? ''));
-        if ($registeredEmail !== '' && strcasecmp($registeredEmail, $email) !== 0) {
+        if (!$user || $registeredEmail === '' || strcasecmp($registeredEmail, $email) !== 0) {
             return $this->response->setJSON([
                 'status'  => false,
-                'message' => 'Email tidak cocok dengan email akun yang didaftarkan oleh Superadmin.'
+                'message' => 'Username atau email tidak cocok dengan data akun terdaftar. Hubungi Admin IT bila email belum terdaftar.'
             ]);
         }
 
         try {
-            $db = \Config\Database::connect();
-            $existing = $db->table('log_aktivitas')
-                ->where('modul', 'RESET_PASSWORD')
-                ->where('status', 'PENDING')
-                ->where('user_id', (int) $user['id'])
-                ->countAllResults();
-
-            if ($existing === 0) {
-                LogAktivitasModel::catat(
-                    'Permintaan reset kata sandi dari @' . $user['username'] . ' (' . $user['nama_lengkap'] . ') — Email: ' . $email,
-                    'RESET_PASSWORD',
-                    'PENDING',
-                    [
-                        'user_id'      => (int) $user['id'],
-                        'username'     => $user['username'],
-                        'nama_lengkap' => $user['nama_lengkap'],
-                        'email'        => $registeredEmail ?: $email,
-                        'jabatan'      => $user['jabatan'] ?? 'Pengusul'
-                    ],
-                    (int) $user['id'],
-                    $user['nama_lengkap'],
-                    $user['jabatan'] ?? 'Pengusul'
-                );
-            }
+            $this->enqueuePendingAdminRequest(
+                $user,
+                'RESET_PASSWORD',
+                'Permintaan reset kata sandi dari @' . $user['username'] . ' (' . $user['nama_lengkap'] . ') — Email: ' . $registeredEmail,
+                ['email' => $registeredEmail]
+            );
         } catch (\Throwable $e) {
-            return $this->response->setJSON([
+            log_message('error', 'requestResetPassword error: ' . $e->getMessage());
+            return $this->response->setStatusCode(500)->setJSON([
                 'status'  => false,
-                'message' => 'Gagal mencatat permintaan reset: ' . $e->getMessage()
+                'message' => 'Gagal mencatat permintaan reset. Silakan coba lagi nanti.'
             ]);
         }
 
         return $this->response->setJSON([
             'status'  => true,
             'message' => 'Permintaan reset kata sandi telah dikirim ke Superadmin. Setelah diproses, sandi default akan dikembalikan kepada Anda.'
+        ]);
+    }
+
+    /**
+     * Pengajuan Aktivasi Kembali Akun Nonaktif -> masuk ke antrean Superadmin (Manajemen User)
+     */
+    public function requestActivation()
+    {
+        if ($this->isPublicEndpointThrottled('activate_req', 5, 300)) {
+            return $this->response->setStatusCode(429)->setJSON([
+                'status'  => false,
+                'message' => 'Terlalu banyak permintaan aktivasi. Silakan coba lagi dalam beberapa menit.'
+            ]);
+        }
+
+        $username = trim((string) ($this->request->getPost('username') ?? ''));
+        $email    = trim((string) ($this->request->getPost('email') ?? ''));
+        $alasan   = trim((string) ($this->request->getPost('alasan') ?? ''));
+
+        if ($username === '') {
+            return $this->response->setJSON([
+                'status'  => false,
+                'message' => 'Username wajib diisi.'
+            ]);
+        }
+
+        $userModel = new UserModel();
+        $user = $userModel->where('username', $username)->first();
+        if (!$user) {
+            return $this->response->setJSON([
+                'status'  => false,
+                'message' => 'Akun tidak ditemukan atau sudah dihapus.'
+            ]);
+        }
+
+        if ((int) ($user['status'] ?? 0) === 1) {
+            return $this->response->setJSON([
+                'status'  => false,
+                'message' => 'Akun Anda sudah aktif. Silakan login kembali.'
+            ]);
+        }
+
+        $verifiedSessionUid = (int) (session()->get('inactive_req_user_id') ?? 0);
+        $registeredEmail = trim((string) ($user['email'] ?? ''));
+        $emailMatches = ($email !== '' && $registeredEmail !== '' && strcasecmp($registeredEmail, $email) === 0);
+
+        if ($verifiedSessionUid !== (int) $user['id'] && !$emailMatches) {
+            return $this->response->setJSON([
+                'status'  => false,
+                'message' => 'Silakan verifikasi login terlebih dahulu atau masukkan email terdaftar yang sesuai.'
+            ]);
+        }
+
+        try {
+            $ket = $alasan !== '' ? ' — Alasan: ' . $alasan : '';
+            $this->enqueuePendingAdminRequest(
+                $user,
+                'AKTIVASI_AKUN',
+                'Permintaan aktivasi kembali akun @' . $user['username'] . ' (' . $user['nama_lengkap'] . ')' . $ket,
+                ['alasan' => $alasan]
+            );
+            session()->remove('inactive_req_user_id');
+        } catch (\Throwable $e) {
+            log_message('error', 'requestActivation error: ' . $e->getMessage());
+            return $this->response->setStatusCode(500)->setJSON([
+                'status'  => false,
+                'message' => 'Gagal mencatat permintaan aktivasi. Silakan coba lagi nanti.'
+            ]);
+        }
+
+        return $this->response->setJSON([
+            'status'  => true,
+            'message' => 'Permintaan aktivasi akun telah dikirim ke Superadmin. Silakan tunggu persetujuan sebelum login kembali.'
         ]);
     }
 }

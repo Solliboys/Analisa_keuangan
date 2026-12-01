@@ -605,10 +605,17 @@ function validateTab(tabNum) {
 
         if (!isPetugasSlikAktif || isSlikOfficerOrAdmin) {
             // Petugas SLIK nonaktif: Pengusul wajib mengisi / proses SLIK
-            const hasilSlik = document.getElementById('hidden_hasil_slik')?.value || '';
-            const statusSlik = document.getElementById('hidden_status_slik')?.value || '';
-            if (statusSlik === 'Belum Terbit' && (!hasilSlik || hasilSlik.trim() === '')) {
-                const prosesBtn = document.querySelector('#bodySlikIdeb button[data-proses-idx], #bodySlikIdeb button[onclick*="Proses"]');
+            const hasilSlik = (document.getElementById('hidden_hasil_slik')?.value || '').trim();
+            const statusSlik = (document.getElementById('hidden_status_slik')?.value || '').trim();
+            const statusLower = statusSlik.toLowerCase();
+            const hasilLower = hasilSlik.toLowerCase();
+            const isSlikDone = (statusLower === 'terbit' || statusLower === 'telah terbit')
+                && hasilLower !== ''
+                && hasilLower !== 'menunggu';
+            if (!isSlikDone) {
+                const prosesBtn = document.querySelector('#bodySlikIdeb button[data-proses-idx], #bodySlikIdeb button[id^="btnProsesSlikRow-"], #bodySlikIdeb button[onclick*="bukaModalUploadHasilSlik"], #bodySlikIdeb button[onclick*="Proses"]')
+                    || document.getElementById('bodySlikIdeb')
+                    || document.getElementById('tab-6');
                 addError(prosesBtn, 'Harap lakukan proses upload / input hasil verifikasi SLIK');
             }
         }
@@ -1161,6 +1168,9 @@ function scrollStepperList(tabIndex) {
 
 // Navigasi Tombol "Selanjutnya" / "Sebelumnya"
 function tabNav(delta) {
+    if (isFinalSubmitting) {
+        return;
+    }
     if (delta > 0) {
         // Pengguna menekan tombol "Selanjutnya": WAJIB VALIDASI TAHAP INI!
         const validation = validateTab(currentTab);
@@ -1685,7 +1695,6 @@ function hitungRataRataRekening() {
 
     // Auto-sync ke Tab Laba Rugi / Data Keuangan (Omzet + HPP)
     syncRekeningKeLabaRugiBU(totalAvgKredit, hppRatio, false, debitMurni);
-    updateInfoSinkronDebitHpp();
 
     // Perbarui panel Ringkasan Laba Rugi di bawah tabel Rekening Koran bila sedang terbuka
     if (typeof renderRingkasanLabaRugiRekening === 'function') {
@@ -1937,88 +1946,6 @@ function syncRekeningKeLabaRugiBU(totalAvgKredit, hppRatio, isForce = false, nom
 }
 window.syncRekeningKeLabaRugiBU = syncRekeningKeLabaRugiBU;
 
-// Terapkan mutasi debit Rekening Koran sebagai HPP di Tab 9 secara 1-klik (pertahankan aset Kotak 3)
-function sinkronHppDariMutasiDebit() {
-    const { totalAvgKredit, totalAvgDebit } = getRingkasanMutasiRekeningLive();
-    if (totalAvgDebit <= 0) {
-        if (typeof showToast === 'function') showToast('Data mutasi debit Rekening Koran belum tersedia.', 'warning');
-        return;
-    }
-
-    const { totalBebanDanCicilan } = getTotalBebanDanCicilanTab9();
-    const debitMurni = Math.max(0, totalAvgDebit - totalBebanDanCicilan);
-
-    if (typeof daftarHpp !== 'undefined' && Array.isArray(daftarHpp)) {
-        const asetItems = daftarHpp.filter(it => (it.kategori || '').toLowerCase() === 'aset');
-        if (debitMurni > 0) {
-            daftarHpp = [
-                {
-                    nama: 'Estimasi HPP (Mutasi Debit Rekening Koran)',
-                    kategori: 'hpp',
-                    nominal: debitMurni,
-                    _syncedRek: true
-                },
-                ...asetItems
-            ];
-        } else {
-            daftarHpp = [...asetItems];
-        }
-        window.daftarHpp = daftarHpp;
-        if (typeof renderListHpp === 'function') renderListHpp();
-    }
-
-    updateInfoSinkronDebitHpp();
-
-    if (typeof showToast === 'function') {
-        if (debitMurni > 0) {
-            showToast('HPP berhasil disinkronkan dari mutasi debit Rekening Koran: ' + formatRupiahString(debitMurni), 'success');
-        } else {
-            showToast('Seluruh mutasi debit rekening sudah tertutup oleh beban operasional & cicilan utang.', 'info');
-        }
-    }
-}
-window.sinkronHppDariMutasiDebit = sinkronHppDariMutasiDebit;
-
-// Update tampilan tombol & banner peringatan bila HPP jauh di bawah mutasi debit Rekening Koran
-function updateInfoSinkronDebitHpp() {
-    const btn = document.getElementById('btnSinkronDebitHpp');
-    const alertBox = document.getElementById('alertSinkronDebitHpp');
-    const textEl = document.getElementById('textAlertSinkronDebitHpp');
-    if (!btn && !alertBox) return;
-
-    const { totalAvgDebit } = getRingkasanMutasiRekeningLive();
-    if (btn) {
-        btn.classList.toggle('hidden', totalAvgDebit <= 0);
-    }
-
-    if (!alertBox) return;
-
-    const { totalBebanDanCicilan } = getTotalBebanDanCicilanTab9();
-    const debitMurni = Math.max(0, totalAvgDebit - totalBebanDanCicilan);
-
-    let totalHppSaatIni = 0;
-    if (typeof daftarHpp !== 'undefined' && Array.isArray(daftarHpp)) {
-        daftarHpp.forEach(it => {
-            if ((it.kategori || 'hpp').toLowerCase() !== 'aset') {
-                totalHppSaatIni += parseNominal(it.nominal || 0);
-            }
-        });
-    } else {
-        totalHppSaatIni = parseNominal(document.getElementById('nomHppRKInput')?.value || 0);
-    }
-
-    const showAlertHpp = Boolean(window.IS_BADAN_USAHA) || totalHppSaatIni > 0;
-    if (showAlertHpp && totalAvgDebit > 0 && debitMurni > 0 && totalHppSaatIni < (debitMurni * 0.5)) {
-        if (textEl) {
-            textEl.innerHTML = 'Mutasi debit rekening rata-rata <strong>' + formatRupiahString(totalAvgDebit) + '</strong>/bln (estimasi HPP murni <strong>' + formatRupiahString(debitMurni) + '</strong>/bln), sedangkan HPP saat ini masih <strong>' + formatRupiahString(totalHppSaatIni) + '</strong> sehingga Surplus &amp; DSCR tampak terlalu tinggi.';
-        }
-        alertBox.classList.remove('hidden');
-    } else {
-        alertBox.classList.add('hidden');
-    }
-}
-window.updateInfoSinkronDebitHpp = updateInfoSinkronDebitHpp;
-
 function salinOmzetKeLabaRugi() {
     const { totalAvgKredit, totalAvgDebit } = getRingkasanMutasiRekeningLive();
 
@@ -2030,7 +1957,6 @@ function salinOmzetKeLabaRugi() {
             : 0;
 
         syncRekeningKeLabaRugiBU(totalAvgKredit, hppRatio, true, debitMurni);
-        updateInfoSinkronDebitHpp();
 
         const msg = `Omzet (${formatRupiahString(totalAvgKredit)}) & HPP (${formatRupiahString(debitMurni)} / ${hppRatio}%) rekening koran berhasil disalin ke Data Keuangan`;
         showToast(msg, 'success');
@@ -4168,9 +4094,6 @@ function hitungLabaRugi() {
     if (typeof hitungSemuaDataKeuangan === 'function') {
         hitungSemuaDataKeuangan();
     }
-    if (typeof updateInfoSinkronDebitHpp === 'function') {
-        updateInfoSinkronDebitHpp();
-    }
 }
 
 // Sinkronisasi dua arah saat user mengetik Nominal HPP langsung
@@ -4410,9 +4333,6 @@ function setModeUsahaPerorangan(isPunyaUsaha, isSilent = false) {
         kalkulasiTotalHppDanAset();
     } else {
         hitungLabaRugi();
-    }
-    if (typeof updateInfoSinkronDebitHpp === 'function') {
-        updateInfoSinkronDebitHpp();
     }
     if (typeof window.sinkronkanLaporanKeuangan === 'function') {
         window.sinkronkanLaporanKeuangan();
@@ -6090,13 +6010,18 @@ async function ubahKategoriDokumen(docId, kategoriBaru) {
 let autoSaveTimer = null;
 let isAutoSaving = false;
 
+let inFlightSavePromise = null;
+let isFinalSubmitting = false;
+
 function triggerAutoSave(delay = 1500) {
+    if (isFinalSubmitting) return;
     const ind = document.getElementById('saveStatusIndicator');
     if (ind && !isAutoSaving) {
         ind.innerHTML = '<span class="w-2 h-2 rounded-full bg-slate-300"></span> Menyimpan perubahan...';
     }
     clearTimeout(autoSaveTimer);
     autoSaveTimer = setTimeout(async () => {
+        if (isFinalSubmitting) return;
         isAutoSaving = true;
         try {
             await simpanForm(false, false);
@@ -6157,6 +6082,9 @@ function initAutoSave() {
             sessionStorage.setItem('active_pengajuan_tab_' + kid, currentTab);
         }
 
+        if (isFinalSubmitting) {
+            return;
+        }
         if (autoSaveTimer) {
             clearTimeout(autoSaveTimer);
             const nama1 = document.getElementById('nama_debitur')?.value.trim();
@@ -6175,11 +6103,15 @@ function initAutoSave() {
     });
 }
 
-// Simpan Form Data via AJAX
+// Simpan Form Data via AJAX (terserialisasi agar autosave & submit akhir tidak saling balapan)
 async function simpanForm(isComplete = false, showNotification = true, isManualDraft = false) {
     if (autoSaveTimer) {
         clearTimeout(autoSaveTimer);
         autoSaveTimer = null;
+    }
+
+    if (isFinalSubmitting) {
+        return isComplete ? (inFlightSavePromise || false) : false;
     }
 
     // Pastikan nama debitur tersinkronisasi di kedua input sebelum validasi & FormData dibuat
@@ -6206,13 +6138,13 @@ async function simpanForm(isComplete = false, showNotification = true, isManualD
         if (!resolvedNama) {
             showToast(window.IS_BADAN_USAHA ? 'Nama Badan Usaha / Debitur wajib diisi!' : 'Nama Debitur wajib diisi!', 'error');
             goToTab(1);
-            return;
+            return false;
         }
         const plafon = parseNominal(document.getElementById('plafon_pengajuan')?.value || 0);
         if (plafon <= 0) {
             showToast('Plafond pengajuan wajib diisi dan lebih dari Rp 0!', 'error');
             goToTab(1);
-            return;
+            return false;
         }
 
         if (window.IS_BADAN_USAHA) {
@@ -6220,69 +6152,69 @@ async function simpanForm(isComplete = false, showNotification = true, isManualD
             if (!namaUsahaVal) {
                 showToast('Nama Badan Usaha / Perusahaan wajib diisi!', 'error');
                 goToTab(2);
-                return;
+                return false;
             }
             const alamatUsaha = document.getElementById('alamat_usaha_bu')?.value.trim() || document.querySelector('textarea[name="alamat_usaha"]')?.value.trim();
             if (!alamatUsaha) {
                 showToast('Alamat Lengkap Kantor / Tempat Usaha wajib diisi!', 'error');
                 goToTab(2);
-                return;
+                return false;
             }
             const hpKaryawan = document.querySelector('input[name="karyawan[0][no_hp]"]')?.value.trim() || document.querySelector('.inp-karyawan-hp')?.value.trim() || document.getElementById('nomor_hp')?.value.trim();
             if (!hpKaryawan) {
                 showToast('Nomor HP / WhatsApp Penanggung Jawab wajib diisi!', 'error');
                 goToTab(2);
-                return;
+                return false;
             }
             const nikKaryawan = document.querySelector('input[name="karyawan[0][nik]"]')?.value.trim() || document.querySelector('.inp-karyawan-nik')?.value.trim() || document.getElementById('npwp_pribadi')?.value.trim();
             if (!nikKaryawan || nikKaryawan.replace(/[^0-9]/g, '').length < 16) {
                 showToast('NIK KTP Penanggung Jawab wajib diisi 16 digit angka numerik!', 'error');
                 goToTab(2);
-                return;
+                return false;
             }
         } else {
             const noHp = document.getElementById('nomor_hp')?.value.trim();
             if (!noHp) {
                 showToast('Nomor HP / WhatsApp Aktif wajib diisi!', 'error');
                 goToTab(2);
-                return;
+                return false;
             }
             const nik = document.getElementById('npwp_pribadi')?.value.trim();
             if (!nik || nik.length < 16) {
                 showToast('NIK KTP / NPWP Pribadi wajib diisi 16 digit angka numerik!', 'error');
                 goToTab(2);
-                return;
+                return false;
             }
             const alamatKtp = document.querySelector('textarea[name="alamat_ktp"]')?.value.trim();
             if (!alamatKtp) {
                 showToast('Alamat KTP Lengkap wajib diisi!', 'error');
                 goToTab(2);
-                return;
+                return false;
             }
         }
     }
 
     const form = document.getElementById('camForm');
-    if (!form) return;
-    const formData = new FormData(form);
-    if (resolvedNama) {
-        formData.set('nama_debitur', resolvedNama);
-    }
-    if (isComplete) {
-        formData.set('status_pengajuan', 'Diajukan');
+    if (!form) return false;
+
+    const didLockFinal = Boolean(isComplete || isManualDraft);
+    if (didLockFinal) {
+        isFinalSubmitting = true;
     }
 
     const btnDraft = document.getElementById('btnSimpanDraft');
-    const originalDraftHtml = btnDraft ? btnDraft.innerHTML : null;
-    if (btnDraft && showNotification && !isComplete) {
+    const didDisableDraftBtn = Boolean(btnDraft && (isManualDraft || (showNotification && !isComplete)));
+    const originalDraftHtml = didDisableDraftBtn ? btnDraft.innerHTML : null;
+    if (didDisableDraftBtn) {
         btnDraft.disabled = true;
         btnDraft.classList.add('opacity-70', 'cursor-not-allowed');
         btnDraft.innerHTML = '<span class="inline-block animate-spin mr-1">&#9696;</span> Menyimpan...';
     }
 
     const btnNext = document.getElementById('btnNext');
-    const originalNextHtml = btnNext ? btnNext.innerHTML : null;
-    if (btnNext && isComplete) {
+    const didDisableNextBtn = Boolean(btnNext && isComplete);
+    const originalNextHtml = didDisableNextBtn ? btnNext.innerHTML : null;
+    if (didDisableNextBtn) {
         btnNext.disabled = true;
         btnNext.classList.add('opacity-70', 'cursor-not-allowed');
         btnNext.innerHTML = '<span class="inline-block animate-spin mr-1">&#9696;</span> Menyimpan & Mengajukan...';
@@ -6290,84 +6222,119 @@ async function simpanForm(isComplete = false, showNotification = true, isManualD
 
     // Update save indicator
     const ind = document.getElementById('saveStatusIndicator');
-    if (ind) ind.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span> Menyimpan data...';
+    if (ind) ind.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span> ' + (isComplete ? 'Mengirim pengajuan...' : 'Menyimpan data...');
 
-    const slikSeqAtStart = window._slikMutationSeq || 0;
+    const runSaveTask = async () => {
+        // Bangun FormData setelah request sebelumnya selesai agar kredit_id & hidden inputs selalu terbaru
+        const formData = new FormData(form);
+        const latestNama = document.getElementById('nama_debitur')?.value.trim()
+            || document.getElementById('nama_debitur_tab2')?.value.trim()
+            || resolvedNama;
+        if (latestNama) {
+            formData.set('nama_debitur', latestNama);
+        }
+        if (isComplete) {
+            formData.set('status_pengajuan', 'Diajukan');
+        }
 
-    try {
-        const res = await fetch(getBaseUrl() + '/pengajuan/simpan', {
-            method: 'POST',
-            body: formData
-        });
-        const data = await res.json();
+        const slikSeqAtStart = window._slikMutationSeq || 0;
+        let saveSucceededAndRedirecting = false;
 
-        if (data.status) {
-            if (data.kredit_id) {
-                const kid = document.getElementById('kredit_id');
-                if (kid) kid.value = data.kredit_id;
+        try {
+            const res = await fetch(getBaseUrl() + '/pengajuan/simpan', {
+                method: 'POST',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                body: formData
+            });
+            const data = await res.json();
 
-                // Jika form baru (/baru), perbarui URL ke edit mode tanpa refresh halaman
-                if (!window.location.pathname.includes('/edit/')) {
-                    const newPath = getBaseUrl() + '/pengajuan/edit/' + data.kredit_id + '?tab=' + currentTab;
-                    window.history.replaceState({ tab: currentTab, kredit_id: data.kredit_id }, '', newPath);
-                } else {
-                    const url = new URL(window.location.href);
-                    url.searchParams.set('tab', currentTab);
-                    window.history.replaceState({ tab: currentTab, kredit_id: data.kredit_id }, '', url.toString());
+            if (data.status) {
+                if (data.kredit_id) {
+                    const kid = document.getElementById('kredit_id');
+                    if (kid) kid.value = data.kredit_id;
+                    window.KREDIT_ID_VAL = data.kredit_id;
+
+                    // Jika form baru (/baru), perbarui URL ke edit mode tanpa refresh halaman
+                    if (!window.location.pathname.includes('/edit/')) {
+                        const newPath = getBaseUrl() + '/pengajuan/edit/' + data.kredit_id + '?tab=' + currentTab;
+                        window.history.replaceState({ tab: currentTab, kredit_id: data.kredit_id }, '', newPath);
+                    } else {
+                        const url = new URL(window.location.href);
+                        url.searchParams.set('tab', currentTab);
+                        window.history.replaceState({ tab: currentTab, kredit_id: data.kredit_id }, '', url.toString());
+                    }
+
+                    sessionStorage.setItem('active_pengajuan_tab_' + data.kredit_id, currentTab);
+                }
+                if (!isComplete && !isManualDraft && !isFinalSubmitting && (window._slikMutationSeq || 0) === slikSeqAtStart) {
+                    const slikDirtyInp = document.getElementById('slik_subjects_dirty');
+                    if (slikDirtyInp) slikDirtyInp.value = '0';
+                    window._slikSubjectsDirty = false;
+                    if (typeof window.broadcastSlikSyncPing === 'function') {
+                        window.broadcastSlikSyncPing(data.kredit_id || document.getElementById('kredit_id')?.value || '');
+                    }
+                    if (typeof window.pollLiveStatusSlik === 'function') {
+                        window.pollLiveStatusSlik(true, { suppressToast: true, afterSave: true });
+                    }
+                }
+                if (ind) ind.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span> ' + (isComplete ? 'Pengajuan terkirim' : 'Otomatis tersimpan');
+
+                if (showNotification) {
+                    showToast(data.message || (isComplete ? 'Pengajuan berhasil diajukan ke Reviewer!' : 'Draft berhasil disimpan'), 'success');
                 }
 
-                sessionStorage.setItem('active_pengajuan_tab_' + data.kredit_id, currentTab);
-            }
-            if ((window._slikMutationSeq || 0) === slikSeqAtStart) {
-                const slikDirtyInp = document.getElementById('slik_subjects_dirty');
-                if (slikDirtyInp) slikDirtyInp.value = '0';
-                window._slikSubjectsDirty = false;
-                if (typeof window.broadcastSlikSyncPing === 'function') {
-                    window.broadcastSlikSyncPing(data.kredit_id || document.getElementById('kredit_id')?.value || '');
+                if (isComplete || isManualDraft) {
+                    saveSucceededAndRedirecting = true;
+                    setTimeout(() => {
+                        window.location.href = getBaseUrl() + '/dashboard';
+                    }, 700);
                 }
-                if (typeof window.pollLiveStatusSlik === 'function') {
-                    window.pollLiveStatusSlik(true, { suppressToast: true, afterSave: true });
+                return data.kredit_id || true;
+            } else {
+                const pesanGagal = data.message || 'Gagal menyimpan data';
+                if (ind) {
+                    ind.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-500"></span> Gagal menyimpan';
+                    ind.title = pesanGagal;
                 }
+                if (showNotification) showToast(pesanGagal, 'error');
+                return false;
             }
-            if (ind) ind.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span> Otomatis tersimpan';
-
-            if (showNotification) {
-                showToast(data.message || (isComplete ? 'Pengajuan berhasil diajukan ke Reviewer!' : 'Draft berhasil disimpan'), 'success');
-            }
-
-            if (isComplete) {
-                setTimeout(() => {
-                    window.location.href = getBaseUrl() + '/dashboard';
-                }, 1200);
-            } else if (isManualDraft) {
-                setTimeout(() => {
-                    window.location.href = getBaseUrl() + '/dashboard';
-                }, 1000);
-            }
-            return data.kredit_id || true;
-        } else {
-            const pesanGagal = data.message || 'Gagal menyimpan data';
-            if (ind) {
-                ind.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-500"></span> Gagal menyimpan';
-                ind.title = pesanGagal;
-            }
-            if (showNotification) showToast(pesanGagal, 'error');
+        } catch (err) {
+            if (ind) ind.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-500"></span> Error koneksi';
+            if (showNotification) showToast('Gagal terhubung ke server database', 'error');
             return false;
+        } finally {
+            if (!saveSucceededAndRedirecting) {
+                if (didLockFinal) {
+                    isFinalSubmitting = false;
+                }
+                if (didDisableDraftBtn && originalDraftHtml !== null) {
+                    btnDraft.disabled = false;
+                    btnDraft.classList.remove('opacity-70', 'cursor-not-allowed');
+                    btnDraft.innerHTML = originalDraftHtml;
+                }
+                if (didDisableNextBtn && originalNextHtml !== null) {
+                    btnNext.disabled = false;
+                    btnNext.classList.remove('opacity-70', 'cursor-not-allowed');
+                    btnNext.innerHTML = originalNextHtml;
+                }
+            }
         }
-    } catch (err) {
-        if (ind) ind.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-500"></span> Error koneksi';
-        if (showNotification) showToast('Gagal terhubung ke server database', 'error');
-        return false;
+    };
+
+    const prevPromise = inFlightSavePromise;
+    const currentPromise = (async () => {
+        if (prevPromise) {
+            try { await prevPromise; } catch (_) {}
+        }
+        return await runSaveTask();
+    })();
+    inFlightSavePromise = currentPromise;
+    try {
+        return await currentPromise;
     } finally {
-        if (btnDraft && originalDraftHtml) {
-            btnDraft.disabled = false;
-            btnDraft.classList.remove('opacity-70', 'cursor-not-allowed');
-            btnDraft.innerHTML = originalDraftHtml;
-        }
-        if (btnNext && originalNextHtml) {
-            btnNext.disabled = false;
-            btnNext.classList.remove('opacity-70', 'cursor-not-allowed');
-            btnNext.innerHTML = originalNextHtml;
+        if (inFlightSavePromise === currentPromise) {
+            inFlightSavePromise = null;
         }
     }
 }

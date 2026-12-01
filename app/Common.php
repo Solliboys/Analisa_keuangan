@@ -13,3 +13,38 @@
  *
  * @see: https://codeigniter.com/user_guide/extending/common.html
  */
+
+if (!function_exists('avatar_data_uri')) {
+    /**
+     * Buat avatar SVG lokal (data URI) dari inisial nama agar tidak bergantung CDN eksternal.
+     */
+    function avatar_data_uri(?string $name, string $bgHex = '#2563eb'): string
+    {
+        $clean = trim((string) $name);
+        $parts = $clean !== '' ? (preg_split('/\s+/u', $clean) ?: []) : [];
+        $initials = '';
+        foreach (array_slice($parts, 0, 2) as $part) {
+            $initials .= function_exists('mb_substr')
+                ? mb_strtoupper(mb_substr($part, 0, 1, 'UTF-8'), 'UTF-8')
+                : strtoupper(substr($part, 0, 1));
+        }
+        if ($initials === '') {
+            $initials = 'US';
+        }
+
+        $bg = ltrim(trim($bgHex), '#');
+        if (!preg_match('/^[0-9a-fA-F]{3,8}$/', $bg)) {
+            $bg = '2563eb';
+        }
+
+        $safeInitials = htmlspecialchars($initials, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">'
+            . '<rect width="128" height="128" fill="#' . $bg . '"/>'
+            . '<text x="50%" y="53%" dominant-baseline="middle" text-anchor="middle" '
+            . 'fill="#ffffff" font-family="Plus Jakarta Sans, Arial, sans-serif" '
+            . 'font-size="48" font-weight="700">' . $safeInitials . '</text>'
+            . '</svg>';
+
+        return 'data:image/svg+xml;charset=UTF-8,' . rawurlencode($svg);
+    }
+}

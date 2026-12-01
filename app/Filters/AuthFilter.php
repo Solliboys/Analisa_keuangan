@@ -53,9 +53,41 @@ class AuthFilter implements FilterInterface
             return redirect()->to('/auth');
         }
 
+        // 1b. Validasi status akun di database agar user yang dinonaktifkan/dihapus langsung ditolak
+        $userId = (int) (session()->get('user_id') ?? 0);
+        $dbJabatan = (string) (session()->get('jabatan') ?? '');
+        if ($userId > 0) {
+            try {
+                $userModel = new \App\Models\UserModel();
+                $activeUser = $userModel->withDeleted()->select('id, status, jabatan, deleted_at')->find($userId);
+                if (!$activeUser || !empty($activeUser['deleted_at']) || (int) ($activeUser['status'] ?? 0) !== 1) {
+                    session()->destroy();
+                    if ($isAjax) {
+                        return service('response')
+                            ->setStatusCode(401)
+                            ->setJSON([
+                                'status'        => false,
+                                'session_error' => true,
+                                'message'       => 'Akun Anda sudah tidak aktif. Silakan hubungi administrator.',
+                            ]);
+                    }
+                    session()->setFlashdata('error', 'Sesi dihentikan karena akun Anda sudah tidak aktif.');
+                    return redirect()->to('/auth');
+                }
+                if (!empty($activeUser['jabatan'])) {
+                    $dbJabatan = (string) $activeUser['jabatan'];
+                    if (session()->get('jabatan') !== $dbJabatan) {
+                        session()->set('jabatan', $dbJabatan);
+                    }
+                }
+            } catch (\Throwable $e) {
+                log_message('warning', 'AuthFilter user revalidation skipped: ' . $e->getMessage());
+            }
+        }
+
         // 2. Jika ada argumen role, cek jabatan user saat ini
         if (!empty($arguments)) {
-            $jabatan     = strtolower((string)(session()->get('jabatan') ?? ''));
+            $jabatan     = strtolower($dbJabatan);
             $allowedRoles = is_array($arguments) ? $arguments : explode(',', (string)$arguments);
             $allowedRoles = array_map('trim', $allowedRoles);
 

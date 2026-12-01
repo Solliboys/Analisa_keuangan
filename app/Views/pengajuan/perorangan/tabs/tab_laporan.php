@@ -799,8 +799,7 @@ $derAwal  = ($kekayaanBersihAwal > 0) ? round($totalUtangLuarAwal / $kekayaanBer
 
 </div>
 
-<!-- Script Library html2pdf.js untuk cetak & unduh PDF instan -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<!-- html2pdf.js dimuat lazy saat tombol Unduh PDF diklik agar tidak memblokir perpindahan halaman -->
 
 <!-- =============================================================================
      MODAL PREVIEW & CETAK LEMBAR A4 RESMI LAPORAN PERORANGAN
@@ -1742,6 +1741,22 @@ function cetakDokumenA4() {
 window.cetakDokumenA4 = cetakDokumenA4;
 
 // Unduh File PDF Langsung ke Komputer
+let html2pdfLoaderPromise = null;
+function loadHtml2PdfLazy() {
+    if (typeof html2pdf !== 'undefined') return Promise.resolve();
+    if (html2pdfLoaderPromise) return html2pdfLoaderPromise;
+    html2pdfLoaderPromise = new Promise(function(resolve, reject) {
+        const s = document.createElement('script');
+        s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+        s.async = true;
+        const timer = setTimeout(function() { reject(new Error('html2pdf timeout')); }, 5000);
+        s.onload = function() { clearTimeout(timer); resolve(); };
+        s.onerror = function() { clearTimeout(timer); reject(new Error('html2pdf load failed')); };
+        document.head.appendChild(s);
+    });
+    return html2pdfLoaderPromise;
+}
+
 function unduhDokumenPdfLangsung() {
     const sheet = document.getElementById('printSheetLaporan');
     if (!sheet) return;
@@ -1755,7 +1770,10 @@ function unduhDokumenPdfLangsung() {
 
     const pdfName = (activeKategoriDebitur === 'usaha') ? 'Laporan_Keuangan_Usaha.pdf' : 'Laporan_Keuangan_Gaji.pdf';
 
-    if (typeof html2pdf !== 'undefined') {
+    loadHtml2PdfLazy().then(function() {
+        if (typeof html2pdf === 'undefined') {
+            throw new Error('html2pdf unavailable');
+        }
         const container = document.getElementById('printSheetContainer');
         const prevScrollTop = container ? container.scrollTop : 0;
         if (container) container.scrollTop = 0;
@@ -1776,22 +1794,19 @@ function unduhDokumenPdfLangsung() {
             pagebreak:    { mode: ['avoid-all', 'css', 'legacy'] }
         };
 
-        html2pdf().set(opt).from(sheet).save().then(function() {
+        return html2pdf().set(opt).from(sheet).save().then(function() {
             if (container) container.scrollTop = prevScrollTop;
             if (label) label.innerText = oldText;
             if (btn) btn.disabled = false;
-        }).catch(function(err) {
-            console.warn('html2pdf dialihkan ke print dialog:', err);
-            if (container) container.scrollTop = prevScrollTop;
-            if (label) label.innerText = oldText;
-            if (btn) btn.disabled = false;
-            window.print();
         });
-    } else {
+    }).catch(function(err) {
+        console.warn('html2pdf dialihkan ke print dialog:', err);
+        const container = document.getElementById('printSheetContainer');
+        if (container) container.scrollTop = 0;
         if (label) label.innerText = oldText;
         if (btn) btn.disabled = false;
         window.print();
-    }
+    });
 }
 window.unduhDokumenPdfLangsung = unduhDokumenPdfLangsung;
 

@@ -41,7 +41,7 @@ if ($jam >= 4 && $jam < 11) {
 
     <link rel="stylesheet" href="<?= base_url('fonts/plus-jakarta-sans/plus-jakarta-sans.css') ?>">
     <link rel="shortcut icon" type="image/png" href="<?= !empty($brandLogo) ? base_url($brandLogo) : base_url('favicon.ico') ?>">
-    <script src="<?= base_url('libs/tailwind/tailwind.min.js') ?>"></script>
+    <link rel="stylesheet" href="<?= base_url('css/tailwind.min.css?v=' . (@filemtime(FCPATH . 'css/tailwind.min.css') ?: 1)) ?>">
     <link rel="stylesheet" href="<?= base_url('libs/sweetalert2/sweetalert2.min.css') ?>">
     <script src="<?= base_url('libs/sweetalert2/sweetalert2.all.min.js') ?>"></script>
 
@@ -116,7 +116,7 @@ if ($jam >= 4 && $jam < 11) {
                 <?php if (session()->getFlashdata('success')) : ?>
                     <div class="mb-4 px-3.5 py-2.5 bg-emerald-50 border border-emerald-200 rounded-md text-xs text-emerald-800 leading-relaxed">
                         <strong class="font-semibold text-emerald-900">Berhasil:</strong>
-                        <?= session()->getFlashdata('success'); ?>
+                        <?= esc((string) session()->getFlashdata('success')); ?>
                     </div>
                 <?php endif; ?>
 
@@ -124,7 +124,7 @@ if ($jam >= 4 && $jam < 11) {
                 <?php if (session()->getFlashdata('error')) : ?>
                     <div class="mb-4 px-3.5 py-2.5 bg-rose-50 border border-rose-200 rounded-md text-xs text-rose-800 leading-relaxed">
                         <strong class="font-semibold text-rose-900">Gagal masuk:</strong>
-                        <?= session()->getFlashdata('error'); ?>
+                        <?= esc((string) session()->getFlashdata('error')); ?>
                     </div>
                 <?php endif; ?>
 
@@ -140,6 +140,7 @@ if ($jam >= 4 && $jam < 11) {
                             type="text"
                             name="username"
                             id="username"
+                            value="<?= esc((string) (old('username') ?? '')) ?>"
                             class="auth-input"
                             placeholder="Masukkan username"
                             autocomplete="username"
@@ -186,18 +187,6 @@ if ($jam >= 4 && $jam < 11) {
                         </div>
                     </div>
 
-                    <div class="flex items-center pt-0.5">
-                        <input
-                            id="remember-me"
-                            name="remember-me"
-                            type="checkbox"
-                            class="h-3.5 w-3.5 rounded border-slate-300 text-blue-700 focus:ring-blue-700 cursor-pointer"
-                        >
-                        <label for="remember-me" class="ml-2 block text-xs text-slate-600 cursor-pointer select-none">
-                            Ingat sesi di perangkat ini
-                        </label>
-                    </div>
-
                     <div class="pt-1">
                         <button
                             type="submit"
@@ -216,6 +205,7 @@ if ($jam >= 4 && $jam < 11) {
                     </div>
                 </form>
 
+                <?php if (ENVIRONMENT !== 'production') : ?>
                 <!-- PANEL AKUN UJI COBA LENGKAP (11 AKUN OPERASIONAL) -->
                 <div class="mt-6 pt-5 border-t border-slate-200">
                     <div class="flex items-center justify-between mb-2.5">
@@ -339,6 +329,7 @@ if ($jam >= 4 && $jam < 11) {
                         </button>
                     </div>
                 </div>
+                <?php endif; ?>
             </div>
 
             <!-- Bottom Copyright -->
@@ -446,7 +437,6 @@ if ($jam >= 4 && $jam < 11) {
         }
 
         function handleLupaSandi() {
-            const curUser = document.getElementById('username')?.value?.trim() || '';
             Swal.fire({
                 title: 'Ajukan Reset Kata Sandi',
                 html: `
@@ -455,11 +445,11 @@ if ($jam >= 4 && $jam < 11) {
                         <div class="space-y-2.5">
                             <div>
                                 <label class="block text-[11px] font-semibold text-slate-700 mb-1">Username</label>
-                                <input id="reset_username" type="text" value="${curUser.replace(/"/g, '&quot;')}" placeholder="Contoh: pengusul" class="auth-input" style="background-color:#ffffff;color:#0f172a;">
+                                <input id="reset_username" type="text" value="" autocomplete="off" placeholder="Contoh: pengusul" class="auth-input" style="background-color:#ffffff;color:#0f172a;">
                             </div>
                             <div>
                                 <label class="block text-[11px] font-semibold text-slate-700 mb-1">Email Terdaftar</label>
-                                <input id="reset_email" type="email" placeholder="email@instansi.id" class="auth-input" style="background-color:#ffffff;color:#0f172a;">
+                                <input id="reset_email" type="email" value="" autocomplete="off" placeholder="email@instansi.id" class="auth-input" style="background-color:#ffffff;color:#0f172a;">
                             </div>
                         </div>
                         <div class="text-[11px] text-slate-400 pt-1">
@@ -467,6 +457,15 @@ if ($jam >= 4 && $jam < 11) {
                         </div>
                     </div>
                 `,
+                didOpen: () => {
+                    const uEl = document.getElementById('reset_username');
+                    const eEl = document.getElementById('reset_email');
+                    if (uEl) {
+                        uEl.value = '';
+                        uEl.focus();
+                    }
+                    if (eEl) eEl.value = '';
+                },
                 showCancelButton: true,
                 confirmButtonText: 'Kirim ke Superadmin',
                 cancelButtonText: 'Batal',
@@ -507,6 +506,8 @@ if ($jam >= 4 && $jam < 11) {
                 }
             }).then(result => {
                 if (result.isConfirmed && result.value) {
+                    const loginUserInput = document.getElementById('username');
+                    if (loginUserInput) loginUserInput.value = '';
                     Swal.fire({
                         icon: 'success',
                         title: 'Permintaan Terkirim',
@@ -517,6 +518,7 @@ if ($jam >= 4 && $jam < 11) {
             });
         }
 
+        <?php if (ENVIRONMENT !== 'production') : ?>
         function switchDemoTab(tabId, btn) {
             document.querySelectorAll('.demo-tab-content').forEach(el => el.classList.add('hidden'));
             const target = document.getElementById(tabId);
@@ -544,6 +546,7 @@ if ($jam >= 4 && $jam < 11) {
             const btn = document.getElementById('btnLogin');
             if (btn) btn.focus();
         }
+        <?php endif; ?>
 
         document.getElementById('loginForm').addEventListener('submit', function() {
             const btn = document.getElementById('btnLogin');
@@ -557,6 +560,76 @@ if ($jam >= 4 && $jam < 11) {
             if (arrow) arrow.classList.add('hidden');
             if (spinner) spinner.classList.remove('hidden');
         });
+
+        <?php $inactiveAccount = session()->getFlashdata('inactive_account'); ?>
+        <?php if (!empty($inactiveAccount) && is_array($inactiveAccount)) : ?>
+        (function showInactiveAccountAlert() {
+            const inactiveUser = <?= json_encode([
+                'username'     => (string) ($inactiveAccount['username'] ?? ''),
+                'nama_lengkap' => (string) ($inactiveAccount['nama_lengkap'] ?? ''),
+                'email'        => (string) ($inactiveAccount['email'] ?? ''),
+            ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+            if (!inactiveUser.username) return;
+
+            const escText = (v) => String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+
+            document.addEventListener('DOMContentLoaded', function() {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Akun Tidak Aktif',
+                    html: `
+                        <div class="text-left text-xs text-slate-600 space-y-3">
+                            <p class="leading-relaxed">Akun <strong>@${escText(inactiveUser.username)}</strong> (${escText(inactiveUser.nama_lengkap)}) saat ini berstatus <strong>TIDAK AKTIF</strong> atau dinonaktifkan oleh Superadmin.</p>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-700 mb-1">Alasan / Catatan Aktivasi (Opsional)</label>
+                                <input id="activate_reason" type="text" autocomplete="off" placeholder="Contoh: Mohon aktifkan kembali akun operasional saya" class="auth-input" style="background-color:#ffffff;color:#0f172a;">
+                            </div>
+                        </div>
+                    `,
+                    showCancelButton: true,
+                    confirmButtonText: 'Kirim ke Superadmin',
+                    cancelButtonText: 'Tutup',
+                    confirmButtonColor: '#1D4ED8',
+                    cancelButtonColor: '#64748B',
+                    preConfirm: () => {
+                        const alasan = document.getElementById('activate_reason')?.value?.trim() || '';
+                        const fd = new FormData();
+                        fd.append('username', inactiveUser.username);
+                        fd.append('email', inactiveUser.email || '');
+                        fd.append('alasan', alasan);
+                        return fetch('<?= base_url('auth/request-activation') ?>', {
+                            method: 'POST',
+                            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                            body: fd
+                        })
+                        .then(r => r.json())
+                        .then(res => {
+                            if (!res.status) {
+                                Swal.showValidationMessage(res.message || 'Gagal mengirim permintaan.');
+                                return false;
+                            }
+                            return res;
+                        })
+                        .catch(() => {
+                            Swal.showValidationMessage('Koneksi gagal, silakan coba lagi.');
+                            return false;
+                        });
+                    }
+                }).then(result => {
+                    if (result.isConfirmed && result.value) {
+                        const loginUserInput = document.getElementById('username');
+                        if (loginUserInput) loginUserInput.value = '';
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'Permintaan Terkirim',
+                            text: result.value.message,
+                            confirmButtonColor: '#1D4ED8'
+                        });
+                    }
+                });
+            });
+        })();
+        <?php endif; ?>
     </script>
 </body>
 </html>

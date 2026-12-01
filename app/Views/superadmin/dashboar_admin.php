@@ -24,7 +24,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= esc($title ?? 'Executive Command Dashboard') ?></title>
     <link rel="shortcut icon" type="image/png" href="<?= base_url('img/logo-oap.png?v=2') ?>">
-    <script src="<?= base_url('libs/tailwind/tailwind.min.js') ?>"></script>
+    <link rel="stylesheet" href="<?= base_url('css/tailwind.min.css?v=' . (@filemtime(FCPATH . 'css/tailwind.min.css') ?: 1)) ?>">
     <link rel="stylesheet" href="<?= base_url('fonts/plus-jakarta-sans/plus-jakarta-sans.css') ?>">
     <link rel="stylesheet" href="<?= base_url('css/otw-portal.css?v=' . (@filemtime(FCPATH . 'css/otw-portal.css') ?: 1)) ?>">
     <style>.font-mono-code { font-family: 'JetBrains Mono', monospace; }</style>
@@ -225,16 +225,20 @@
                                             </td>
                                             <td class="py-3 px-4 text-center whitespace-nowrap">
                                                 <div class="inline-flex items-center gap-1.5">
-                                                    <a href="<?= base_url('dashboard/approveUser/' . $pUser['id']) ?>" 
-                                                       onclick="return confirm('Setujui akun <?= esc($pUser['nama_lengkap']) ?>?')"
-                                                       class="px-2.5 py-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition">
-                                                        Setujui
-                                                    </a>
-                                                    <a href="<?= base_url('dashboard/rejectUser/' . $pUser['id']) ?>" 
-                                                       onclick="return confirm('Tolak akun <?= esc($pUser['nama_lengkap']) ?>?')"
-                                                       class="px-2.5 py-1 text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition">
-                                                        Tolak
-                                                    </a>
+                                                    <form action="<?= base_url('dashboard/setujui-user/' . $pUser['id']) ?>" method="post" class="inline"
+                                                          onsubmit="return confirm('Setujui akun <?= esc($pUser['nama_lengkap']) ?>?')">
+                                                        <?= csrf_field() ?>
+                                                        <button type="submit" class="px-2.5 py-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition cursor-pointer">
+                                                            Setujui
+                                                        </button>
+                                                    </form>
+                                                    <form action="<?= base_url('dashboard/tolak-user/' . $pUser['id']) ?>" method="post" class="inline"
+                                                          onsubmit="return confirm('Tolak akun <?= esc($pUser['nama_lengkap']) ?>?')">
+                                                        <?= csrf_field() ?>
+                                                        <button type="submit" class="px-2.5 py-1 text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition cursor-pointer">
+                                                            Tolak
+                                                        </button>
+                                                    </form>
                                                 </div>
                                             </td>
                                         </tr>

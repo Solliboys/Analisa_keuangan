@@ -80,7 +80,7 @@
     <link rel="shortcut icon" type="image/png" href="<?= !empty($logoWeb) ? base_url($logoWeb) : base_url('favicon.ico') ?>">
 
     <!-- TAILWIND LOKAL & ASSETS EKSTERNAL (Tersinkron & Terpisah Bersih) -->
-    <script src="<?= base_url('libs/tailwind/tailwind.min.js') ?>"></script>
+    <link rel="stylesheet" href="<?= base_url('css/tailwind.min.css?v=' . (@filemtime(FCPATH . 'css/tailwind.min.css') ?: 1)) ?>">
     <script src="<?= base_url('js/landing.js?v=' . (@filemtime(FCPATH . 'js/landing.js') ?: 1)) ?>"></script>
     <link rel="stylesheet" href="<?= base_url('css/landing.css?v=' . (@filemtime(FCPATH . 'css/landing.css') ?: 1)) ?>">
 </head>

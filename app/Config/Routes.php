@@ -16,19 +16,22 @@ $routes->post('index.php/auth/process', 'Auth::process');
 $routes->get('/auth/register', 'Auth::register');
 $routes->post('/auth/registerProcess', 'Auth::registerProcess');
 $routes->post('/auth/request-reset-password', 'Auth::requestResetPassword');
+$routes->post('/auth/request-activation', 'Auth::requestActivation');
 $routes->get('/auth/logout', 'Auth::logout');
 
 $routes->get('/dashboard', 'Dashboard::index');
 $routes->post('/dashboard/update-ai', 'Dashboard::updateAi');
-$routes->get('/dashboard/setujui-user/(:num)', 'Dashboard::setujuiUser/$1');
-$routes->get('/dashboard/tolak-user/(:num)', 'Dashboard::tolakUser/$1');
+$routes->post('/dashboard/setujui-user/(:num)', 'Dashboard::setujuiUser/$1');
+$routes->post('/dashboard/tolak-user/(:num)', 'Dashboard::tolakUser/$1');
 $routes->post('/dashboard/update-pengaturan', 'Dashboard::updatePengaturan');
 $routes->post('/dashboard/migrasi-prefix-aplikasi', 'Dashboard::migrasiPrefixAplikasi');
 $routes->get('/profil', 'Dashboard::profil');
 $routes->post('/profil/update', 'Dashboard::updateProfil');
-$routes->get('/log', 'LogAktivitas::index');
-$routes->get('/log/download', 'LogAktivitas::download');
-$routes->get('/log/detail/(:num)', 'LogAktivitas::detail/$1');
+$routes->group('log', ['filter' => 'auth:superadmin,ceo'], static function ($routes) {
+    $routes->get('/', 'LogAktivitas::index');
+    $routes->get('download', 'LogAktivitas::download');
+    $routes->get('detail/(:num)', 'LogAktivitas::detail/$1');
+});
 $routes->get('/audit/laporan', 'Dashboard::laporanAudit');
 
 // Modul Pengajuan & Analisa Kredit (CAM)
@@ -102,10 +105,11 @@ $routes->group('superadmin', ['filter' => 'auth:superadmin'], static function ($
     $routes->get('review', 'Superadmin::review');
     $routes->get('manajemen_user', 'Superadmin::manajemen_user');
     $routes->post('tambah-user', 'Superadmin::simpanUser');
-    $routes->get('toggle-status-user/(:num)', 'Superadmin::toggleStatusUser/$1');
-    $routes->get('hapus-user/(:num)', 'Superadmin::hapusUser/$1');
+    $routes->post('toggle-status-user/(:num)', 'Superadmin::toggleStatusUser/$1');
     $routes->post('hapus-user/(:num)', 'Superadmin::hapusUser/$1');
     $routes->post('reset-password-default/(:num)', 'Superadmin::resetPasswordDefault/$1');
+    $routes->post('approve-activation/(:num)', 'Superadmin::approveActivation/$1');
+    $routes->get('reset-requests-live', 'Superadmin::resetRequestsLive');
     $routes->post('simpan-pengaturan-ai', 'Superadmin::simpanPengaturanAi');
     $routes->post('tes-koneksi-ai', 'Superadmin::tesKoneksiAi');
     $routes->get('pengaturan', 'Superadmin::pengaturan');

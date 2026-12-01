@@ -14,6 +14,7 @@ class SlikModel extends Model
     protected $protectFields    = true;
     protected $allowedFields    = [
         'kredit_id',
+        'subjek_index',
         'nama_debitur',
         'plafon',
         'outstanding',

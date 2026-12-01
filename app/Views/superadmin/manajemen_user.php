@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= esc($title ?? 'Manajemen Pengguna & Akses | OTW Kredit') ?></title>
     <!-- Tailwind CSS CDN -->
-    <script src="<?= base_url('libs/tailwind/tailwind.min.js') ?>"></script>
+    <link rel="stylesheet" href="<?= base_url('css/tailwind.min.css?v=' . (@filemtime(FCPATH . 'css/tailwind.min.css') ?: 1)) ?>">
     <!-- SweetAlert2 CDN -->
     <link rel="stylesheet" href="<?= base_url('libs/sweetalert2/sweetalert2.min.css') ?>">
     <script src="<?= base_url('libs/sweetalert2/sweetalert2.all.min.js') ?>"></script>
@@ -91,79 +91,295 @@
                 </div>
             <?php endif; ?>
 
-            <!-- Permintaan Reset Kata Sandi (Dari Halaman Login) -->
-            <?php if (!empty($reset_requests)): ?>
-                <div class="mb-6 bg-white border border-blue-200 border-l-4 border-l-blue-700 rounded-lg overflow-hidden">
-                    <div class="px-4 sm:px-5 py-3 bg-blue-50/60 border-b border-blue-200/80 flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-2">
-                            <span class="w-2 h-2 rounded-full bg-blue-700"></span>
-                            <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Permintaan Reset Kata Sandi (<?= count($reset_requests) ?>)</h3>
-                        </div>
-                        <span class="text-[11px] text-slate-500">Klik reset untuk mengubah ke sandi default <code class="font-mono font-semibold text-blue-700">otw12345</code></span>
+            <!-- Permintaan Reset Kata Sandi (Dari Halaman Login — Auto-Sync Live) -->
+            <div id="resetRequestsContainer" class="<?= empty($reset_requests) ? 'hidden ' : '' ?>mb-6 bg-white border border-blue-200 border-l-4 border-l-blue-700 rounded-lg overflow-hidden">
+                <div class="px-4 sm:px-5 py-3 bg-blue-50/60 border-b border-blue-200/80 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-blue-700 animate-pulse"></span>
+                        <h3 id="resetRequestsCountTitle" class="text-xs font-bold text-slate-900 uppercase tracking-wider">Permintaan Reset Kata Sandi (<?= count($reset_requests ?? []) ?>)</h3>
                     </div>
-                    <div class="divide-y divide-slate-200">
-                        <?php foreach ($reset_requests as $req):
-                            $meta = !empty($req['detail_json']) ? (json_decode($req['detail_json'], true) ?: []) : [];
-                            $reqUid = (int)($req['user_id'] ?? ($meta['user_id'] ?? 0));
-                            $reqUser = $meta['username'] ?? ($req['nama_user'] ?? '-');
-                            $reqNama = $meta['nama_lengkap'] ?? ($req['nama_user'] ?? '-');
-                            $reqEmail = $meta['email'] ?? '-';
-                        ?>
-                            <div id="reset-req-row-<?= $reqUid ?>" class="px-4 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                                <div class="min-w-0">
-                                    <div class="font-semibold text-slate-900"><?= esc($reqNama) ?> <span class="text-slate-400 font-mono">(@<?= esc($reqUser) ?>)</span></div>
-                                    <div class="text-[11px] text-slate-500">Email: <?= esc($reqEmail) ?> &middot; Diminta <?= !empty($req['created_at']) ? date('d M Y H:i', strtotime($req['created_at'])) : '-' ?></div>
-                                </div>
-                                <button type="button" onclick="resetSandiDefault(<?= $reqUid ?>, '<?= esc($reqUser) ?>')" class="px-3.5 py-1.5 rounded-md bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold transition cursor-pointer shrink-0">
-                                    Reset ke Sandi Default
-                                </button>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
+                    <span class="text-[11px] text-slate-500">Klik reset untuk mengubah ke sandi default <code class="font-mono font-semibold text-blue-700">otw12345</code></span>
                 </div>
-                <script>
-                    function resetSandiDefault(userId, username) {
-                        Swal.fire({
-                            title: 'Reset Kata Sandi?',
-                            html: `Ubah kata sandi akun <strong>@${username}</strong> menjadi sandi default <code>otw12345</code>?`,
-                            icon: 'question',
-                            showCancelButton: true,
-                            confirmButtonColor: '#1D4ED8',
-                            cancelButtonColor: '#64748B',
-                            confirmButtonText: 'Ya, Reset Sekarang',
-                            cancelButtonText: 'Batal'
-                        }).then(res => {
-                            if (!res.isConfirmed) return;
-                            fetch(`<?= base_url('superadmin/reset-password-default') ?>/${userId}`, {
-                                method: 'POST',
-                                headers: { 'X-Requested-With': 'XMLHttpRequest' }
-                            })
-                            .then(r => r.json())
-                            .then(data => {
-                                if (data.status === 'success') {
-                                    const row = document.getElementById(`reset-req-row-${userId}`);
-                                    if (row) row.remove();
-                                    Swal.fire({
-                                        icon: 'success',
-                                        title: 'Sandi Direset ke Default',
-                                        html: `
-                                            <div class="text-left text-xs text-slate-600 space-y-2">
-                                                <p>Sandi akun <strong>@${data.username}</strong> (${data.nama_lengkap}) telah diubah. Silakan kirimkan kembali ke user:</p>
-                                                <div class="p-3 rounded-md bg-slate-50 border border-slate-200 font-mono text-sm font-bold text-blue-700 text-center select-all">${data.default_password}</div>
-                                                <p class="text-[11px] text-slate-400">User dapat langsung login lalu mengganti sandi di menu Edit Profil.</p>
-                                            </div>
-                                        `,
-                                        confirmButtonColor: '#1D4ED8',
-                                        confirmButtonText: 'Selesai'
-                                    });
-                                } else {
-                                    Swal.fire('Gagal', data.message || 'Gagal mereset kata sandi.', 'error');
-                                }
-                            });
-                        });
+                <div id="resetRequestsList" class="divide-y divide-slate-200">
+                    <?php foreach (($reset_requests ?? []) as $req):
+                        $rawDetail = !empty($req['detail']) ? $req['detail'] : ($req['detail_json'] ?? '');
+                        $meta = is_string($rawDetail) && $rawDetail !== '' ? (json_decode($rawDetail, true) ?: []) : [];
+                        $reqUid = (int) ($req['user_id'] ?? ($meta['user_id'] ?? 0));
+                        $reqUser = (string) ($req['username'] ?? ($meta['username'] ?? ($req['nama_user'] ?? '-')));
+                        $reqNama = (string) ($req['nama_lengkap'] ?? ($meta['nama_lengkap'] ?? ($req['nama_user'] ?? '-')));
+                        $reqEmail = (string) ($req['email'] ?? ($meta['email'] ?? '-'));
+                        $reqTime = (string) ($req['created_at_formatted'] ?? (!empty($req['created_at']) ? date('d M Y H:i', strtotime($req['created_at'])) : '-'));
+                    ?>
+                        <div id="reset-req-row-<?= $reqUid ?>" class="reset-req-row px-4 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                            <div class="min-w-0">
+                                <div class="font-semibold text-slate-900"><?= esc($reqNama) ?> <span class="text-slate-400 font-mono">(@<?= esc($reqUser) ?>)</span></div>
+                                <div class="text-[11px] text-slate-500">Email: <?= esc($reqEmail) ?> &middot; Diminta <?= esc($reqTime) ?></div>
+                            </div>
+                            <button type="button" data-uid="<?= $reqUid ?>" data-username="<?= esc($reqUser) ?>" onclick="resetSandiDefault(this.dataset.uid, this.dataset.username)" class="px-3.5 py-1.5 rounded-md bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold transition cursor-pointer shrink-0">
+                                Reset ke Sandi Default
+                            </button>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+            <!-- Permintaan Aktivasi Kembali Akun Nonaktif (Auto-Sync Live) -->
+            <div id="activationRequestsContainer" class="<?= empty($activation_requests) ? 'hidden ' : '' ?>mb-6 bg-white border border-amber-200 border-l-4 border-l-amber-600 rounded-lg overflow-hidden">
+                <div class="px-4 sm:px-5 py-3 bg-amber-50/70 border-b border-amber-200/80 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-amber-600 animate-pulse"></span>
+                        <h3 id="activationRequestsCountTitle" class="text-xs font-bold text-slate-900 uppercase tracking-wider">Permintaan Aktivasi Akun (<?= count($activation_requests ?? []) ?>)</h3>
+                    </div>
+                    <span class="text-[11px] text-slate-500">Akun nonaktif yang mengajukan pengaktifan kembali</span>
+                </div>
+                <div id="activationRequestsList" class="divide-y divide-slate-200">
+                    <?php foreach (($activation_requests ?? []) as $act):
+                        $actUid   = (int) ($act['user_id'] ?? 0);
+                        $actUser  = (string) ($act['username'] ?? '-');
+                        $actNama  = (string) ($act['nama_lengkap'] ?? '-');
+                        $actEmail = (string) ($act['email'] ?? '-');
+                        $actAlasan = (string) ($act['alasan'] ?? '');
+                        $actTime  = (string) ($act['created_at_formatted'] ?? '-');
+                    ?>
+                        <div id="activate-req-row-<?= $actUid ?>" class="activate-req-row px-4 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                            <div class="min-w-0">
+                                <div class="font-semibold text-slate-900"><?= esc($actNama) ?> <span class="text-slate-400 font-mono">(@<?= esc($actUser) ?>)</span></div>
+                                <div class="text-[11px] text-slate-500">Email: <?= esc($actEmail) ?> &middot; Diminta <?= esc($actTime) ?></div>
+                                <?php if ($actAlasan !== ''): ?>
+                                    <div class="mt-1.5 inline-flex items-start gap-1.5 px-2.5 py-1 rounded-md bg-amber-50 border border-amber-200/80 text-[11px] text-slate-700">
+                                        <span class="font-semibold text-amber-800 shrink-0">Alasan:</span>
+                                        <span class="break-words"><?= esc($actAlasan) ?></span>
+                                    </div>
+                                <?php else: ?>
+                                    <div class="mt-1 text-[11px] text-slate-400 italic">Alasan: tidak ada catatan tambahan</div>
+                                <?php endif; ?>
+                            </div>
+                            <button type="button" data-uid="<?= $actUid ?>" data-username="<?= esc($actUser) ?>" onclick="setujuiAktivasiAkun(this.dataset.uid, this.dataset.username)" class="px-3.5 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition cursor-pointer shrink-0">
+                                Aktifkan Akun
+                            </button>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+
+            <script>
+                function escResetHtml(v) {
+                    return String(v ?? '').replace(/[&<>"']/g, function(ch) {
+                        return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch];
+                    });
+                }
+
+                function updateQueueBannerCount(containerId, listId, titleId, rowSelector, titlePrefix) {
+                    const container = document.getElementById(containerId);
+                    const listEl = document.getElementById(listId);
+                    const titleEl = document.getElementById(titleId);
+                    if (!container || !listEl || !titleEl) return;
+                    const count = listEl.querySelectorAll(rowSelector).length;
+                    titleEl.textContent = `${titlePrefix} (${count})`;
+                    container.classList.toggle('hidden', count === 0);
+                }
+
+                function updateResetRequestsHeaderCount() {
+                    updateQueueBannerCount('resetRequestsContainer', 'resetRequestsList', 'resetRequestsCountTitle', '.reset-req-row', 'Permintaan Reset Kata Sandi');
+                }
+
+                function updateActivationRequestsHeaderCount() {
+                    updateQueueBannerCount('activationRequestsContainer', 'activationRequestsList', 'activationRequestsCountTitle', '.activate-req-row', 'Permintaan Aktivasi Akun');
+                }
+
+                function renderQueueBanner(cfg, requests) {
+                    const container = document.getElementById(cfg.containerId);
+                    const listEl = document.getElementById(cfg.listId);
+                    const titleEl = document.getElementById(cfg.titleId);
+                    if (!container || !listEl || !titleEl) return;
+
+                    const items = Array.isArray(requests) ? requests : [];
+                    titleEl.textContent = `${cfg.titlePrefix} (${items.length})`;
+                    if (items.length === 0) {
+                        listEl.innerHTML = '';
+                        container.classList.add('hidden');
+                        return;
                     }
-                </script>
-            <?php endif; ?>
+
+                    listEl.innerHTML = items.map(cfg.buildRowHtml).join('');
+                    container.classList.remove('hidden');
+                }
+
+                function renderResetRequestsList(requests) {
+                    renderQueueBanner({
+                        containerId: 'resetRequestsContainer',
+                        listId: 'resetRequestsList',
+                        titleId: 'resetRequestsCountTitle',
+                        titlePrefix: 'Permintaan Reset Kata Sandi',
+                        buildRowHtml: function(req) {
+                            const uid = parseInt(req.user_id || 0, 10);
+                            const uname = escResetHtml(req.username || '-');
+                            const nama = escResetHtml(req.nama_lengkap || '-');
+                            const email = escResetHtml(req.email || '-');
+                            const waktu = escResetHtml(req.created_at_formatted || '-');
+                            return `
+                                <div id="reset-req-row-${uid}" class="reset-req-row px-4 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                                    <div class="min-w-0">
+                                        <div class="font-semibold text-slate-900">${nama} <span class="text-slate-400 font-mono">(@${uname})</span></div>
+                                        <div class="text-[11px] text-slate-500">Email: ${email} &middot; Diminta ${waktu}</div>
+                                    </div>
+                                    <button type="button" data-uid="${uid}" data-username="${uname}" onclick="resetSandiDefault(this.dataset.uid, this.dataset.username)" class="px-3.5 py-1.5 rounded-md bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold transition cursor-pointer shrink-0">
+                                        Reset ke Sandi Default
+                                    </button>
+                                </div>
+                            `;
+                        }
+                    }, requests);
+                }
+
+                function renderActivationRequestsList(requests) {
+                    renderQueueBanner({
+                        containerId: 'activationRequestsContainer',
+                        listId: 'activationRequestsList',
+                        titleId: 'activationRequestsCountTitle',
+                        titlePrefix: 'Permintaan Aktivasi Akun',
+                        buildRowHtml: function(req) {
+                            const uid = parseInt(req.user_id || 0, 10);
+                            const uname = escResetHtml(req.username || '-');
+                            const nama = escResetHtml(req.nama_lengkap || '-');
+                            const email = escResetHtml(req.email || '-');
+                            const waktu = escResetHtml(req.created_at_formatted || '-');
+                            const alasanText = String(req.alasan || '').trim();
+                            const alasanHtml = alasanText
+                                ? `<div class="mt-1.5 inline-flex items-start gap-1.5 px-2.5 py-1 rounded-md bg-amber-50 border border-amber-200/80 text-[11px] text-slate-700"><span class="font-semibold text-amber-800 shrink-0">Alasan:</span><span class="break-words">${escResetHtml(alasanText)}</span></div>`
+                                : `<div class="mt-1 text-[11px] text-slate-400 italic">Alasan: tidak ada catatan tambahan</div>`;
+                            return `
+                                <div id="activate-req-row-${uid}" class="activate-req-row px-4 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                                    <div class="min-w-0">
+                                        <div class="font-semibold text-slate-900">${nama} <span class="text-slate-400 font-mono">(@${uname})</span></div>
+                                        <div class="text-[11px] text-slate-500">Email: ${email} &middot; Diminta ${waktu}</div>
+                                        ${alasanHtml}
+                                    </div>
+                                    <button type="button" data-uid="${uid}" data-username="${uname}" onclick="setujuiAktivasiAkun(this.dataset.uid, this.dataset.username)" class="px-3.5 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition cursor-pointer shrink-0">
+                                        Aktifkan Akun
+                                    </button>
+                                </div>
+                            `;
+                        }
+                    }, requests);
+                }
+
+                function setujuiAktivasiAkun(userId, username) {
+                    const safeUname = escResetHtml(username);
+                    Swal.fire({
+                        title: 'Aktifkan Kembali Akun?',
+                        html: `Aktifkan kembali akun <strong>@${safeUname}</strong> agar dapat login ke sistem?`,
+                        icon: 'question',
+                        showCancelButton: true,
+                        confirmButtonColor: '#059669',
+                        cancelButtonColor: '#64748B',
+                        confirmButtonText: 'Ya, Aktifkan Akun',
+                        cancelButtonText: 'Batal'
+                    }).then(res => {
+                        if (!res.isConfirmed) return;
+                        fetch(`<?= base_url('superadmin/approve-activation') ?>/${userId}`, {
+                            method: 'POST',
+                            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                        })
+                        .then(r => r.json())
+                        .then(data => {
+                            if (data.status === 'success') {
+                                const row = document.getElementById(`activate-req-row-${userId}`);
+                                if (row) row.remove();
+                                updateActivationRequestsHeaderCount();
+                                applyUserRowStatusUI(userId, data.nama_lengkap || username, 1);
+                                if (data.counts) {
+                                    updateCounters(data.counts);
+                                }
+                                Swal.fire({
+                                    icon: 'success',
+                                    title: 'Akun Diaktifkan',
+                                    text: data.message,
+                                    confirmButtonColor: '#059669'
+                                });
+                            } else {
+                                Swal.fire('Gagal', data.message || 'Gagal mengaktifkan akun.', 'error');
+                            }
+                        });
+                    });
+                }
+
+                function resetSandiDefault(userId, username) {
+                    const safeUname = escResetHtml(username);
+                    Swal.fire({
+                        title: 'Reset Kata Sandi?',
+                        html: `Ubah kata sandi akun <strong>@${safeUname}</strong> menjadi sandi default <code>otw12345</code>?`,
+                        icon: 'question',
+                        showCancelButton: true,
+                        confirmButtonColor: '#1D4ED8',
+                        cancelButtonColor: '#64748B',
+                        confirmButtonText: 'Ya, Reset Sekarang',
+                        cancelButtonText: 'Batal'
+                    }).then(res => {
+                        if (!res.isConfirmed) return;
+                        fetch(`<?= base_url('superadmin/reset-password-default') ?>/${userId}`, {
+                            method: 'POST',
+                            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                        })
+                        .then(r => r.json())
+                        .then(data => {
+                            if (data.status === 'success') {
+                                const row = document.getElementById(`reset-req-row-${userId}`);
+                                if (row) row.remove();
+                                updateResetRequestsHeaderCount();
+                                Swal.fire({
+                                    icon: 'success',
+                                    title: 'Sandi Direset ke Default',
+                                    html: `
+                                        <div class="text-left text-xs text-slate-600 space-y-2">
+                                            <p>Sandi akun <strong>@${escResetHtml(data.username)}</strong> (${escResetHtml(data.nama_lengkap)}) telah diubah. Silakan kirimkan kembali ke user:</p>
+                                            <div class="p-3 rounded-md bg-slate-50 border border-slate-200 font-mono text-sm font-bold text-blue-700 text-center select-all">${escResetHtml(data.default_password)}</div>
+                                            <p class="text-[11px] text-slate-400">User dapat langsung login lalu mengganti sandi di menu Edit Profil.</p>
+                                        </div>
+                                    `,
+                                    confirmButtonColor: '#1D4ED8',
+                                    confirmButtonText: 'Selesai'
+                                });
+                            } else {
+                                Swal.fire('Gagal', data.message || 'Gagal mereset kata sandi.', 'error');
+                            }
+                        });
+                    });
+                }
+
+                (function initResetRequestsLivePolling() {
+                    let isFetching = false;
+                    let lastSig = '';
+                    async function pollResetRequestsLive() {
+                        if (isFetching || document.visibilityState !== 'visible') return;
+                        if (typeof Swal !== 'undefined' && Swal.isVisible()) return;
+                        isFetching = true;
+                        try {
+                            const resp = await fetch('<?= base_url('superadmin/reset-requests-live') ?>', {
+                                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                            });
+                            if (!resp.ok) return;
+                            const data = await resp.json();
+                            if (!data || !data.status) return;
+                            const resetReqs = data.requests || [];
+                            const actReqs = data.activation_requests || [];
+                            const sig = JSON.stringify([
+                                resetReqs.map(r => `${r.log_id}:${r.user_id}:${r.username}:${r.email}`),
+                                actReqs.map(r => `${r.log_id}:${r.user_id}:${r.username}:${r.alasan || ''}`)
+                            ]);
+                            if (sig !== lastSig) {
+                                lastSig = sig;
+                                renderResetRequestsList(resetReqs);
+                                renderActivationRequestsList(actReqs);
+                            }
+                        } catch (e) {
+                            // Abaikan gangguan jaringan sementara
+                        } finally {
+                            isFetching = false;
+                        }
+                    }
+                    setInterval(pollResetRequestsLive, 4000);
+                })();
+            </script>
 
             <!-- Page Header -->
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 w-full">
@@ -341,10 +557,9 @@
                                         $isAktif  = ((int)($u['status'] ?? 0) === 1);
                                         $statusSlug = $isAktif ? 'aktif' : 'nonaktif';
                                         
-                                        // Foto profil avatar URL
-                                        $avatarUrl = !empty($u['foto']) 
-                                            ? base_url($u['foto']) 
-                                            : 'https://ui-avatars.com/api/?name=' . urlencode($u['nama_lengkap'] ?? 'User') . '&background=2563eb&color=fff&bold=true';
+                                        // Foto profil avatar URL lokal
+                                        $fallbackAvatar = avatar_data_uri($u['nama_lengkap'] ?? 'User', '#2563eb');
+                                        $avatarUrl = !empty($u['foto']) ? base_url($u['foto']) : $fallbackAvatar;
                                 ?>
                                 <tr id="user-row-<?= $userId ?>" class="hover:bg-slate-50/70 transition-colors user-row <?= $isSelf ? 'bg-blue-50/20' : '' ?>" data-status="<?= $statusSlug ?>">
                                     <!-- No Urut -->
@@ -355,10 +570,10 @@
                                     <!-- Nama Lengkap & Username -->
                                     <td class="py-4 px-6 whitespace-nowrap">
                                         <div class="flex items-center gap-3">
-                                            <img src="<?= $avatarUrl ?>" 
+                                            <img src="<?= esc($avatarUrl) ?>" 
                                                  alt="Avatar" 
                                                  class="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0" 
-                                                 onerror="this.onerror=null; this.src='https://ui-avatars.com/api/?name=<?= urlencode($u['nama_lengkap'] ?? 'U') ?>&background=2563eb&color=fff&bold=true';">
+                                                 onerror="this.onerror=null; this.src='<?= esc($fallbackAvatar) ?>';">
                                             <div>
                                                 <div class="flex items-center gap-2">
                                                     <span class="font-bold text-slate-900 user-name"><?= esc($u['nama_lengkap']) ?></span>
@@ -526,7 +741,7 @@
                     </label>
                     <div class="flex items-center gap-4 p-3 bg-slate-50 rounded-2xl border border-slate-200">
                         <img id="avatarPreviewNew" 
-                             src="https://ui-avatars.com/api/?name=User+Baru&background=2563eb&color=fff&bold=true" 
+                             src="<?= esc(avatar_data_uri('User Baru', '#2563eb')) ?>" 
                              alt="Preview Avatar" 
                              class="w-14 h-14 rounded-full object-cover border-2 border-white shadow-sm ring-1 ring-slate-200 shrink-0">
                         <div class="flex-1">
@@ -928,7 +1143,7 @@
                 if (res.status === 'success') {
                     closeTambahUserModal();
                     form.reset();
-                    document.getElementById('avatarPreviewNew').src = 'https://ui-avatars.com/api/?name=User+Baru&background=2563eb&color=fff&bold=true';
+                    document.getElementById('avatarPreviewNew').src = buildAvatarDataUri('User Baru', '#2563eb');
 
                     // Update summary counts
                     if (res.counts) {
@@ -977,6 +1192,19 @@
             }
         }
 
+        function buildAvatarDataUri(name, bgHex) {
+            const parts = String(name || 'User').trim().split(/\s+/).filter(Boolean);
+            let initials = '';
+            for (let i = 0; i < Math.min(2, parts.length); i++) {
+                initials += parts[i].charAt(0).toUpperCase();
+            }
+            if (!initials) initials = 'US';
+            const safeBg = /^#[0-9a-fA-F]{3,8}$/.test(String(bgHex || '')) ? bgHex : '#2563eb';
+            const safeInitials = initials.replace(/[<>&"']/g, '');
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><rect width="128" height="128" fill="${safeBg}"/><text x="50%" y="53%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="48" font-weight="700">${safeInitials}</text></svg>`;
+            return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+        }
+
         // Helper Inject Baris Baru ke Tabel
         function addNewRowToTable(user) {
             const tableBody = document.getElementById('userTableBody');
@@ -1004,7 +1232,8 @@
             const safePhone = (user.nomor_hp || '-').replace(/'/g, "\\'");
             const safeRole = (user.jabatan || '-').replace(/'/g, "\\'");
             const statusText = isAktif ? 'Aktif' : 'Tidak Aktif';
-            const safeAvatar = user.avatar_url;
+            const fallbackAvatar = buildAvatarDataUri(user.nama_lengkap, '#2563eb');
+            const safeAvatar = user.avatar_url || fallbackAvatar;
 
             const tr = document.createElement('tr');
             tr.id = 'user-row-' + user.id;
@@ -1020,7 +1249,7 @@
                         <img src="${safeAvatar}" 
                              alt="Avatar" 
                              class="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0" 
-                             onerror="this.onerror=null; this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(user.nama_lengkap)}&background=2563eb&color=fff&bold=true';">
+                             onerror="this.onerror=null; this.src='${fallbackAvatar}';">
                         <div>
                             <div class="flex items-center gap-2">
                                 <span class="font-bold text-slate-900 user-name">${user.nama_lengkap}</span>
@@ -1119,7 +1348,7 @@
                     Swal.showLoading();
                     try {
                         const response = await fetch('<?= base_url('superadmin/hapus-user') ?>/' + id, {
-                            method: 'GET',
+                            method: 'POST',
                             headers: {
                                 'X-Requested-With': 'XMLHttpRequest'
                             }
@@ -1175,6 +1404,54 @@
             });
         }
 
+        function applyUserRowStatusUI(id, namaUser, newStatus) {
+            const row = document.getElementById('user-row-' + id);
+            if (!row) return;
+            const statusCell = document.getElementById('status-cell-' + id);
+            const toggleBtn = document.getElementById('toggle-btn-' + id);
+            const safeName = String(namaUser || '').replace(/'/g, "\\'");
+
+            if (parseInt(newStatus, 10) === 1) {
+                row.setAttribute('data-status', 'aktif');
+                if (statusCell) {
+                    statusCell.innerHTML = `
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                            Aktif
+                        </span>
+                    `;
+                }
+                if (toggleBtn) {
+                    toggleBtn.className = "px-2.5 py-1.5 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg inline-flex items-center gap-1 transition-colors cursor-pointer";
+                    toggleBtn.title = "Nonaktifkan Akun";
+                    toggleBtn.setAttribute('onclick', `konfirmasiToggleStatus(${id}, '${safeName}', 'Nonaktifkan')`);
+                    toggleBtn.innerHTML = `
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
+                        <span>Nonaktifkan</span>
+                    `;
+                }
+            } else {
+                row.setAttribute('data-status', 'nonaktif');
+                if (statusCell) {
+                    statusCell.innerHTML = `
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                            <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                            Tidak Aktif
+                        </span>
+                    `;
+                }
+                if (toggleBtn) {
+                    toggleBtn.className = "px-2.5 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg inline-flex items-center gap-1 transition-colors cursor-pointer";
+                    toggleBtn.title = "Aktifkan Akun";
+                    toggleBtn.setAttribute('onclick', `konfirmasiToggleStatus(${id}, '${safeName}', 'Aktifkan')`);
+                    toggleBtn.innerHTML = `
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <span>Aktifkan</span>
+                    `;
+                }
+            }
+        }
+
         // TOGGLE STATUS USER ASINKRONUS (FETCH API)
         function konfirmasiToggleStatus(id, namaUser, aksi) {
             const isNonaktifkan = aksi.toLowerCase().includes('nonaktif');
@@ -1198,7 +1475,7 @@
                     Swal.showLoading();
                     try {
                         const response = await fetch('<?= base_url('superadmin/toggle-status-user') ?>/' + id, {
-                            method: 'GET',
+                            method: 'POST',
                             headers: {
                                 'X-Requested-With': 'XMLHttpRequest'
                             }
@@ -1206,51 +1483,7 @@
                         const res = await response.json();
 
                         if (res.status === 'success') {
-                            const row = document.getElementById('user-row-' + id);
-                            if (row) {
-                                const statusCell = document.getElementById('status-cell-' + id);
-                                const toggleBtn = document.getElementById('toggle-btn-' + id);
-
-                                if (res.new_status === 1) {
-                                    row.setAttribute('data-status', 'aktif');
-                                    if (statusCell) {
-                                        statusCell.innerHTML = `
-                                            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                                                Aktif
-                                            </span>
-                                        `;
-                                    }
-                                    if (toggleBtn) {
-                                        toggleBtn.className = "px-2.5 py-1.5 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg inline-flex items-center gap-1 transition-colors cursor-pointer";
-                                        toggleBtn.title = "Nonaktifkan Akun";
-                                        toggleBtn.setAttribute('onclick', `konfirmasiToggleStatus(${id}, '${namaUser.replace(/'/g, "\\'")}', 'Nonaktifkan')`);
-                                        toggleBtn.innerHTML = `
-                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
-                                            <span>Nonaktifkan</span>
-                                        `;
-                                    }
-                                } else {
-                                    row.setAttribute('data-status', 'nonaktif');
-                                    if (statusCell) {
-                                        statusCell.innerHTML = `
-                                            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-                                                <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
-                                                Tidak Aktif
-                                            </span>
-                                        `;
-                                    }
-                                    if (toggleBtn) {
-                                        toggleBtn.className = "px-2.5 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg inline-flex items-center gap-1 transition-colors cursor-pointer";
-                                        toggleBtn.title = "Aktifkan Akun";
-                                        toggleBtn.setAttribute('onclick', `konfirmasiToggleStatus(${id}, '${namaUser.replace(/'/g, "\\'")}', 'Aktifkan')`);
-                                        toggleBtn.innerHTML = `
-                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                                            <span>Aktifkan</span>
-                                        `;
-                                    }
-                                }
-                            }
+                            applyUserRowStatusUI(id, namaUser, res.new_status);
 
                             if (res.counts) {
                                 updateCounters(res.counts);

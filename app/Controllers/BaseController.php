@@ -44,11 +44,22 @@ abstract class BaseController extends Controller
     }
 
     /**
-     * Memastikan struktur tabel dan baris pengaturan_sistem lengkap (Auto-heal untuk VPS)
+     * Memastikan struktur tabel dan baris pengaturan_sistem lengkap (Auto-heal untuk VPS, di-cache agar cepat)
      */
     protected function ensurePengaturanSistemSchema($db = null)
     {
+        static $checkedInReq = false;
+        if ($checkedInReq) {
+            return;
+        }
+        $checkedInReq = true;
+
+        $cacheKey = 'schema_pengaturan_sistem_ready_v1';
         try {
+            if (function_exists('cache') && cache($cacheKey) === true) {
+                return;
+            }
+
             $db = $db ?: \Config\Database::connect();
             $existingCols = $db->getFieldNames('pengaturan_sistem');
             $neededCols = [
@@ -85,17 +96,32 @@ abstract class BaseController extends Controller
                     'prefix_nomor_aplikasi'  => 'CAM',
                 ]);
             }
+
+            if (function_exists('cache')) {
+                cache()->save($cacheKey, true, 3600);
+            }
         } catch (\Throwable $e) {
             log_message('error', 'Auto-heal pengaturan_sistem error: ' . $e->getMessage());
         }
     }
 
     /**
-     * Memastikan kolom detail fasilitas pada tabel slik tersedia (Auto-heal)
+     * Memastikan kolom detail fasilitas pada tabel slik tersedia (Auto-heal, di-cache agar cepat)
      */
     protected function ensureSlikSchema($db = null)
     {
+        static $checkedInReq = false;
+        if ($checkedInReq) {
+            return;
+        }
+        $checkedInReq = true;
+
+        $cacheKey = 'schema_slik_ready_v2';
         try {
+            if (function_exists('cache') && cache($cacheKey) === true) {
+                return;
+            }
+
             $db = $db ?: \Config\Database::connect();
             if (!$db->tableExists('slik')) {
                 return;
@@ -103,6 +129,7 @@ abstract class BaseController extends Controller
 
             $existingCols = $db->getFieldNames('slik');
             $neededCols = [
+                'subjek_index'    => "INT NULL DEFAULT NULL",
                 'jenis_fasilitas' => "VARCHAR(150) NULL DEFAULT 'Kredit Usaha'",
                 'angsuran'        => "DECIMAL(15,2) NULL DEFAULT 0.00",
                 'suku_bunga'      => "VARCHAR(50) NULL DEFAULT NULL",
@@ -125,6 +152,10 @@ abstract class BaseController extends Controller
 
             if ($added) {
                 $db->resetDataCache();
+            }
+
+            if (function_exists('cache')) {
+                cache()->save($cacheKey, true, 3600);
             }
         } catch (\Throwable $e) {
             log_message('error', 'Auto-heal slik error: ' . $e->getMessage());

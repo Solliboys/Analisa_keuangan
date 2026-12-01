@@ -17,7 +17,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= esc($title ?? 'Workspace Account Officer') ?></title>
-    <script src="<?= base_url('libs/tailwind/tailwind.min.js') ?>"></script>
+    <link rel="stylesheet" href="<?= base_url('css/tailwind.min.css?v=' . (@filemtime(FCPATH . 'css/tailwind.min.css') ?: 1)) ?>">
     <link rel="stylesheet" href="<?= base_url('libs/sweetalert2/sweetalert2.min.css') ?>">
     <script src="<?= base_url('libs/sweetalert2/sweetalert2.all.min.js') ?>"></script>
     <link rel="stylesheet" href="<?= base_url('fonts/plus-jakarta-sans/plus-jakarta-sans.css') ?>">
@@ -76,11 +76,12 @@
                                 $uRow = \Config\Database::connect()->table('users')->select('foto')->where('id', session()->get('user_id'))->get()->getRowArray();
                                 $fotoProfil = $uRow['foto'] ?? '';
                             }
-                            $avatarSrc = !empty($fotoProfil) ? base_url($fotoProfil) : 'https://ui-avatars.com/api/?name=' . urlencode($nama_lengkap ?? 'AO') . '&background=1d4ed8&color=fff&bold=true';
+                            $fallbackAvatar = avatar_data_uri($nama_lengkap ?? 'AO', '#1d4ed8');
+                            $avatarSrc = !empty($fotoProfil) ? base_url($fotoProfil) : $fallbackAvatar;
                         ?>
                         <button type="button" onclick="toggleProfileDropdown(event)" class="flex items-center gap-1.5 p-0.5 rounded-full hover:ring-2 hover:ring-blue-600/30 focus:ring-2 focus:ring-blue-700 transition cursor-pointer">
-                            <img src="<?= $avatarSrc ?>"
-                                 onerror="this.onerror=null; this.src='https://ui-avatars.com/api/?name=<?= urlencode($nama_lengkap ?? 'AO') ?>&background=1d4ed8&color=fff&bold=true';"
+                            <img src="<?= esc($avatarSrc) ?>"
+                                 onerror="this.onerror=null; this.src='<?= esc($fallbackAvatar) ?>';"
                                  alt="Foto Profil"
                                  class="w-9 h-9 rounded-full object-cover border border-slate-200">
                             <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>

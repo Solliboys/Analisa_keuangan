@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= esc($title ?? 'Log Aktivitas Sistem') ?> | <?= esc($pengaturan_sistem['nama_aplikasi'] ?? 'OTW Approved') ?></title>
-    <script src="<?= base_url('libs/tailwind/tailwind.min.js') ?>"></script>
+    <link rel="stylesheet" href="<?= base_url('css/tailwind.min.css?v=' . (@filemtime(FCPATH . 'css/tailwind.min.css') ?: 1)) ?>">
     <link rel="stylesheet" href="<?= base_url('fonts/plus-jakarta-sans/plus-jakarta-sans.css') ?>">
     <link rel="stylesheet" href="<?= base_url('libs/sweetalert2/sweetalert2.min.css') ?>">
     <script src="<?= base_url('libs/sweetalert2/sweetalert2.all.min.js') ?>"></script>
@@ -76,11 +76,12 @@
                                 $uRow = \Config\Database::connect()->table('users')->select('foto')->where('id', session()->get('user_id'))->get()->getRowArray();
                                 $fotoProfil = $uRow['foto'] ?? '';
                             }
-                            $avatarSrc = !empty($fotoProfil) ? base_url($fotoProfil) : 'https://ui-avatars.com/api/?name=' . urlencode($nama_lengkap ?? 'User') . '&background=7c3aed&color=fff&bold=true';
+                            $fallbackAvatar = avatar_data_uri($nama_lengkap ?? 'User', '#7c3aed');
+                            $avatarSrc = !empty($fotoProfil) ? base_url($fotoProfil) : $fallbackAvatar;
                         ?>
                         <button type="button" onclick="toggleProfileDropdown(event)" class="flex items-center gap-1.5 p-0.5 rounded-full hover:ring-2 hover:ring-purple-400 focus:ring-2 focus:ring-purple-500 transition cursor-pointer">
-                            <img src="<?= $avatarSrc ?>" 
-                                 onerror="this.onerror=null; this.src='https://ui-avatars.com/api/?name=<?= urlencode($nama_lengkap ?? 'User') ?>&background=7c3aed&color=fff&bold=true';" 
+                            <img src="<?= esc($avatarSrc) ?>" 
+                                 onerror="this.onerror=null; this.src='<?= esc($fallbackAvatar) ?>';" 
                                  alt="Foto Profil" 
                                  class="w-10 h-10 rounded-full object-cover border-2 border-white shadow-sm ring-1 ring-slate-200">
                             <svg class="w-3.5 h-3.5 text-slate-400 hover:text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>

@@ -316,33 +316,185 @@ class Superadmin extends BaseController
             }
         }
 
-        // Ambil antrean permintaan reset sandi yang masih PENDING
-        $resetRequests = [];
+        // Ambil antrean permintaan reset sandi & aktivasi akun yang masih PENDING
+        $resetRequests      = $this->getPendingLogRequests('RESET_PASSWORD');
+        $activationRequests = $this->getPendingLogRequests('AKTIVASI_AKUN');
+
+        $data = [
+            'title'               => 'Manajemen Pengguna & Akses | OTW Approved',
+            'nama_lengkap'        => session()->get('nama_lengkap') ?? 'Super Administrator',
+            'jabatan'             => session()->get('jabatan') ?? 'Superadmin',
+            'daftar_users'        => $daftarUsers,
+            'total_users'         => $totalUsers,
+            'total_aktif'         => $totalAktif,
+            'total_nonaktif'      => $totalNonaktif,
+            'reset_requests'      => $resetRequests,
+            'activation_requests' => $activationRequests,
+            'active_menu'         => 'users',
+        ];
+
+        return view('superadmin/manajemen_user', $data);
+    }
+
+    /**
+     * Ambil & normalisasi daftar permintaan log PENDING berdasarkan modul (RESET_PASSWORD / AKTIVASI_AKUN).
+     */
+    private function getPendingLogRequests(string $modul = 'RESET_PASSWORD'): array
+    {
         try {
             $db = \Config\Database::connect();
-            $resetRequests = $db->table('log_aktivitas')
-                ->where('modul', 'RESET_PASSWORD')
+            $rows = $db->table('log_aktivitas')
+                ->where('modul', $modul)
                 ->where('status', 'PENDING')
                 ->orderBy('created_at', 'DESC')
                 ->get()
                 ->getResultArray() ?? [];
+
+            if (empty($rows)) {
+                return [];
+            }
+
+            $userIds = [];
+            $parsed = [];
+            foreach ($rows as $req) {
+                $rawDetail = !empty($req['detail']) ? $req['detail'] : ($req['detail_json'] ?? '');
+                $meta = is_string($rawDetail) && $rawDetail !== '' ? (json_decode($rawDetail, true) ?: []) : [];
+                $uid = (int) ($req['user_id'] ?? ($meta['user_id'] ?? 0));
+                if ($uid > 0) {
+                    $userIds[$uid] = $uid;
+                }
+                $parsed[] = ['row' => $req, 'meta' => $meta, 'uid' => $uid];
+            }
+
+            $usersById = [];
+            if (!empty($userIds)) {
+                $userRows = $db->table('users')
+                    ->select('id, username, nama_lengkap, email, status, deleted_at')
+                    ->whereIn('id', array_values($userIds))
+                    ->get()
+                    ->getResultArray() ?? [];
+                foreach ($userRows as $u) {
+                    $usersById[(int) $u['id']] = $u;
+                }
+            }
+
+            $seenUids = [];
+            $result = [];
+            foreach ($parsed as $item) {
+                $req = $item['row'];
+                $meta = $item['meta'];
+                $uid = $item['uid'];
+                if ($uid > 0 && isset($seenUids[$uid])) {
+                    continue;
+                }
+                $dbUser = $uid > 0 ? ($usersById[$uid] ?? null) : null;
+                if ($dbUser && !empty($dbUser['deleted_at'])) {
+                    continue;
+                }
+                if ($modul === 'AKTIVASI_AKUN' && $dbUser && (int) ($dbUser['status'] ?? 0) === 1) {
+                    continue;
+                }
+                if ($uid > 0) {
+                    $seenUids[$uid] = true;
+                }
+                $createdAt = (string) ($req['created_at'] ?? '');
+
+                $alasan = trim((string) ($meta['alasan'] ?? ''));
+                if ($alasan === '' && !empty($req['aktivitas']) && preg_match('/Alasan:\s*(.+)$/u', (string) $req['aktivitas'], $m)) {
+                    $alasan = trim($m[1]);
+                }
+
+                $result[] = [
+                    'log_id'               => (int) ($req['id'] ?? 0),
+                    'user_id'              => $uid,
+                    'username'             => (string) ($meta['username'] ?? ($dbUser['username'] ?? ($req['nama_user'] ?? '-'))),
+                    'nama_lengkap'         => (string) ($meta['nama_lengkap'] ?? ($dbUser['nama_lengkap'] ?? ($req['nama_user'] ?? '-'))),
+                    'email'                => (string) ($meta['email'] ?? ($dbUser['email'] ?? '-')),
+                    'alasan'               => $alasan,
+                    'created_at'           => $createdAt,
+                    'created_at_formatted' => $createdAt !== '' ? date('d M Y H:i', strtotime($createdAt)) : '-',
+                ];
+            }
+
+            return $result;
         } catch (\Throwable $e) {
-            $resetRequests = [];
+            log_message('warning', 'getPendingLogRequests error: ' . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
+     * Endpoint polling real-time daftar permintaan reset sandi & aktivasi akun untuk Superadmin
+     */
+    public function resetRequestsLive()
+    {
+        if ($redirect = $this->checkSuperadmin()) {
+            return $this->response->setStatusCode(403)->setJSON([
+                'status'  => false,
+                'message' => 'Akses ditolak.'
+            ]);
         }
 
-        $data = [
-            'title'          => 'Manajemen Pengguna & Akses | OTW Approved',
-            'nama_lengkap'   => session()->get('nama_lengkap') ?? 'Super Administrator',
-            'jabatan'        => session()->get('jabatan') ?? 'Superadmin',
-            'daftar_users'   => $daftarUsers,
-            'total_users'    => $totalUsers,
-            'total_aktif'    => $totalAktif,
-            'total_nonaktif' => $totalNonaktif,
-            'reset_requests' => $resetRequests,
-            'active_menu'    => 'users',
-        ];
+        $requests           = $this->getPendingLogRequests('RESET_PASSWORD');
+        $activationRequests = $this->getPendingLogRequests('AKTIVASI_AKUN');
 
-        return view('superadmin/manajemen_user', $data);
+        return $this->response->setJSON([
+            'status'              => true,
+            'count'               => count($requests),
+            'requests'            => $requests,
+            'activation_count'    => count($activationRequests),
+            'activation_requests' => $activationRequests,
+        ]);
+    }
+
+    /**
+     * Setujui permintaan aktivasi kembali akun nonaktif dan tandai antrean selesai
+     */
+    public function approveActivation($userId = null)
+    {
+        if ($redirect = $this->checkSuperadmin()) {
+            return $this->response->setStatusCode(403)->setJSON(['status' => 'error', 'message' => 'Akses ditolak.']);
+        }
+
+        $userModel = new UserModel();
+        $user = $userModel->find($userId);
+        if (!$user) {
+            return $this->response->setJSON(['status' => 'error', 'message' => 'Pengguna tidak ditemukan atau sudah dihapus.']);
+        }
+
+        $userModel->update($userId, [
+            'status'     => 1,
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
+
+        try {
+            $db = \Config\Database::connect();
+            $db->table('log_aktivitas')
+                ->where('modul', 'AKTIVASI_AKUN')
+                ->where('status', 'PENDING')
+                ->where('user_id', (int) $userId)
+                ->update(['status' => 'RESOLVED']);
+
+            LogAktivitasModel::catat(
+                'Superadmin mengaktifkan kembali akun @' . $user['username'] . ' (' . $user['nama_lengkap'] . ')',
+                'AKTIVASI_AKUN',
+                'SUCCESS',
+                ['target_user_id' => (int) $userId, 'username' => $user['username']]
+            );
+            if (function_exists('cache')) {
+                cache()->delete('demo_accounts_sig_v1');
+            }
+        } catch (\Throwable $e) {}
+
+        return $this->response->setJSON([
+            'status'       => 'success',
+            'user_id'      => (int) $userId,
+            'username'     => $user['username'],
+            'nama_lengkap' => $user['nama_lengkap'],
+            'new_status'   => 1,
+            'counts'       => $this->getUserCounts(),
+            'message'      => 'Akun @' . $user['username'] . ' berhasil diaktifkan kembali dan dapat login sekarang.'
+        ]);
     }
 
     /**
@@ -525,7 +677,7 @@ class Superadmin extends BaseController
         if ($isAjax) {
             $avatarUrl = !empty($fotoPath) 
                 ? base_url($fotoPath) 
-                : 'https://ui-avatars.com/api/?name=' . urlencode($namaLengkap) . '&background=2563eb&color=fff&bold=true';
+                : avatar_data_uri($namaLengkap, '#2563eb');
 
             return $this->response->setJSON([
                 'status'  => 'success',
