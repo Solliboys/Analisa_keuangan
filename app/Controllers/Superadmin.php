@@ -830,6 +830,10 @@ class Superadmin extends BaseController
 
         $db = \Config\Database::connect();
         $this->ensurePengaturanSistemSchema($db);
+        $maintenanceService = new \App\Services\MaintenanceService();
+        $cronConfig         = $maintenanceService->getCronConfig($db);
+        $cronBackups        = $maintenanceService->listBackups();
+
         $pengaturanSistem = $db->table('pengaturan_sistem')->get()->getFirstRow('array') ?? [];
         $pengaturanAi = $db->table('pengaturan_ai')->where('id', 1)->get()->getRowArray() ?? [];
 
@@ -840,6 +844,8 @@ class Superadmin extends BaseController
             'active_menu'       => 'pengaturan',
             'pengaturan_sistem' => $pengaturanSistem,
             'pengaturan_ai'     => $pengaturanAi,
+            'cron_config'       => $cronConfig,
+            'cron_backups'      => $cronBackups,
         ];
 
         return view('superadmin/pengaturan', $data);
@@ -1500,5 +1506,89 @@ class Superadmin extends BaseController
             'status' => 'success',
             'data'   => $ref
         ]);
+    }
+
+    /**
+     * Simpan konfigurasi Cron Job Auto-Backup oleh Superadmin
+     */
+    public function simpanPengaturanCron()
+    {
+        if ($redirect = $this->checkSuperadmin()) {
+            return $this->response->setStatusCode(403)->setJSON(['status' => false, 'message' => 'Akses khusus Superadmin.']);
+        }
+
+        $db = \Config\Database::connect();
+        $service = new \App\Services\MaintenanceService();
+        $service->ensureCronSchema($db);
+
+        $aktif   = ((int)$this->request->getPost('cron_backup_aktif') === 1) ? 1 : 0;
+        $retensi = max(1, min(365, (int)($this->request->getPost('cron_retensi_hari') ?? 30)));
+
+        $db->table('pengaturan_sistem')->where('id', 1)->update([
+            'cron_backup_aktif' => $aktif,
+            'cron_retensi_hari' => $retensi,
+        ]);
+
+        try {
+            LogAktivitasModel::catat(
+                'Superadmin mengubah pengaturan Cron Auto-Backup (Aktif: ' . ($aktif ? 'YA' : 'TIDAK') . ', Retensi: ' . $retensi . ' hari)',
+                'CRON_MAINTENANCE',
+                'INFO',
+                ['cron_backup_aktif' => $aktif, 'cron_retensi_hari' => $retensi],
+                (int)session()->get('user_id'),
+                session()->get('nama_lengkap') ?? 'Superadmin',
+                'Superadmin'
+            );
+        } catch (\Throwable $e) {}
+
+        return $this->response->setJSON([
+            'status'  => true,
+            'message' => 'Pengaturan Cron Job berhasil disimpan.',
+            'aktif'   => $aktif,
+            'retensi' => $retensi,
+        ]);
+    }
+
+    /**
+     * Jalankan tugas Cron Maintenance (Auto-Backup + Rotasi + Bersih Chunk) secara langsung oleh Superadmin
+     */
+    public function jalankanCron()
+    {
+        if ($redirect = $this->checkSuperadmin()) {
+            return $this->response->setStatusCode(403)->setJSON(['status' => false, 'message' => 'Akses khusus Superadmin.']);
+        }
+
+        $service = new \App\Services\MaintenanceService();
+        $cfg     = $service->getCronConfig();
+        $res     = $service->runMaintenance((int)$cfg['retensi'], 86400, 'Manual Superadmin (Cron Test)');
+
+        return $this->response->setJSON([
+            'status'         => $res['status'],
+            'message'        => $res['status']
+                ? 'Maintenance selesai! Backup: ' . $res['backup_file'] . ' (' . $res['rotated_count'] . ' backup lama dihapus, ' . $res['cleaned_chunks'] . ' chunk sampah dibersihkan).'
+                : ('Gagal membuat auto-backup: ' . ($res['backup_error'] ?? 'Unknown error')),
+            'backup_file'    => $res['backup_file'],
+            'rotated_count'  => $res['rotated_count'],
+            'cleaned_chunks' => $res['cleaned_chunks'],
+            'backups'        => $service->listBackups(),
+        ]);
+    }
+
+    /**
+     * Unduh file hasil auto-backup .sql dari writable/backups/
+     */
+    public function unduhAutoBackup($filename = '')
+    {
+        if ($redirect = $this->checkSuperadmin()) {
+            return $redirect;
+        }
+
+        $service  = new \App\Services\MaintenanceService();
+        $fullPath = $service->resolveBackupFile((string)$filename);
+        if (!$fullPath) {
+            return redirect()->to(base_url('superadmin/pengaturan'))->with('error', 'File auto-backup tidak ditemukan.');
+        }
+
+        return $this->response->download($fullPath, null)->setFileName(basename($fullPath));
     }
 }

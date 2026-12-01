@@ -119,6 +119,9 @@ $routes->group('superadmin', ['filter' => 'auth:superadmin'], static function ($
     $routes->post('toggle-fitur', 'Superadmin::toggleFeatureFlag');
     $routes->get('backup-database', 'Superadmin::backupDatabase');
     $routes->get('backup-berkas', 'Superadmin::backupBerkas');
+    $routes->post('simpan-pengaturan-cron', 'Superadmin::simpanPengaturanCron');
+    $routes->post('jalankan-cron', 'Superadmin::jalankanCron');
+    $routes->get('unduh-auto-backup/(:segment)', 'Superadmin::unduhAutoBackup/$1');
     $routes->get('hapus-simulasi/(:num)', 'Superadmin::hapusSimulasi/$1');
     $routes->post('hapus-simulasi/(:num)', 'Superadmin::hapusSimulasi/$1');
     $routes->get('log', 'Superadmin::log');
