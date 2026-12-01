@@ -1863,12 +1863,12 @@ function syncRekeningKeLabaRugiBU(totalAvgKredit, hppRatio, isForce = false, nom
 
             if (typeof daftarPendapatan !== 'undefined' && Array.isArray(daftarPendapatan)) {
                 const defaultNamaRek = bolehIsiHpp ? 'Omset Mutasi Rekening Koran' : 'Penghasilan Masuk (Mutasi Rekening Koran)';
-                const idxSynced = daftarPendapatan.findIndex(it => it._syncedRek || (it.nama || '').toLowerCase().includes('rekening koran'));
-                if (idxSynced >= 0) {
+                const idxSynced = daftarPendapatan.findIndex(it => !it._manualEdited && (it._syncedRek || (it.nama || '').toLowerCase().includes('rekening koran')));
+                if (idxSynced >= 0 && (isForce || parseNominal(daftarPendapatan[idxSynced].nominal || 0) === 0)) {
                     daftarPendapatan[idxSynced].nominal = totalAvgKredit;
                 } else if (daftarPendapatan.length === 0 || (isForce && daftarPendapatan.length === 1 && parseNominal(daftarPendapatan[0].nominal) === 0)) {
                     daftarPendapatan = [{ nama: defaultNamaRek, nominal: totalAvgKredit, _syncedRek: true }];
-                } else if (isForce) {
+                } else if (isForce && !(daftarPendapatan[0] && daftarPendapatan[0]._manualEdited)) {
                     daftarPendapatan[0].nominal = totalAvgKredit;
                     if (!daftarPendapatan[0].nama) daftarPendapatan[0].nama = defaultNamaRek;
                 }
@@ -1888,6 +1888,7 @@ function syncRekeningKeLabaRugiBU(totalAvgKredit, hppRatio, isForce = false, nom
     if (nomHppTarget > 0 && typeof daftarHpp !== 'undefined' && Array.isArray(daftarHpp)) {
         const idxSyncedHpp = daftarHpp.findIndex(it =>
             (it.kategori || 'hpp').toLowerCase() === 'hpp' &&
+            !it._manualEdited &&
             (it._syncedRek || (it.nama || '').toLowerCase().includes('rekening koran'))
         );
         const hppItems = daftarHpp.filter(it => (it.kategori || 'hpp').toLowerCase() === 'hpp');
@@ -1895,19 +1896,24 @@ function syncRekeningKeLabaRugiBU(totalAvgKredit, hppRatio, isForce = false, nom
 
         let hppChanged = false;
         if (idxSyncedHpp >= 0) {
-            if (parseNominal(daftarHpp[idxSyncedHpp].nominal) !== nomHppTarget) {
+            const curSyncedNom = parseNominal(daftarHpp[idxSyncedHpp].nominal);
+            // Jangan timpa nominal yang sudah diisi/disimpan user saat page load (!isForce) jika sudah > 0
+            if ((isForce || curSyncedNom === 0) && curSyncedNom !== nomHppTarget) {
                 daftarHpp[idxSyncedHpp].nominal = nomHppTarget;
                 hppChanged = true;
             }
         } else if (hppItems.length === 0) {
-            daftarHpp.push({
-                nama: 'Estimasi HPP (Mutasi Debit Rekening Koran)',
-                kategori: 'hpp',
-                nominal: nomHppTarget,
-                _syncedRek: true
-            });
-            hppChanged = true;
-        } else if (hppItems.length === 1 && totalManualHpp === 0) {
+            // Jangan buat otomatis jika user baru saja menghapus atau hanya saat isForce / awal kosong tanpa riwayat
+            if (isForce || !window._hppUserModified) {
+                daftarHpp.push({
+                    nama: 'Estimasi HPP (Mutasi Debit Rekening Koran)',
+                    kategori: 'hpp',
+                    nominal: nomHppTarget,
+                    _syncedRek: true
+                });
+                hppChanged = true;
+            }
+        } else if (hppItems.length === 1 && totalManualHpp === 0 && !hppItems[0]._manualEdited) {
             const emptyIdx = daftarHpp.findIndex(it => (it.kategori || 'hpp').toLowerCase() === 'hpp');
             if (emptyIdx >= 0) {
                 daftarHpp[emptyIdx].nama = daftarHpp[emptyIdx].nama || 'Estimasi HPP (Mutasi Debit Rekening Koran)';
@@ -3908,14 +3914,6 @@ function hitungLabaRugi() {
             badgePersen.innerText = '(' + hppPctRK + '% dari Omzet)';
         }
 
-        // Validasi: HPP tidak boleh > 100%
-        if (hppPctRK > 100 && pRK > 0) {
-            showToast('⚠️ HPP ' + hppPctRK + '% melebihi 100% dari omzet. Periksa rincian pengeluaran.', 'error');
-        }
-        // Validasi: HPP tidak boleh > omzet
-        if (nomHppRK > pRK && pRK > 0) {
-            showToast('⚠️ HPP (Rp ' + nomHppRK.toLocaleString('id-ID') + ') melebihi Omzet. Laba Kotor akan negatif!', 'error');
-        }
         // Laba Kotor riil (bisa negatif jika HPP > Omzet agar Laba Bersih akurat)
         grossRK = pRK - nomHppRK;
     } else {
@@ -4443,11 +4441,15 @@ window.tambahAsetOnly = tambahAsetOnly;
 
 function hapusHpp(index) {
     if (index >= 0 && index < daftarHpp.length) {
+        window._hppUserModified = true;
         daftarHpp.splice(index, 1);
         window.daftarHpp = daftarHpp;
         renderListHpp();
         if (typeof window.sinkronkanLaporanKeuangan === 'function') {
             window.sinkronkanLaporanKeuangan();
+        }
+        if (typeof triggerAutoSave === 'function') {
+            triggerAutoSave(400);
         }
     }
 }
@@ -4455,6 +4457,9 @@ window.hapusHpp = hapusHpp;
 
 function updateItemHpp(index, field, val) {
     if (!daftarHpp[index]) return;
+    window._hppUserModified = true;
+    daftarHpp[index]._manualEdited = true;
+    daftarHpp[index]._syncedRek = false;
     if (field === 'nominal') {
         daftarHpp[index].nominal = parseNominal(val);
         window.daftarHpp = daftarHpp;
@@ -4482,6 +4487,9 @@ function updateItemHpp(index, field, val) {
         if (typeof window.sinkronkanLaporanKeuangan === 'function') {
             window.sinkronkanLaporanKeuangan();
         }
+    }
+    if (typeof triggerAutoSave === 'function') {
+        triggerAutoSave(500);
     }
 }
 window.updateItemHpp = updateItemHpp;
@@ -4600,6 +4608,9 @@ function hapusPendapatan(index) {
         daftarPendapatan.splice(index, 1);
         window.daftarPendapatan = daftarPendapatan;
         renderListPendapatan();
+        if (typeof triggerAutoSave === 'function') {
+            triggerAutoSave(400);
+        }
     }
 }
 window.hapusPendapatan = hapusPendapatan;
@@ -4610,6 +4621,8 @@ function updateItemPendapatan(index, field, val) {
             daftarPendapatan.push({ nama: '', nominal: 0 });
         }
     }
+    daftarPendapatan[index]._manualEdited = true;
+    daftarPendapatan[index]._syncedRek = false;
     if (field === 'nominal') {
         daftarPendapatan[index].nominal = parseNominal(val);
     } else {
@@ -4642,6 +4655,9 @@ function updateItemPendapatan(index, field, val) {
     }
     if (typeof sinkronkanLaporanKeuangan === 'function') {
         sinkronkanLaporanKeuangan();
+    }
+    if (typeof triggerAutoSave === 'function') {
+        triggerAutoSave(500);
     }
 }
 window.updateItemPendapatan = updateItemPendapatan;
@@ -4744,6 +4760,9 @@ function hapusBebanLain(index) {
         daftarBebanLain.splice(index, 1);
         window.daftarBebanLain = daftarBebanLain;
         renderListBebanLain();
+        if (typeof triggerAutoSave === 'function') {
+            triggerAutoSave(400);
+        }
     }
 }
 window.hapusBebanLain = hapusBebanLain;
@@ -4769,6 +4788,9 @@ function updateItemBebanLain(index, field, val) {
     }
     if (typeof sinkronkanLaporanKeuangan === 'function') {
         sinkronkanLaporanKeuangan();
+    }
+    if (typeof triggerAutoSave === 'function') {
+        triggerAutoSave(500);
     }
 }
 window.updateItemBebanLain = updateItemBebanLain;
@@ -4929,6 +4951,9 @@ function hapusUtang(index) {
         daftarUtang.splice(index, 1);
         window.daftarUtang = daftarUtang;
         renderListUtang();
+        if (typeof triggerAutoSave === 'function') {
+            triggerAutoSave(400);
+        }
     }
 }
 window.hapusUtang = hapusUtang;
@@ -6225,6 +6250,24 @@ async function simpanForm(isComplete = false, showNotification = true, isManualD
     if (ind) ind.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span> ' + (isComplete ? 'Mengirim pengajuan...' : 'Menyimpan data...');
 
     const runSaveTask = async () => {
+        // Pastikan seluruh data dinamis Tab 9 tersinkron ke hidden input setelah request sebelumnya selesai
+        if (Array.isArray(window.daftarPendapatan)) {
+            const elDetPend = document.getElementById('detail_pendapatan_rk');
+            if (elDetPend) elDetPend.value = JSON.stringify(window.daftarPendapatan);
+        }
+        if (Array.isArray(window.daftarHpp)) {
+            const elDetHpp = document.getElementById('detail_hpp_rk');
+            if (elDetHpp) elDetHpp.value = JSON.stringify(window.daftarHpp);
+        }
+        if (Array.isArray(window.daftarBebanLain)) {
+            const elDetBeban = document.getElementById('detail_beban_lainnya_rk');
+            if (elDetBeban) elDetBeban.value = JSON.stringify(window.daftarBebanLain);
+        }
+        if (Array.isArray(window.daftarUtang)) {
+            const elDetUtang = document.getElementById('detail_utang_json');
+            if (elDetUtang) elDetUtang.value = JSON.stringify(window.daftarUtang);
+        }
+
         // Bangun FormData setelah request sebelumnya selesai agar kredit_id & hidden inputs selalu terbaru
         const formData = new FormData(form);
         const latestNama = document.getElementById('nama_debitur')?.value.trim()

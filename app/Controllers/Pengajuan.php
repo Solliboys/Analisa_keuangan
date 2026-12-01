@@ -1969,6 +1969,15 @@ class Pengajuan extends BaseController
             ]
         ]);
 
+        $totUtangBankSlik = $hasSlikInUtangPost ? $subtotalUtangDinamis : ($totOutSlik + $subtotalUtangDinamis);
+        if ($totUtangBankSlik <= 0 && !empty($input['total_baki_debet_slik'])) {
+            $totUtangBankSlik = $this->cleanNumber($input['total_baki_debet_slik']);
+        }
+        $totCicilanSlikSave = $totAngsSlik;
+        if ($totCicilanSlikSave <= 0 && !empty($input['cicilan_slik_per_bulan'])) {
+            $totCicilanSlikSave = $this->cleanNumber($input['cicilan_slik_per_bulan']);
+        }
+
         $dataKeu = [
             'kredit_id'                     => $kreditId,
             'pendapatan_rk'                 => $pRK,
@@ -2018,9 +2027,9 @@ class Pengajuan extends BaseController
             'beban_depresiasi'              => isset($input['beban_depresiasi']) && $input['beban_depresiasi'] !== '' ? $this->cleanNumber($input['beban_depresiasi']) : null,
             'neraca_awal_aset_tetap'        => $this->cleanNumber($input['neraca_awal_aset_tetap'] ?? 0),
             'input_utang_usaha_akhir'       => isset($input['input_utang_usaha_akhir']) && $input['input_utang_usaha_akhir'] !== '' ? $this->cleanNumber($input['input_utang_usaha_akhir']) : null,
-            'neraca_utang_bank_lancar'      => $this->cleanNumber($input['neraca_utang_bank_lancar'] ?? 0),
-            'neraca_utang_bank_panjang'     => $this->cleanNumber($input['neraca_utang_bank_panjang'] ?? 0),
-            'input_pembayaran_pokok'        => $this->cleanNumber($input['input_pembayaran_pokok'] ?? 0),
+            'neraca_utang_bank_lancar'      => 0,
+            'neraca_utang_bank_panjang'     => $totUtangBankSlik,
+            'input_pembayaran_pokok'        => $this->cleanNumber($input['input_pembayaran_pokok'] ?? 0) > 0 ? $this->cleanNumber($input['input_pembayaran_pokok'] ?? 0) : $totCicilanSlikSave,
             'neraca_awal_utang_usaha'       => $this->cleanNumber($input['neraca_awal_utang_usaha'] ?? 0),
             'neraca_awal_utang_bank'        => $this->cleanNumber($input['neraca_awal_utang_bank'] ?? 0),
             'neraca_hari_utang_dpo'         => !empty($input['neraca_hari_utang_dpo']) ? (int)$input['neraca_hari_utang_dpo'] : 30,
@@ -2054,7 +2063,8 @@ class Pengajuan extends BaseController
             'total_angsuran_bulanan'        => $totAngsuranGabungan,
             'kekayaan_bersih'               => $kekayaanBersih,
             'neraca_utang_usaha'            => $utangDagang,
-            'neraca_utang_bank_lancar'      => $utangBank,
+            'neraca_utang_bank_lancar'      => 0,
+            'neraca_utang_bank_panjang'     => $totUtangBankSlik,
             'neraca_modal_disetor'          => $modalDisetor,
             'neraca_laba_ditahan'           => $kekayaanBersih,
             'neraca_total_ekuitas'          => $modalDisetor + $kekayaanBersih,
@@ -5224,11 +5234,9 @@ class Pengajuan extends BaseController
                 $mergedInput['input_pembayaran_pokok'] = $totPokokBulan;
             }
         }
-        if (empty($mergedInput['neraca_utang_bank_panjang']) && empty($mergedInput['neraca_utang_bank_lancar'])) {
-            if ($totOutstanding > 0) {
-                $mergedInput['neraca_utang_bank_panjang'] = $totOutstanding;
-            }
-        }
+        // Utang Pinjaman ke Bank di Neraca selalu disinkronkan dengan Baki Debet SLIK + Utang Dinamis Tab 9
+        $mergedInput['neraca_utang_bank_lancar']  = 0;
+        $mergedInput['neraca_utang_bank_panjang'] = $totOutstanding;
         // Penarikan otomatis Biaya Bunga Pinjaman Bank Bulanan (Laba Rugi) dari SLIK
         if (empty($mergedInput['input_beban_bunga']) || (float)$mergedInput['input_beban_bunga'] <= 0) {
             if ($totBungaBulan > 0) {
@@ -5511,11 +5519,9 @@ class Pengajuan extends BaseController
             $totPokokBulanAktual = max(0, $cPokokRaw - $totBungaBulanAktual);
         }
 
-        if (empty($calcInput['neraca_utang_bank_panjang']) && empty($calcInput['neraca_utang_bank_lancar'])) {
-            if ($totSlik > 0) {
-                $calcInput['neraca_utang_bank_panjang'] = $totSlik;
-            }
-        }
+        // Utang Pinjaman ke Bank di Neraca selalu disinkronkan dengan Baki Debet SLIK + Utang Dinamis Tab 9
+        $calcInput['neraca_utang_bank_lancar']  = 0;
+        $calcInput['neraca_utang_bank_panjang'] = $totSlik;
 
         if (empty($calcInput['input_pembayaran_pokok']) || (float)$calcInput['input_pembayaran_pokok'] <= 0) {
             if ($totPokokBulanAktual > 0) {
@@ -5718,11 +5724,20 @@ class Pengajuan extends BaseController
 
         $namaDebitur = $kredit['nama_debitur'] ?? 'Debitur';
         $safeName    = preg_replace('/[^a-zA-Z0-9_-]/', '_', $namaDebitur);
-        $filename    = 'Laporan_Konsolidasi_' . $safeName . '_' . date('Ymd') . '.pdf';
+        $prefixMap   = [
+            'semua' => 'Laporan_Lengkap_',
+            'lr'    => 'Laporan_Data_Keuangan_',
+            'nr'    => 'Laporan_Neraca_',
+            'ak'    => 'Laporan_Arus_Kas_',
+        ];
+        $prefix      = $prefixMap[$tipeTarget] ?? 'Laporan_Konsolidasi_';
+        $filename    = $prefix . $safeName . '_' . date('Ymd') . '.pdf';
 
         return $this->response
             ->setHeader('Content-Type', 'application/pdf')
             ->setHeader('Content-Disposition', 'attachment; filename="' . $filename . '"')
+            ->setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+            ->setHeader('Pragma', 'no-cache')
             ->setHeader('Content-Length', (string)strlen($pdfContent))
             ->setBody($pdfContent);
     }
@@ -5764,7 +5779,7 @@ class Pengajuan extends BaseController
         $safeName = preg_replace('/[^a-zA-Z0-9_-]/', '_', $namaDebitur);
         $filename = 'Laporan_Konsolidasi_' . $safeName . '_' . date('Ymd') . '.xls';
 
-        return view('pengajuan/unduh_laporan_excel', [
+        $html = view('pengajuan/unduh_laporan_excel', [
             'kredit'       => $kredit,
             'hasil'        => $hasil,
             'filename'     => $filename,
@@ -5775,5 +5790,12 @@ class Pengajuan extends BaseController
             'dataAnalisa'  => $dataAnalisa,
             'dataKeuangan' => $dataKeuangan,
         ]);
+
+        return $this->response
+            ->setHeader('Content-Type', 'application/vnd.ms-excel; charset=UTF-8')
+            ->setHeader('Content-Disposition', 'attachment; filename="' . $filename . '"')
+            ->setHeader('Cache-Control', 'max-age=0')
+            ->setHeader('Pragma', 'no-cache')
+            ->setBody($html);
     }
 }

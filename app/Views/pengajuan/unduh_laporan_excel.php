@@ -1,9 +1,4 @@
 <?php
-header("Content-Type: application/vnd.ms-excel; charset=UTF-8");
-header("Content-Disposition: attachment; filename=\"" . $filename . "\"");
-header("Pragma: no-cache");
-header("Expires: 0");
-
 $namaDebitur = $kredit['nama_debitur'] ?? 'PT Sumber Makmur Sejahtera';
 $noApp       = $kredit['nomor_aplikasi'] ?? 'NC-2024-AK8921';
 $tahun       = date('Y');

@@ -322,13 +322,13 @@ class LaporanKeuanganService
         $totalAsetLancar = $kasBankNeraca + $piutangAkhir + $persediaanAkhir + $asetLancarLain;
         $totalAset       = $totalAsetLancar + $asetTetapNeto;
 
-        // Utang Bank Akhir
+        // Utang Bank Akhir (mengutamakan nilai sinkronisasi SLIK bila dikirim, termasuk jika 0)
         $utangBankLancar = $this->cleanNumber($input['neraca_utang_bank_lancar'] ?? $input['utang_bank_pendek'] ?? 0);
         $utangBankPjg    = $this->cleanNumber($input['neraca_utang_bank_panjang'] ?? $input['utang_jangka_panjang'] ?? 0);
         $totalUtangBank  = $utangBankLancar + $utangBankPjg;
 
-        // Jika utang bank kosong tapi ada saldo awal dan pinjaman/cicilan
-        if ($totalUtangBank == 0 && ($saldoAwalUtangBank > 0 || $pinjamanBaru > 0 || $cicilanPokok > 0)) {
+        // Fallback hanya jika field neraca_utang_bank_panjang tidak dikirim sama sekali
+        if (!array_key_exists('neraca_utang_bank_panjang', $input) && $totalUtangBank == 0 && ($saldoAwalUtangBank > 0 || $pinjamanBaru > 0 || $cicilanPokok > 0)) {
             $totalUtangBank = max(0, $saldoAwalUtangBank + $pinjamanBaru - $cicilanPokok);
             $utangBankPjg   = $totalUtangBank;
         }
