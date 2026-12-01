@@ -37,7 +37,25 @@ $listJaminan = $refByJenis['kre_jaminan'] ?? [];
                                 </span>
                             </div>
 
+                            <?php
+                                $isEditMode = !empty($kredit['kredit_id']) || !empty($kredit_id);
+                                $tglPermohonanVal = !empty($kredit['tanggal_permohonan']) 
+                                    ? $kredit['tanggal_permohonan'] 
+                                    : (!empty($kredit['created_at']) ? date('Y-m-d', strtotime($kredit['created_at'])) : date('Y-m-d'));
+                                $namaPengusulVal = !empty($kredit['nama_pengusul']) 
+                                    ? $kredit['nama_pengusul'] 
+                                    : (session()->get('nama_lengkap') ?: (session()->get('username') ?: 'Account Officer'));
+                                $tglDisplay = !empty($kredit['created_at']) ? date('d/m/Y', strtotime($kredit['created_at'])) : date('d/m/Y');
+                                $tglDb = !empty($kredit['created_at']) ? date('Y-m-d', strtotime($kredit['created_at'])) : date('Y-m-d');
+                            ?>
+                            <?php if ($isEditMode): ?>
+                                <!-- Saat edit data yang sudah pernah diinput, nama pengusul dan tanggal disembunyikan namun nilainya tetap dipertahankan -->
+                                <input type="hidden" name="tanggal_permohonan" id="tanggal_permohonan" value="<?= esc($tglPermohonanVal) ?>">
+                                <input type="hidden" name="nama_pengusul" id="nama_pengusul" value="<?= esc($namaPengusulVal) ?>">
+                                <input type="hidden" name="tanggal_pengajuan" value="<?= esc($tglDb) ?>">
+                            <?php endif; ?>
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                <?php if (!$isEditMode): ?>
                                 <!-- Tanggal Permohonan (Di Awal) -->
                                 <div>
                                     <label class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-2 flex items-center justify-between">
@@ -49,11 +67,6 @@ $listJaminan = $refByJenis['kre_jaminan'] ?? [];
                                             Tanggal Surat / Formulir
                                         </span>
                                     </label>
-                                    <?php 
-                                        $tglPermohonanVal = !empty($kredit['tanggal_permohonan']) 
-                                            ? $kredit['tanggal_permohonan'] 
-                                            : (!empty($kredit['created_at']) ? date('Y-m-d', strtotime($kredit['created_at'])) : date('Y-m-d'));
-                                    ?>
                                     <input type="date" name="tanggal_permohonan" id="tanggal_permohonan" value="<?= esc($tglPermohonanVal) ?>"
                                            class="w-full text-sm font-semibold text-slate-800 border border-slate-200 rounded-xl px-3.5 py-2.5 bg-slate-50/50 hover:bg-white focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition shadow-2xs"
                                            title="Tanggal berkas formulir permohonan kredit diajukan oleh debitur">
@@ -70,16 +83,12 @@ $listJaminan = $refByJenis['kre_jaminan'] ?? [];
                                             Account Officer
                                         </span>
                                     </label>
-                                    <?php 
-                                        $namaPengusulVal = !empty($kredit['nama_pengusul']) 
-                                            ? $kredit['nama_pengusul'] 
-                                            : (session()->get('nama_lengkap') ?: (session()->get('username') ?: 'Account Officer'));
-                                    ?>
                                     <input type="text" name="nama_pengusul" id="nama_pengusul" value="<?= esc($namaPengusulVal) ?>"
                                            placeholder="Nama lengkap Account Officer pengusul"
                                            class="w-full text-sm font-semibold text-slate-800 border border-slate-200 rounded-xl px-3.5 py-2.5 bg-slate-50/50 hover:bg-white focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition shadow-2xs"
                                            title="Nama staf Account Officer yang mengusulkan permohonan kredit ini">
                                 </div>
+                                <?php endif; ?>
 
                                 <!-- ID Pengajuan (Locked / Readonly) -->
                                 <div>
@@ -98,6 +107,7 @@ $listJaminan = $refByJenis['kre_jaminan'] ?? [];
                                            title="Nomor ID pengajuan resmi yang dibuat otomatis oleh sistem dan tidak dapat diedit">
                                 </div>
 
+                                <?php if (!$isEditMode): ?>
                                 <!-- Tanggal Sistem Registrasi (Locked / Readonly) -->
                                 <div>
                                     <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-2 flex items-center justify-between">
@@ -110,15 +120,12 @@ $listJaminan = $refByJenis['kre_jaminan'] ?? [];
                                             Terkunci
                                         </span>
                                     </label>
-                                    <?php 
-                                        $tglDisplay = !empty($kredit['created_at']) ? date('d/m/Y', strtotime($kredit['created_at'])) : date('d/m/Y');
-                                        $tglDb = !empty($kredit['created_at']) ? date('Y-m-d', strtotime($kredit['created_at'])) : date('Y-m-d');
-                                    ?>
                                     <input type="text" id="display_tanggal_pengajuan" value="<?= esc($tglDisplay) ?>" readonly tabindex="-1"
                                            class="w-full text-sm font-semibold text-slate-600 border border-slate-200 rounded-xl px-3.5 py-2.5 bg-slate-100/90 cursor-not-allowed select-all shadow-2xs focus:outline-none"
                                            title="Tanggal registrasi pengajuan dicatat otomatis oleh sistem dan tidak dapat diedit">
                                     <input type="hidden" name="tanggal_pengajuan" value="<?= esc($tglDb) ?>">
                                 </div>
+                                <?php endif; ?>
 
                                 <!-- Tipe Aplikasi -->
                                 <div>
