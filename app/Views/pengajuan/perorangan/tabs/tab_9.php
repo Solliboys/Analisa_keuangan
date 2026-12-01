@@ -86,11 +86,8 @@
             }
         }
         if ((empty($listDetailPendapatanPR) || !$hasManualOrFilledPendPR) && $nomPendapatanPR > 0) {
-            $defaultNamaPendPR = $isKaryawanTab9
-                ? 'Gaji / Penghasilan Terverifikasi (Rekening Koran)'
-                : 'Pendapatan Usaha Terverifikasi (Rekening Koran)';
             $listDetailPendapatanPR = [
-                ['nama' => $defaultNamaPendPR, 'nominal' => $nomPendapatanPR, '_syncedRek' => true]
+                ['nama' => 'Rata-Rata Keuangan / Bln (Rekening Koran)', 'nominal' => $nomPendapatanPR, '_syncedRek' => true]
             ];
         }
 
@@ -309,14 +306,9 @@
                         </span>
                         <p id="descSumberPendapatanPR" class="text-[11px] text-slate-600 mt-1 leading-snug">
                             <?= $isKaryawanTab9
-                                ? 'Otomatis terisi dari Pendapatan Diakui / Bln (gaji/payroll &amp; mutasi terverifikasi). Mutasi non-pendapatan &amp; perlu verifikasi dikecualikan; rincian Gaji Pokok + Tunjangan dapat disesuaikan.'
-                                : 'Otomatis terisi dari Pendapatan Diakui / Bln pada Rekening Koran (eksklusi transfer sendiri, pinjaman &amp; transaksi Perlu Verifikasi).' ?>
+                                ? 'Otomatis menampilkan rata-rata keuangan per bulan (Pendapatan Diakui / Bln hasil analisa rekening koran). Mutasi non-pendapatan tidak ikut dihitung; rincian Gaji Pokok + Tunjangan dapat disesuaikan.'
+                                : 'Otomatis menampilkan rata-rata keuangan per bulan (Pendapatan Diakui / Bln hasil analisa rekening koran, mengecualikan transfer sendiri, pinjaman &amp; non-pendapatan).' ?>
                         </p>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-                        <button type="button" id="btnVerifRekTab9PR" onclick="goToTab(8)" class="<?= $totRekPerluVerifPR > 0 ? '' : 'hidden' ?> px-2.5 py-1 bg-amber-100 hover:bg-amber-200 text-amber-800 border border-amber-300 rounded-lg text-[11px] font-bold transition cursor-pointer shadow-2xs">
-                            Cek Mutasi Verifikasi (<span id="nomPerluVerifBannerPR">Rp <?= number_format($totRekPerluVerifPR, 0, ',', '.') ?></span>)
-                        </button>
                     </div>
                 </div>
                 <div id="crosscheckGajiPR" class="<?= ($isKaryawanTab9 && $gajiPayrollDeteksiPR > 0) ? '' : 'hidden' ?> mt-2 pt-2 border-t border-indigo-200/60 text-[11px] text-indigo-900 font-medium">
