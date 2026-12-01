@@ -205,27 +205,26 @@ if ($jam >= 4 && $jam < 11) {
                     </div>
                 </form>
 
-                <?php if (ENVIRONMENT !== 'production') : ?>
                 <!-- PANEL AKUN UJI COBA LENGKAP (11 AKUN OPERASIONAL) -->
-                <div class="mt-6 pt-5 border-t border-slate-200">
+                <div id="panelAkunSimulasi" class="mt-6 pt-5 border-t border-slate-200">
                     <div class="flex items-center justify-between mb-2.5">
                         <div class="flex items-center gap-1.5">
                             <span class="w-2 h-2 rounded-full bg-blue-600 animate-pulse"></span>
-                            <span class="text-xs font-bold text-slate-800 uppercase tracking-wider">Akun Uji Coba (11 Akun)</span>
+                            <span class="text-xs font-bold text-slate-800 uppercase tracking-wider">Akun Simulasi (11 Akun)</span>
                         </div>
                         <span class="text-[11px] text-slate-500 font-medium">Klik untuk isi otomatis</span>
                     </div>
 
                     <!-- Role Switcher Tabs -->
-                    <div class="flex items-center gap-1.5 p-1 bg-slate-100 rounded-lg mb-2.5">
-                        <button type="button" onclick="switchDemoTab('tab-reviewer', this)" class="demo-tab-btn flex-1 py-1.5 text-center text-xs font-bold rounded-md transition bg-white text-blue-700 shadow-xs cursor-pointer">
+                    <div class="flex items-center gap-1 p-1 bg-slate-100 rounded-lg mb-2.5">
+                        <button type="button" onclick="switchDemoTab('tab-reviewer', this)" class="demo-tab-btn flex-1 px-2 py-1.5 text-center text-[11px] font-bold whitespace-nowrap rounded-md transition bg-white text-blue-700 shadow-xs cursor-pointer">
                             Reviewer (4)
                         </button>
-                        <button type="button" onclick="switchDemoTab('tab-pengusul', this)" class="demo-tab-btn flex-1 py-1.5 text-center text-xs font-semibold rounded-md transition text-slate-600 hover:text-slate-900 cursor-pointer">
+                        <button type="button" onclick="switchDemoTab('tab-pengusul', this)" class="demo-tab-btn flex-1 px-2 py-1.5 text-center text-[11px] font-semibold whitespace-nowrap rounded-md transition text-slate-600 hover:text-slate-900 cursor-pointer">
                             Pengusul (4)
                         </button>
-                        <button type="button" onclick="switchDemoTab('tab-manajemen', this)" class="demo-tab-btn flex-1 py-1.5 text-center text-xs font-semibold rounded-md transition text-slate-600 hover:text-slate-900 cursor-pointer">
-                            Manajemen (3)
+                        <button type="button" onclick="switchDemoTab('tab-manajemen', this)" class="demo-tab-btn flex-1 px-2 py-1.5 text-center text-[11px] font-semibold whitespace-nowrap rounded-md transition text-slate-600 hover:text-slate-900 cursor-pointer">
+                            SLIK, CEO &amp; Admin
                         </button>
                     </div>
 
@@ -329,7 +328,6 @@ if ($jam >= 4 && $jam < 11) {
                         </button>
                     </div>
                 </div>
-                <?php endif; ?>
             </div>
 
             <!-- Bottom Copyright -->
@@ -518,16 +516,15 @@ if ($jam >= 4 && $jam < 11) {
             });
         }
 
-        <?php if (ENVIRONMENT !== 'production') : ?>
         function switchDemoTab(tabId, btn) {
             document.querySelectorAll('.demo-tab-content').forEach(el => el.classList.add('hidden'));
             const target = document.getElementById(tabId);
             if (target) target.classList.remove('hidden');
 
             document.querySelectorAll('.demo-tab-btn').forEach(b => {
-                b.className = 'demo-tab-btn flex-1 py-1.5 text-center text-xs font-semibold rounded-md transition text-slate-600 hover:text-slate-900 cursor-pointer';
+                b.className = 'demo-tab-btn flex-1 px-2 py-1.5 text-center text-[11px] font-semibold whitespace-nowrap rounded-md transition text-slate-600 hover:text-slate-900 cursor-pointer';
             });
-            btn.className = 'demo-tab-btn flex-1 py-1.5 text-center text-xs font-bold rounded-md transition bg-white text-blue-700 shadow-xs cursor-pointer';
+            btn.className = 'demo-tab-btn flex-1 px-2 py-1.5 text-center text-[11px] font-bold whitespace-nowrap rounded-md transition bg-white text-blue-700 shadow-xs cursor-pointer';
         }
 
         function quickFill(user, pass, label) {
@@ -546,7 +543,6 @@ if ($jam >= 4 && $jam < 11) {
             const btn = document.getElementById('btnLogin');
             if (btn) btn.focus();
         }
-        <?php endif; ?>
 
         document.getElementById('loginForm').addEventListener('submit', function() {
             const btn = document.getElementById('btnLogin');

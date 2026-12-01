@@ -267,6 +267,7 @@
                 <table class="w-full min-w-[820px] text-left text-xs text-slate-600 tabular-nums" id="tabelPengajuan">
                     <thead class="bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
                         <tr>
+                            <th class="py-3 px-4">Tanggal</th>
                             <th class="py-3 px-4">No. Aplikasi</th>
                             <th class="py-3 px-4">Debitur &amp; Usaha</th>
                             <th class="py-3 px-4">Tipe</th>
@@ -274,7 +275,6 @@
                             <th class="py-3 px-4">Skema &amp; Tenor</th>
                             <th class="py-3 px-4">Jaminan</th>
                             <th class="py-3 px-4 text-center">Status</th>
-                            <th class="py-3 px-4">Tanggal</th>
                             <th class="py-3 px-4 text-right">Aksi</th>
                         </tr>
                     </thead>
@@ -295,6 +295,9 @@
                                     $stInfo = $getStatusInfo($row);
                                 ?>
                                 <tr class="hover:bg-blue-50/30 transition-colors" id="row-kredit-<?= $row['kredit_id'] ?>" data-jenis-debitur="<?= $tipeKey ?>">
+                                    <td class="py-3 px-4 text-[11px] text-slate-600 whitespace-nowrap font-medium">
+                                        <?= date('d M Y', strtotime($row['created_at'])) ?>
+                                    </td>
                                     <td class="py-3 px-4 font-semibold text-slate-950 whitespace-nowrap">
                                         <?= esc($row['nomor_aplikasi']) ?>
                                         <span class="block text-[11px] font-normal text-slate-400"><?= esc($row['tipe_aplikasi'] ?? 'Fasilitas Baru') ?></span>
@@ -321,9 +324,6 @@
                                             <span class="w-1.5 h-1.5 rounded-full <?= $stInfo['dot'] ?>"></span>
                                             <span><?= esc($stInfo['label']) ?></span>
                                         </span>
-                                    </td>
-                                    <td class="py-3 px-4 text-[11px] text-slate-500 whitespace-nowrap">
-                                        <?= date('d M Y', strtotime($row['created_at'])) ?>
                                     </td>
                                     <td class="py-3 px-4 text-right whitespace-nowrap">
                                         <?php $isLockedPengusul = isPengajuanTerkunciUntukPengusul($row); ?>

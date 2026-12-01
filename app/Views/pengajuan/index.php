@@ -262,6 +262,7 @@
                 <table class="w-full min-w-[900px] text-left text-sm text-slate-600" id="tabelPengajuan">
                     <thead class="bg-slate-50 text-xs font-bold text-slate-700 uppercase tracking-wider border-b border-slate-200">
                         <tr>
+                            <th class="py-3.5 px-4">Tanggal Buat</th>
                             <th class="py-3.5 px-4">No. Aplikasi</th>
                             <th class="py-3.5 px-4">Nama Debitur & Usaha</th>
                             <th class="py-3.5 px-4">Tipe Debitur</th>
@@ -269,7 +270,6 @@
                             <th class="py-3.5 px-4">Skema & Tenor</th>
                             <th class="py-3.5 px-4">Jaminan</th>
                             <th class="py-3.5 px-4 text-center">Status Pengajuan</th>
-                            <th class="py-3.5 px-4">Tanggal Buat</th>
                             <th class="py-3.5 px-4 text-center">Aksi</th>
                         </tr>
                     </thead>
@@ -292,6 +292,9 @@
                                     $tipeKey = $isBadan ? 'badan_usaha' : 'perorangan';
                                 ?>
                                 <tr class="hover:bg-slate-50 transition" id="row-kredit-<?= $row['kredit_id'] ?>" data-jenis-debitur="<?= $tipeKey ?>" data-tanggal="<?= date('Y-m-d', strtotime($row['created_at'])) ?>">
+                                    <td class="py-3.5 px-4 text-xs text-slate-600 whitespace-nowrap font-medium">
+                                        <?= date('d M Y', strtotime($row['created_at'])) ?>
+                                    </td>
                                     <td class="py-3.5 px-4 font-bold text-slate-900 whitespace-nowrap">
                                         <?= esc($row['nomor_aplikasi']) ?>
                                         <span class="block text-xs font-normal text-slate-400"><?= esc($row['tipe_aplikasi'] ?? 'Fasilitas Baru') ?></span>
@@ -337,9 +340,6 @@
                                             <span class="w-1.5 h-1.5 rounded-full <?= $dotClass ?>"></span>
                                             <span><?= esc($statusLabel) ?></span>
                                         </span>
-                                    </td>
-                                    <td class="py-3.5 px-4 text-xs text-slate-500 whitespace-nowrap">
-                                        <?= date('d M Y', strtotime($row['created_at'])) ?>
                                     </td>
                                     <!-- Aksi (Hasil Review, Edit Form, Hapus khusus Admin/CEO) -->
                                     <td class="py-3.5 px-4 text-center whitespace-nowrap">
