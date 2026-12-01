@@ -25,6 +25,7 @@
     <link rel="stylesheet" href="<?= base_url('libs/sweetalert2/sweetalert2.min.css') ?>">
     <script src="<?= base_url('libs/sweetalert2/sweetalert2.all.min.js') ?>"></script>
     <link rel="stylesheet" href="<?= base_url('css/otw-portal.css?v=' . (@filemtime(FCPATH . 'css/otw-portal.css') ?: 1)) ?>">
+    <script src="<?= rtrim((string)(parse_url(base_url(), PHP_URL_PATH) ?: ''), '/') ?>/js/otw-slik-sync.js?v=<?= @filemtime(FCPATH . 'js/otw-slik-sync.js') ?: 1 ?>"></script>
     <style>
         html { color-scheme: light !important; }
         .font-mono-code { font-family: 'JetBrains Mono', monospace; }
@@ -158,7 +159,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                     </div>
                 </div>
-                <div class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2"><?= number_format($total_pengajuan ?? 0) ?></div>
+                <div id="ceoStatTotal" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2"><?= number_format($total_pengajuan ?? 0) ?></div>
                 <div class="text-xs text-slate-400 mt-1 flex items-center gap-1.5">
                     <span class="w-1.5 h-1.5 rounded-full bg-slate-300"></span>
                     <span>Total nasabah terdaftar</span>
@@ -177,7 +178,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                     </div>
                 </div>
-                <div class="text-2xl sm:text-3xl font-extrabold text-blue-700 mt-2"><?= number_format($total_menunggu ?? 0) ?></div>
+                <div id="ceoStatMenunggu" class="text-2xl sm:text-3xl font-extrabold text-blue-700 mt-2"><?= number_format($total_menunggu ?? 0) ?></div>
                 <div class="mt-1">
                     <span class="text-xs text-blue-700 font-semibold bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200/60 inline-flex items-center gap-1">Belum diputuskan</span>
                 </div>
@@ -195,7 +196,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                     </div>
                 </div>
-                <div class="text-2xl sm:text-3xl font-extrabold text-emerald-700 mt-2"><?= number_format($total_disetujui ?? 0) ?></div>
+                <div id="ceoStatDisetujui" class="text-2xl sm:text-3xl font-extrabold text-emerald-700 mt-2"><?= number_format($total_disetujui ?? 0) ?></div>
                 <div class="mt-1">
                     <span class="text-xs text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60 inline-flex items-center gap-1">Disetujui komite</span>
                 </div>
@@ -213,7 +214,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
                     </div>
                 </div>
-                <div class="text-2xl sm:text-3xl font-extrabold text-amber-700 mt-2"><?= number_format($total_bersyarat ?? 0) ?></div>
+                <div id="ceoStatBersyarat" class="text-2xl sm:text-3xl font-extrabold text-amber-700 mt-2"><?= number_format($total_bersyarat ?? 0) ?></div>
                 <div class="mt-1">
                     <span class="text-xs text-amber-700 font-semibold bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/60 inline-flex items-center gap-1">Disetujui bersyarat</span>
                 </div>
@@ -231,7 +232,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"></path></svg>
                     </div>
                 </div>
-                <div class="text-2xl sm:text-3xl font-extrabold text-rose-700 mt-2"><?= number_format($total_ditolak ?? 0) ?></div>
+                <div id="ceoStatDitolak" class="text-2xl sm:text-3xl font-extrabold text-rose-700 mt-2"><?= number_format($total_ditolak ?? 0) ?></div>
                 <div class="mt-1">
                     <span class="text-xs text-rose-700 font-semibold bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200/60 inline-flex items-center gap-1">Risiko tidak lolos</span>
                 </div>
@@ -385,6 +386,12 @@
                                                 <svg class="w-3.5 h-3.5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
                                                 <span>Hasil AI</span>
                                             </button>
+                                            <button type="button"
+                                                    onclick="hapusPengajuanCeo(<?= (int)$row['kredit_id'] ?>, '<?= esc($row['nomor_aplikasi']) ?>')"
+                                                    class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition cursor-pointer"
+                                                    title="Hapus Berkas Pengajuan">
+                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                            </button>
                                         </div>
                                     </td>
                                 </tr>
@@ -457,6 +464,12 @@
                                         class="px-3 py-1.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 text-xs font-semibold rounded-md transition shadow-2xs flex items-center gap-1">
                                     <svg class="w-3.5 h-3.5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
                                     <span>Hasil AI</span>
+                                </button>
+                                <button type="button"
+                                        onclick="hapusPengajuanCeo(<?= (int)$row['kredit_id'] ?>, '<?= esc($row['nomor_aplikasi']) ?>')"
+                                        class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md border border-slate-200/70 transition cursor-pointer"
+                                        title="Hapus Berkas Pengajuan">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                                 </button>
                             </div>
                         </div>
@@ -743,6 +756,73 @@
                 iframe.contentWindow.focus();
                 iframe.contentWindow.print();
             }
+        }
+
+        function perbaruiRingkasanDashboardCeo() {
+            const rows = Array.from(document.querySelectorAll('#tabelPengajuan tbody tr[id^="row-kredit-"]'));
+            let menunggu = 0;
+            let disetujui = 0;
+            let bersyarat = 0;
+            let ditolak = 0;
+
+            rows.forEach(function (row) {
+                const st = row.getAttribute('data-status') || '';
+                if (st === 'diajukan' || st === 'menunggu_ceo') {
+                    menunggu++;
+                } else if (st === 'disetujui') {
+                    disetujui++;
+                } else if (st === 'bersyarat') {
+                    bersyarat++;
+                } else if (st === 'ditolak') {
+                    ditolak++;
+                }
+            });
+
+            const fmt = new Intl.NumberFormat('id-ID');
+            const setText = function (id, val) {
+                const el = document.getElementById(id);
+                if (el) el.textContent = fmt.format(val);
+            };
+            setText('ceoStatTotal', rows.length);
+            setText('ceoStatMenunggu', menunggu);
+            setText('ceoStatDisetujui', disetujui);
+            setText('ceoStatBersyarat', bersyarat);
+            setText('ceoStatDitolak', ditolak);
+        }
+
+        function hapusPengajuanCeo(id, nomor) {
+            const tr = document.getElementById(`row-kredit-${id}`);
+            const card = document.getElementById(`card-kredit-${id}`);
+            window.OtwSlikSync.confirmDeletePengajuan({
+                id: id,
+                nomor: nomor,
+                basePath: '<?= rtrim((string)(parse_url(base_url(), PHP_URL_PATH) ?: ''), '/') ?>',
+                endpointPath: '/pengajuan/hapus/' + id,
+                trElement: tr,
+                cardElement: card,
+                onSuccess: function () {
+                    const idx = Array.isArray(pengajuanDataStore)
+                        ? pengajuanDataStore.findIndex(x => String(x.kredit_id) === String(id))
+                        : -1;
+                    if (idx !== -1) {
+                        pengajuanDataStore.splice(idx, 1);
+                    }
+                    if (tr) tr.remove();
+                    if (card) card.remove();
+
+                    const tbody = document.querySelector('#tabelPengajuan tbody');
+                    if (tbody && tbody.querySelectorAll('tr[id^="row-kredit-"]').length === 0) {
+                        tbody.innerHTML = `<tr id="emptyTableRow"><td colspan="8" class="text-center py-12 text-slate-400"><p class="font-semibold text-slate-700 text-xs">Belum ada berkas pengajuan kredit yang masuk.</p><p class="text-[11px] text-slate-400 mt-1">Daftar berkas nasabah yang diinput staf pengusul akan otomatis muncul di sini untuk ditinjau oleh Komite / Direksi.</p></td></tr>`;
+                    }
+                    const mobileBox = document.getElementById('mobileCardsContainer');
+                    if (mobileBox && mobileBox.querySelectorAll('div[id^="card-kredit-"]').length === 0) {
+                        mobileBox.innerHTML = `<div class="p-6 text-center text-slate-400" id="mobileEmptyState"><p class="font-semibold text-slate-700 text-xs">Belum ada berkas pengajuan kredit yang masuk.</p><p class="text-[11px] text-slate-400 mt-1">Daftar berkas nasabah yang diinput staf pengusul akan otomatis muncul di sini.</p></div>`;
+                    }
+
+                    perbaruiRingkasanDashboardCeo();
+                    renderPagination();
+                }
+            });
         }
     </script>
 

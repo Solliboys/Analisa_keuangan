@@ -89,6 +89,13 @@ class Superadmin extends BaseController
             return redirect()->to('/superadmin/simulasi')->with('error', $msg);
         }
 
+        if ($lockMsg = $kreditModel->cekKunciHapusBerkas($kredit, session()->get('jabatan'))) {
+            if ($isAjax) {
+                return $this->response->setStatusCode(403)->setJSON(['status' => 'error', 'message' => $lockMsg]);
+            }
+            return redirect()->to('/superadmin/simulasi')->with('error', $lockMsg);
+        }
+
         $nomorAplikasi = $kredit['nomor_aplikasi'] ?? ('ID #' . $id);
         if (!$kreditModel->hapusDenganRelasi((int)$id)) {
             $msg = 'Gagal menghapus berkas pengajuan beserta data SLIK terkait.';

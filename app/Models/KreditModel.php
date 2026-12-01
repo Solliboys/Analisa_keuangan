@@ -80,6 +80,50 @@ class KreditModel extends Model
     protected $deletedField  = 'deleted_at';
 
     /**
+     * Ambil status keputusan final CEO / Direktur terakhir dari tabel komite.
+     */
+    public function getKeputusanCeoTerakhir(int $kreditId): ?string
+    {
+        if ($kreditId <= 0 || !$this->db->tableExists('komite')) {
+            return null;
+        }
+
+        $komiteModel = new KomiteModel($this->db);
+        $ceoKm = $komiteModel
+            ->where('kredit_id', $kreditId)
+            ->groupStart()
+                ->where('role_approver', 'Direktur Utama / CEO')
+                ->orLike('role_approver', 'CEO')
+                ->orLike('role_approver', 'Direktur')
+            ->groupEnd()
+            ->orderBy('komite_id', 'DESC')
+            ->first();
+
+        return !empty($ceoKm['status_approval']) ? (string) $ceoKm['status_approval'] : null;
+    }
+
+    /**
+     * Cek apakah berkas terkunci (Disetujui / Ditolak) untuk dihapus oleh jabatan tertentu.
+     * Berkas berstatus Disetujui atau Ditolak hanya dapat dihapus oleh akun CEO / Direktur.
+     */
+    public function cekKunciHapusBerkas(array $kredit, ?string $jabatan): ?string
+    {
+        helper('status');
+
+        if (isCeoOrDirekturJabatan($jabatan)) {
+            return null;
+        }
+
+        $ceoDecision = $this->getKeputusanCeoTerakhir((int) ($kredit['kredit_id'] ?? 0));
+        if (!isPengajuanTerkunciUntukPengusul($kredit, $ceoDecision)) {
+            return null;
+        }
+
+        $meta = getStatusPengajuanMeta($ceoDecision ?: $kredit);
+        return 'Pengajuan berstatus ' . $meta['label'] . ' sudah terkunci. Penghapusan berkas final hanya dapat dilakukan melalui akun CEO / Direktur.';
+    }
+
+    /**
      * Soft-delete pengajuan kredit beserta seluruh relasi SLIK, agunan, dan komite
      * dalam satu transaksi agar data terkait tidak tertinggal aktif saat dihapus.
      */

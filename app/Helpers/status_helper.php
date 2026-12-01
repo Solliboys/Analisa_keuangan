@@ -163,3 +163,14 @@ if (!function_exists('isPengajuanTerkunciUntukPengusul')) {
         return in_array($meta['key'], ['disetujui', 'ditolak'], true);
     }
 }
+
+if (!function_exists('isCeoOrDirekturJabatan')) {
+    /**
+     * Mengembalikan true jika jabatan merupakan CEO / Direktur / Direksi.
+     */
+    function isCeoOrDirekturJabatan(?string $jabatan): bool
+    {
+        $role = strtolower(trim((string) $jabatan));
+        return $role !== '' && (strpos($role, 'ceo') !== false || strpos($role, 'direk') !== false);
+    }
+}

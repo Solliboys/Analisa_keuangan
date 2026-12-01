@@ -98,6 +98,15 @@ window.findSlikRowItem = findSlikRowItem;
  * Dialog Pop-up Konfirmasi Kirim Pengajuan SLIK ke Petugas SLIK
  */
 async function konfirmasiKirimPengajuanKePetugasSlik(idxTarget = null) {
+    if (!Array.isArray(window.daftarPermohonanSlikArray) || window.daftarPermohonanSlikArray.length === 0) {
+        const emptyMsg = 'Belum ada subjek permohonan SLIK. Silakan klik "+ Tambah SLIK" terlebih dahulu.';
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({ icon: 'warning', title: 'Daftar SLIK Masih Kosong', text: emptyMsg });
+        } else {
+            alert(emptyMsg);
+        }
+        return;
+    }
     const elNama1 = document.getElementById("nama_debitur");
     const elNama2 = document.getElementById("nama_debitur_tab2");
     const namaDebitur = (elNama1?.value || elNama2?.value || window.NAMA_DEBITUR_VAL || "Debitur").trim().toUpperCase();
@@ -503,11 +512,11 @@ function bukaModalTambahPermohonanSlik(isEdit = false) {
 }
 window.bukaModalTambahPermohonanSlik = bukaModalTambahPermohonanSlik;
 
-function tutupModalTambahPermohonanSlik() {
+function tutupModalTambahPermohonanSlik(skipFlush = false) {
     window.slikEditingIdx = null;
     const modal = document.getElementById('modalTambahPermohonanSlik');
     if (modal) modal.classList.add('hidden');
-    if (typeof flushPendingLiveSlikUpdate === 'function') {
+    if (!skipFlush && typeof flushPendingLiveSlikUpdate === 'function') {
         flushPendingLiveSlikUpdate();
     }
 }
@@ -586,6 +595,8 @@ async function simpanTambahPermohonanSlik() {
     // ---- EDIT MODE: update existing entry ----
     if (isEdit) {
         window.slikEditingIdx = null;
+        _pendingLiveSlikPayload = null;
+        markSlikSubjectsDirty(true);
 
         // Upload new files if any
         const inpFileIdE = document.getElementById('inputSlikFileIdentitas');
@@ -656,9 +667,9 @@ async function simpanTambahPermohonanSlik() {
         if (hiddenInputE) hiddenInputE.value = JSON.stringify(window.daftarPermohonanSlikArray);
         markSlikSubjectsDirty(true);
 
-        tutupModalTambahPermohonanSlik();
+        tutupModalTambahPermohonanSlik(true);
 
-        if (typeof simpanForm === 'function') simpanForm(false, false);
+        if (typeof simpanForm === 'function') await simpanForm(false, false);
         broadcastSlikSyncPing(document.getElementById('kredit_id')?.value || (window.KREDIT_ID_VAL || ''));
         if (typeof Swal !== 'undefined') {
             Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Data permohonan SLIK berhasil diperbarui!', showConfirmButton: false, timer: 2000 });
@@ -674,8 +685,10 @@ async function simpanTambahPermohonanSlik() {
         btnSimpan.innerHTML = '<span class="inline-block animate-spin mr-1">&#9696;</span> Menyimpan...';
     }
 
-    // Tutup modal langsung seketika agar tidak menunggu proses upload
-    tutupModalTambahPermohonanSlik();
+    // Tandai perubahan lokal sebelum tutup modal & upload async agar polling live tidak menimpa
+    _pendingLiveSlikPayload = null;
+    markSlikSubjectsDirty(true);
+    tutupModalTambahPermohonanSlik(true);
 
     let uploadedDocs = { identitas: null, permohonan: null };
 
@@ -731,7 +744,7 @@ async function simpanTambahPermohonanSlik() {
     const bulanList = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
     const d = new Date();
     const tglSekarang = `${d.getDate()} ${bulanList[d.getMonth()]} ${d.getFullYear()}`;
-    const pengusulNama = document.getElementById('cell-pengusul-0')?.innerText.trim() || 'Staff Pengusul Kredit';
+    const pengusulNama = window.USER_NAMA_VAL || document.getElementById('cell-pengusul-0')?.innerText.trim() || 'Staff Pengusul Kredit';
 
     const rowData = {
         index: newIdx,
@@ -761,14 +774,9 @@ async function simpanTambahPermohonanSlik() {
     }
     markSlikSubjectsDirty(true);
 
-    const tbody = document.getElementById('bodySlikIdeb');
-    if (tbody) {
-        const emptyStateSlik = document.getElementById('emptyStateSlik') || document.getElementById('emptySubjekSlikRow');
-        if (emptyStateSlik) emptyStateSlik.remove();
-        tbody.insertAdjacentHTML('beforeend', buildPengusulSlikRowHtml(rowData));
-    }
+    renderTabelPermohonanSlik(window.daftarPermohonanSlikArray);
 
-    tutupModalTambahPermohonanSlik();
+    tutupModalTambahPermohonanSlik(true);
 
     if (btnSimpan) {
         btnSimpan.disabled = false;
@@ -776,10 +784,14 @@ async function simpanTambahPermohonanSlik() {
     }
 
     // Auto Simpan ke Database
+    let saveResult = true;
     if (typeof simpanForm === 'function') {
-        await simpanForm(false, false);
+        saveResult = await simpanForm(false, false);
     }
-    broadcastSlikSyncPing(kid);
+    const savedKid = document.getElementById('kredit_id')?.value || (window.KREDIT_ID_VAL || kid);
+    if (saveResult !== false) {
+        broadcastSlikSyncPing(savedKid);
+    }
 
     const isPetugasSlikWajib = (window.PETUGAS_SLIK_AKTIF === 1 && !window.CAN_EDIT_SLIK);
 
@@ -979,14 +991,23 @@ window.bukaModalEditPermohonanSlik = bukaModalEditPermohonanSlik;
 
 
 // Hapus Baris Permohonan SLIK & Auto Simpan
+let _isDeletingSlikRow = false;
 async function hapusBarisPermohonanSlik(idx) {
-    if (confirm('Apakah Anda yakin ingin menghapus permohonan SLIK ini?')) {
-        const row = document.getElementById('slik-row-' + idx);
-        if (row) row.remove();
+    if (_isDeletingSlikRow) return;
+    if (!confirm('Apakah Anda yakin ingin menghapus permohonan SLIK ini?')) {
+        return;
+    }
 
-        window.daftarPermohonanSlikArray = window.daftarPermohonanSlikArray.filter(r => parseInt(r.index) !== parseInt(idx));
+    _isDeletingSlikRow = true;
+    try {
+        const targetIdx = parseInt(idx, 10);
+        _pendingLiveSlikPayload = null;
+
+        window.daftarPermohonanSlikArray = (Array.isArray(window.daftarPermohonanSlikArray) ? window.daftarPermohonanSlikArray : [])
+            .filter((r, i) => parseInt(r && r.index !== undefined && r.index !== null ? r.index : i, 10) !== targetIdx);
         if (window.slikDokumenUploaded) {
             delete window.slikDokumenUploaded[idx];
+            delete window.slikDokumenUploaded[String(targetIdx)];
         }
 
         const hiddenInput = document.getElementById('hidden_daftar_permohonan_slik');
@@ -994,35 +1015,31 @@ async function hapusBarisPermohonanSlik(idx) {
             hiddenInput.value = JSON.stringify(window.daftarPermohonanSlikArray);
         }
         markSlikSubjectsDirty(true);
-
-        const tbody = document.getElementById('bodySlikIdeb');
-        if (tbody && tbody.querySelectorAll('.slik-row-item').length === 0) {
-            tbody.innerHTML = `
-                <tr id="emptyStateSlik">
-                    <td colspan="11" class="py-10 text-center text-xs text-slate-400 font-medium">
-                        Belum ada permohonan SLIK. Klik <strong>Tambah Pengajuan SLIK</strong> untuk menambah.
-                    </td>
-                </tr>
-            `;
-        }
+        renderTabelPermohonanSlik(window.daftarPermohonanSlikArray);
 
         // Auto Simpan ke Database
+        let saveOk = true;
         if (typeof simpanForm === 'function') {
-            await simpanForm(false, false);
+            const resSave = await simpanForm(false, false);
+            saveOk = (resSave !== false);
         }
         const kidDel = document.getElementById('kredit_id')?.value || (window.KREDIT_ID_VAL || '');
-        broadcastSlikSyncPing(kidDel);
+        if (saveOk && kidDel) {
+            broadcastSlikSyncPing(kidDel, 'delete');
+        }
 
         if (typeof Swal !== 'undefined') {
             Swal.fire({
                 toast: true,
                 position: 'top-end',
-                icon: 'info',
-                title: 'Permohonan SLIK dihapus & perubahan tersimpan',
+                icon: saveOk ? 'info' : 'error',
+                title: saveOk ? 'Permohonan SLIK dihapus & perubahan tersimpan' : 'Gagal menyimpan penghapusan SLIK ke server',
                 showConfirmButton: false,
                 timer: 2000
             });
         }
+    } finally {
+        _isDeletingSlikRow = false;
     }
 }
 window.hapusBarisPermohonanSlik = hapusBarisPermohonanSlik;
@@ -2277,8 +2294,12 @@ document.addEventListener('DOMContentLoaded', function() {
 // ========================================================
 // AUTO-UPDATE DUA ARAH TANPA REFRESH (PENGUSUL <-> PETUGAS SLIK)
 // ========================================================
-function markSlikSubjectsDirty(dirty = true) {
+window._slikMutationSeq = window._slikMutationSeq || 0;
+function markSlikSubjectsDirty(dirty = true, bumpSeq = true) {
     window._slikSubjectsDirty = Boolean(dirty);
+    if (dirty && bumpSeq) {
+        window._slikMutationSeq = (window._slikMutationSeq || 0) + 1;
+    }
     const inp = document.getElementById('slik_subjects_dirty');
     if (inp) inp.value = dirty ? '1' : '0';
 }
@@ -2367,7 +2388,7 @@ function buildPengusulSlikRowHtml(row, isChecked = true) {
     const tanggal = row.tanggal || '';
     const status = row.status || 'Belum Terbit';
     const hasil = row.hasil || 'Menunggu';
-    const pengusul = row.pengusul || 'Staff Pengusul Kredit';
+    const pengusul = row.pengusul || (window.USER_NAMA_VAL || 'Staff Pengusul Kredit');
     const stLow = status.toLowerCase();
     const isTerbit = (stLow === 'telah terbit' || stLow === 'terbit');
     const hasilColor = buildHasilBadgeClass(hasil);
@@ -2612,7 +2633,7 @@ function renderTabelPermohonanSlik(list) {
         if (isVerifPage) {
             tbody.innerHTML = '<tr id="emptySubjekSlikRow"><td colspan="11" class="py-10 px-4 text-center text-xs text-slate-400 italic bg-white"><div class="flex flex-col items-center justify-center gap-1.5"><svg class="w-8 h-8 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg><span class="font-bold text-slate-600">Belum ada subjek SLIK.</span></div></td></tr>';
         } else {
-            tbody.innerHTML = '<tr id="emptyStateSlik"><td colspan="11" class="py-10 text-center text-xs text-slate-400 font-medium">Belum ada permohonan SLIK. Klik <strong>Tambah Pengajuan SLIK</strong> untuk menambah.</td></tr>';
+            tbody.innerHTML = '<tr id="emptyStateSlik"><td colspan="11" class="py-10 text-center text-xs text-slate-400 font-medium">Belum ada permohonan SLIK. Klik <strong>+ Tambah SLIK</strong> untuk menambah.</td></tr>';
         }
     } else {
         tbody.innerHTML = items.map(row => {
@@ -2774,6 +2795,7 @@ async function pollLiveStatusSlik(force = false, opts = {}) {
     if (!kid || kid <= 0 || _isPollingLiveSlik || _liveSlikDeletedHandled) return;
     if (window._slikSubjectsDirty && !force) return;
 
+    const seqAtStart = window._slikMutationSeq || 0;
     _isPollingLiveSlik = true;
     try {
         const rawBase = ((typeof getBaseUrl === 'function') ? getBaseUrl() : (window.BASE_URL || '')).replace(/\/+$/, '');
@@ -2813,6 +2835,9 @@ async function pollLiveStatusSlik(force = false, opts = {}) {
         if (!res.ok) return;
         const payload = await res.json();
         if (!payload || !payload.status) return;
+        if (!opts.afterSave && (window._slikSubjectsDirty || (window._slikMutationSeq || 0) !== seqAtStart)) {
+            return;
+        }
 
         if (!payload.changed) {
             if (payload.version_hash) _lastLiveSlikHash = payload.version_hash;

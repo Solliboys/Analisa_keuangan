@@ -1064,14 +1064,35 @@ class Pengajuan extends BaseController
         // Jika pengusul auto-save dari tab lain (slik_subjects_dirty === '0') dan DB sudah memiliki data, pertahankan snapshot DB agar tidak menimpa update paralel Petugas SLIK.
         $slikDirtyFlag = $input['slik_subjects_dirty'] ?? null;
         $skipStaleSlikOverwrite = ($kreditId && !$isPetugasSlikUser && $slikDirtyFlag === '0' && isset($existing['daftar_permohonan_slik']) && $existing['daftar_permohonan_slik'] !== null && $existing['daftar_permohonan_slik'] !== '');
-        if (!$skipStaleSlikOverwrite && !empty($input['daftar_permohonan_slik'])) {
-            $postSlikList = json_decode($input['daftar_permohonan_slik'], true);
+        if (!$skipStaleSlikOverwrite && array_key_exists('daftar_permohonan_slik', $input) && $input['daftar_permohonan_slik'] !== '') {
+            $postSlikList = json_decode((string)$input['daftar_permohonan_slik'], true);
             if (is_array($postSlikList)) {
                 $dbSlikList = ($kreditId && !empty($existing['daftar_permohonan_slik']))
                     ? (json_decode($existing['daftar_permohonan_slik'], true) ?: [])
                     : [];
-                $mergedSlikList = $this->mergeDaftarPermohonanSlik($postSlikList, is_array($dbSlikList) ? $dbSlikList : [], $lockSlikResultFromPengusul);
+                $allowEmptySlik = ($slikDirtyFlag === '1' || empty($dbSlikList));
+                $mergedSlikList = $this->mergeDaftarPermohonanSlik(
+                    $postSlikList,
+                    is_array($dbSlikList) ? $dbSlikList : [],
+                    $lockSlikResultFromPengusul,
+                    $allowEmptySlik
+                );
                 $dataKredit['daftar_permohonan_slik'] = json_encode(array_values($mergedSlikList));
+
+                if ($slikDirtyFlag === '1' && empty($mergedSlikList)) {
+                    $dbHasPublishedAny = false;
+                    foreach ((is_array($dbSlikList) ? $dbSlikList : []) as $dbRow) {
+                        $dbSt = strtolower(trim((string)($dbRow['status'] ?? '')));
+                        if ($dbSt === 'telah terbit' || $dbSt === 'terbit' || !empty($dbRow['berkas_pdf']) || !empty($dbRow['berkas_txt'])) {
+                            $dbHasPublishedAny = true;
+                            break;
+                        }
+                    }
+                    if (!$lockSlikResultFromPengusul || !$dbHasPublishedAny) {
+                        $dataKredit['status_slik'] = 'Belum Terbit';
+                        $dataKredit['hasil_slik']  = 'Menunggu';
+                    }
+                }
             }
         }
         if (!empty($input['slik_permohonan_nik'])) {
@@ -2450,7 +2471,7 @@ class Pengajuan extends BaseController
             return redirect()->back()->with('error', $msg);
         }
 
-        if ($lockMsg = $this->guardPengusulTerkunci($kredit)) {
+        if ($lockMsg = $this->kreditModel->cekKunciHapusBerkas($kredit, $userRole)) {
             if ($isAjax) {
                 return $this->response->setStatusCode(403)->setJSON(['status' => 'error', 'message' => $lockMsg]);
             }
@@ -3038,11 +3059,11 @@ class Pengajuan extends BaseController
     /**
      * Gabungkan daftar_permohonan_slik dari client dengan data DB tanpa menghilangkan hasil terbit Petugas SLIK
      */
-    private function mergeDaftarPermohonanSlik(array $postList, array $dbList, bool $preservePublishedFromDb = true): array
+    private function mergeDaftarPermohonanSlik(array $postList, array $dbList, bool $preservePublishedFromDb = true, bool $allowEmpty = false): array
     {
         $normDb = $this->normalizeDaftarPermohonanSlik($dbList);
         if (empty($postList)) {
-            return $normDb;
+            return $allowEmpty ? [] : $normDb;
         }
         $normPost = $this->normalizeDaftarPermohonanSlik($postList);
         if (!$preservePublishedFromDb || empty($normDb)) {
@@ -3921,18 +3942,27 @@ class Pengajuan extends BaseController
                 $dbList = $decodedDb;
             }
         }
+        $hasPostListKey = false;
         $postList = [];
         $daftarPermohonanPost = $this->request->getPost('daftar_permohonan_slik');
-        if (!empty($daftarPermohonanPost)) {
-            $decodedPost = json_decode($daftarPermohonanPost, true);
+        if ($daftarPermohonanPost !== null && $daftarPermohonanPost !== '') {
+            $decodedPost = json_decode((string)$daftarPermohonanPost, true);
             if (is_array($decodedPost)) {
+                $hasPostListKey = true;
                 $postList = $decodedPost;
             }
         }
 
-        $daftarPermohonan = !empty($postList)
-            ? $this->mergeDaftarPermohonanSlik($postList, $dbList, true)
+        $daftarPermohonan = $hasPostListKey
+            ? $this->mergeDaftarPermohonanSlik($postList, $dbList, true, true)
             : $this->normalizeDaftarPermohonanSlik($dbList);
+
+        if (empty($daftarPermohonan)) {
+            return $this->response->setJSON([
+                'status'  => false,
+                'message' => 'Belum ada subjek permohonan SLIK. Silakan klik "+ Tambah SLIK" terlebih dahulu.'
+            ]);
+        }
 
         // Update status hanya untuk permohonan yang belum terbit
         if (!empty($daftarPermohonan)) {
@@ -4310,24 +4340,7 @@ class Pengajuan extends BaseController
         $statusSlikVal = !empty($kredit['status_slik']) ? (string)$kredit['status_slik'] : 'Belum Terbit';
         $hasilSlikVal  = !empty($kredit['hasil_slik']) ? (string)$kredit['hasil_slik'] : 'Menunggu';
 
-        // Inisialisasi fallback subjek utama hanya bila daftar_permohonan_slik belum pernah dibuat di DB
-        if (empty($daftarSlik) && ($rawDaftar === null || $rawDaftar === '')) {
-            $noReffDefault = $kid . '/BPR-SA/IDEB/' . date('Y', $tglTs) . '|01|' . ($isBu ? 'B' : 'I') . '|' . ($noIdVal ?: '-');
-            $daftarSlik[] = [
-                'index'           => 0,
-                'nama'            => $namaDebiturVal,
-                'no_id'           => $noIdVal ?: '-',
-                'keterkaitan'     => $isBu ? 'Badan Usaha' : 'Pemohon',
-                'no_reff'         => $noReffDefault,
-                'tanggal'         => date('d M Y', $tglTs),
-                'status'          => ($statusSlikVal === 'Terbit') ? 'Telah Terbit' : 'Menunggu Pengecekan',
-                'hasil'           => $hasilSlikVal ?: 'Menunggu',
-                'pengusul'        => !empty($kredit['slik_verified_by']) ? $kredit['slik_verified_by'] : 'Staff Pengusul Kredit',
-                'file_identitas'  => null,
-                'file_permohonan' => null,
-            ];
-        }
-
+        // Jangan auto-generate subjek fallback; subjek SLIK hanya berasal dari entri "+ Tambah SLIK"
         $daftarSlik = $this->normalizeDaftarPermohonanSlik($daftarSlik);
 
         $buildStreamUrl = static function (string $relOrUrl) use ($kid): string {

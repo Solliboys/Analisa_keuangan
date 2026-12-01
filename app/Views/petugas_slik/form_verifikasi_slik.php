@@ -119,36 +119,13 @@
     $berkasTxtVal = $kredit['berkas_slik_txt'] ?? '';
 
     // Daftar Permohonan Subjek SLIK (Badan Usaha, Direktur, Pasangan, Penjamin, dll.)
+    // Subjek hanya terisi setelah Pengusul menambahkan melalui "+ Tambah SLIK"
     $daftarPermohonanSlik = [];
     if (!empty($kredit['daftar_permohonan_slik'])) {
         $decodedPermohonan = json_decode($kredit['daftar_permohonan_slik'], true);
         if (is_array($decodedPermohonan) && !empty($decodedPermohonan)) {
             $daftarPermohonanSlik = $decodedPermohonan;
         }
-    }
-    // Inisialisasi default hanya jika field belum pernah ada di database (null atau string kosong)
-    // Jika nilainya adalah '[]' (array kosong hasil penghapusan subjek), JANGAN auto-generate kembali!
-    if (empty($daftarPermohonanSlik) && (!isset($kredit['daftar_permohonan_slik']) || $kredit['daftar_permohonan_slik'] === null || $kredit['daftar_permohonan_slik'] === '')) {
-        $isBadanUsaha = (isset($kredit['jenis_debitur']) && (stripos($kredit['jenis_debitur'], 'badan') !== false || stripos($kredit['jenis_debitur'], 'pt') !== false || stripos($kredit['jenis_debitur'], 'cv') !== false));
-        $daftarPermohonanSlik[] = [
-            'index'        => 0,
-            'nama'         => $namaDebiturVal,
-            'no_id'        => $nikVal,
-            'keterkaitan'  => $isBadanUsaha ? 'Badan Usaha' : 'Pemohon',
-            'no_reff'      => $no_reff_slik ?? '-',
-            'tanggal'      => !empty($kredit['created_at']) ? date('d M Y', strtotime($kredit['created_at'])) : date('d M Y'),
-            'status'       => ($kredit['status_slik'] ?? '') === 'Terbit' ? 'Telah Terbit' : 'Menunggu Pengecekan',
-            'hasil'        => $kredit['hasil_slik'] ?? 'Menunggu',
-            'tempat_lahir' => $tempatLahirVal,
-            'tgl_lahir'    => $tglLahirVal,
-            'ibu_kandung'  => $ibuKandungVal,
-            'pengusul'     => $kredit['slik_verified_by'] ?? 'Staff Pengusul Kredit',
-            'file_identitas' => !empty($ktp_dokumen) ? [
-                'name' => $ktp_dokumen['nama_dokumen'] ?? 'KTP Debitur',
-                'url'  => base_url($ktp_dokumen['file_path'])
-            ] : null,
-            'file_permohonan' => null
-        ];
     }
     // Pastikan setiap baris permohonan SLIK memiliki key 'index' numerik unik agar sinkron di semua tampilan
     $usedSlikIndices = [];

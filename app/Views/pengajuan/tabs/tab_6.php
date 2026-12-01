@@ -29,13 +29,13 @@ $entitas = $isBadanUsaha ? 'B' : 'I';
 $noReffSlik = $baseReff . '|' . $kodeUrut . '|' . $entitas . '|' . ($noIdVal ?: '-');
 
 $statusSlikVal = !empty($kredit['status_slik']) ? $kredit['status_slik'] : 'Belum Terbit';
-$hasilSlikVal = !empty($kredit['hasil_slik']) ? $kredit['hasil_slik'] : 'Lancar';
+$hasilSlikVal = !empty($kredit['hasil_slik']) ? $kredit['hasil_slik'] : 'Menunggu';
 $ringkasanSlikVal = $kredit['ringkasan_slik'] ?? '';
 $berkasSlikPdfVal = $kredit['berkas_slik_pdf'] ?? '';
 $berkasSlikTxtVal = $kredit['berkas_slik_txt'] ?? '';
 $pengusulVal = !empty($kredit['slik_verified_by']) ? $kredit['slik_verified_by'] : (session()->get('nama_lengkap') ?: 'Staff Pengusul Kredit');
 
-// Daftar Permohonan SLIK Tersimpan
+// Daftar Permohonan SLIK Tersimpan (subjek hanya ditambahkan melalui "+ Tambah SLIK")
 $daftarPermohonanSlik = [];
 $daftarPermohonanSlikDocs = [];
 if (!empty($kredit['daftar_permohonan_slik'])) {
@@ -43,24 +43,6 @@ if (!empty($kredit['daftar_permohonan_slik'])) {
     if (is_array($decodedSlik)) {
         $daftarPermohonanSlik = $decodedSlik;
     }
-}
-// Inisialisasi subjek utama hanya jika permohonan SLIK belum pernah diinisialisasi di database
-if (empty($daftarPermohonanSlik) && (!isset($kredit['daftar_permohonan_slik']) || $kredit['daftar_permohonan_slik'] === null || $kredit['daftar_permohonan_slik'] === '')) {
-    $isBadanUsaha = (isset($kredit['jenis_debitur']) && (stripos($kredit['jenis_debitur'], 'badan') !== false || stripos($kredit['jenis_debitur'], 'pt') !== false || stripos($kredit['jenis_debitur'], 'cv') !== false));
-    $namaUtama = $namaDebiturVal ?: ($kredit['nama_usaha'] ?? 'Debitur Utama');
-    $daftarPermohonanSlik[] = [
-        'index'        => 0,
-        'nama'         => $namaUtama,
-        'no_id'        => $noIdVal ?: '-',
-        'keterkaitan'  => $isBadanUsaha ? 'Badan Usaha' : 'Pemohon',
-        'no_reff'      => $noReffSlik ?? '-',
-        'tanggal'      => !empty($kredit['created_at']) ? date('d M Y', strtotime($kredit['created_at'])) : date('d M Y'),
-        'status'       => ($statusSlikVal === 'Terbit') ? 'Telah Terbit' : 'Menunggu Pengecekan',
-        'hasil'        => $hasilSlikVal ?: 'Menunggu',
-        'pengusul'     => $pengusulVal,
-        'file_identitas' => null,
-        'file_permohonan' => null
-    ];
 }
 // Pastikan setiap baris permohonan SLIK memiliki key 'index' numerik unik agar sinkron
 $usedSlikIndices = [];
@@ -356,7 +338,7 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
                 <?php if (empty($daftarPermohonanSlik)): ?>
                     <tr id="emptyStateSlik">
                         <td colspan="11" class="py-10 text-center text-xs text-slate-400 font-medium">
-                            Belum ada permohonan SLIK. Klik <strong>Tambah Pengajuan SLIK</strong> untuk menambah.
+                            Belum ada permohonan SLIK. Klik <strong>+ Tambah SLIK</strong> untuk menambah.
                         </td>
                     </tr>
                 <?php else: ?>
@@ -939,6 +921,7 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
                     <select id="inputSlikKeterkaitan" class="w-full text-xs sm:text-sm border border-slate-300 rounded-lg px-3.5 py-2.5 pr-8 bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none transition cursor-pointer appearance-none">
                         <option value="" disabled selected>Pilih Keterkaitan</option>
                         <option value="Pemohon">Pemohon / Debitur Utama</option>
+                        <option value="Badan Usaha">Badan Usaha / Perusahaan</option>
                         <option value="Pasangan">Pasangan</option>
                         <option value="Penjamin">Penjamin</option>
                         <option value="Pengurus / Direksi">Pengurus / Direksi</option>
@@ -1008,6 +991,7 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
     window.CAN_EDIT_SLIK = <?= $canEditSlik ? 'true' : 'false' ?>;
     window.PETUGAS_SLIK_AKTIF = <?= $petugasSlikAktif ?>;
     window.USER_ROLE = '<?= esc(strtolower(session()->get('jabatan') ?? 'pengusul')) ?>';
+    window.USER_NAMA_VAL = '<?= esc(session()->get('nama_lengkap') ?: 'Staff Pengusul Kredit') ?>';
     window.KREDIT_ID_VAL = '<?= (int)$kreditIdVal > 0 && !empty($kredit['kredit_id']) ? (int)$kredit['kredit_id'] : '' ?>';
     window.TGL_TAHUN_VAL = '<?= date("Y", $tglTimestamp) ?>';
     window.NAMA_DEBITUR_VAL = '<?= esc($namaDebiturVal) ?>';

@@ -6427,6 +6427,8 @@ async function simpanForm(isComplete = false, showNotification = true, isManualD
     const ind = document.getElementById('saveStatusIndicator');
     if (ind) ind.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span> Menyimpan data...';
 
+    const slikSeqAtStart = window._slikMutationSeq || 0;
+
     try {
         const res = await fetch(getBaseUrl() + '/pengajuan/simpan', {
             method: 'POST',
@@ -6451,14 +6453,16 @@ async function simpanForm(isComplete = false, showNotification = true, isManualD
 
                 sessionStorage.setItem('active_pengajuan_tab_' + data.kredit_id, currentTab);
             }
-            const slikDirtyInp = document.getElementById('slik_subjects_dirty');
-            if (slikDirtyInp) slikDirtyInp.value = '0';
-            window._slikSubjectsDirty = false;
-            if (typeof window.broadcastSlikSyncPing === 'function') {
-                window.broadcastSlikSyncPing(data.kredit_id || document.getElementById('kredit_id')?.value || '');
-            }
-            if (typeof window.pollLiveStatusSlik === 'function') {
-                window.pollLiveStatusSlik(true, { suppressToast: true });
+            if ((window._slikMutationSeq || 0) === slikSeqAtStart) {
+                const slikDirtyInp = document.getElementById('slik_subjects_dirty');
+                if (slikDirtyInp) slikDirtyInp.value = '0';
+                window._slikSubjectsDirty = false;
+                if (typeof window.broadcastSlikSyncPing === 'function') {
+                    window.broadcastSlikSyncPing(data.kredit_id || document.getElementById('kredit_id')?.value || '');
+                }
+                if (typeof window.pollLiveStatusSlik === 'function') {
+                    window.pollLiveStatusSlik(true, { suppressToast: true, afterSave: true });
+                }
             }
             if (ind) ind.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span> Otomatis tersimpan';
 

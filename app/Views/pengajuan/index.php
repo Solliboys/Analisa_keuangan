@@ -346,11 +346,16 @@
                                             <?php 
                                                 $roleUser = strtolower(session()->get('jabatan') ?? '');
                                                 $currentUserId = (int)session()->get('user_id');
-                                                $isExecutiveOrAdmin = ($roleUser === 'superadmin' || strpos($roleUser, 'ceo') !== false || strpos($roleUser, 'direk') !== false);
+                                                $isCeoOrDirektur = isCeoOrDirekturJabatan($roleUser);
+                                                $isExecutiveOrAdmin = ($roleUser === 'superadmin' || $roleUser === 'admin' || $isCeoOrDirektur);
                                                 $isPengusulOwner = (strpos($roleUser, 'pengusul') !== false || strpos($roleUser, 'ao') !== false) && (!empty($row['user_id']) ? (int)$row['user_id'] === $currentUserId : true);
                                                 $isSlikUser = (strpos($roleUser, 'slik') !== false);
-                                                $isLockedForPengusul = !$isExecutiveOrAdmin && (strpos($roleUser, 'review') === false) && isPengajuanTerkunciUntukPengusul($row);
-                                                $canDeleteRow = $isExecutiveOrAdmin || ($isPengusulOwner && !$isLockedForPengusul);
+                                                $isLockedFinal = isPengajuanTerkunciUntukPengusul($row);
+                                                $isLockedForPengusul = !$isExecutiveOrAdmin && (strpos($roleUser, 'review') === false) && $isLockedFinal;
+                                                // Berkas final (Disetujui / Ditolak) hanya boleh dihapus melalui akun CEO / Direktur
+                                                $canDeleteRow = $isLockedFinal
+                                                    ? $isCeoOrDirektur
+                                                    : ($isExecutiveOrAdmin || $isPengusulOwner);
                                             ?>
 
                                             <?php if ($isSlikUser): ?>
