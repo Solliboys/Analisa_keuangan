@@ -1829,6 +1829,12 @@ class Pengajuan extends BaseController
             }
         }
 
+        $utangDagang = $this->cleanNumber($input['keu_neraca_utang_dagang'] ?? ($input['utang_dagang'] ?? ($input['neraca_utang_usaha'] ?? 0)));
+        $utangBankInput = $this->cleanNumber($input['keu_neraca_utang_bank'] ?? ($input['neraca_utang_bank_lancar'] ?? 0));
+        $utangBank = $utangBankInput > 0 ? $utangBankInput : $totOutSlik;
+        $utangKoperasi = $this->cleanNumber($input['keu_neraca_utang_koperasi'] ?? 0);
+        $utangLain = $this->cleanNumber($input['keu_neraca_utang_lain'] ?? 0);
+
         $subtotalUtangDinamis = 0;
         $subtotalAngsuranDinamis = 0;
         $hasSlikInUtangPost = false;
@@ -1845,11 +1851,6 @@ class Pengajuan extends BaseController
             $totalUtangRiil = $hasSlikInUtangPost ? $subtotalUtangDinamis : ($totOutSlik + $subtotalUtangDinamis);
             $totAngsSlik    = $hasSlikInUtangPost ? $subtotalAngsuranDinamis : ($totAngsSlik + $subtotalAngsuranDinamis);
         } else {
-            $utangDagang = $this->cleanNumber($input['keu_neraca_utang_dagang'] ?? ($input['utang_dagang'] ?? ($input['neraca_utang_usaha'] ?? 0)));
-            $utangBankInput = $this->cleanNumber($input['keu_neraca_utang_bank'] ?? ($input['neraca_utang_bank_lancar'] ?? 0));
-            $utangBank = $utangBankInput > 0 ? $utangBankInput : $totOutSlik;
-            $utangKoperasi = $this->cleanNumber($input['keu_neraca_utang_koperasi'] ?? 0);
-            $utangLain = $this->cleanNumber($input['keu_neraca_utang_lain'] ?? 0);
             $totalUtangRiil = $utangBank + $utangDagang + $utangKoperasi + $utangLain;
         }
         $kekayaanBersih = max(0, $totalHartaEligible - $totalUtangRiil);
