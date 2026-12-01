@@ -5600,11 +5600,20 @@ class Pengajuan extends BaseController
 
         $namaDebitur = $kredit['nama_debitur'] ?? 'Debitur';
         $safeName    = preg_replace('/[^a-zA-Z0-9_-]/', '_', $namaDebitur);
-        $filename    = 'Laporan_Konsolidasi_' . $safeName . '_' . date('Ymd') . '.pdf';
+        $prefixMap   = [
+            'semua' => 'Laporan_Lengkap_',
+            'lr'    => 'Laporan_Data_Keuangan_',
+            'nr'    => 'Laporan_Neraca_',
+            'ak'    => 'Laporan_Arus_Kas_',
+        ];
+        $prefix      = $prefixMap[$tipeTarget] ?? 'Laporan_Konsolidasi_';
+        $filename    = $prefix . $safeName . '_' . date('Ymd') . '.pdf';
 
         return $this->response
             ->setHeader('Content-Type', 'application/pdf')
             ->setHeader('Content-Disposition', 'attachment; filename="' . $filename . '"')
+            ->setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+            ->setHeader('Pragma', 'no-cache')
             ->setHeader('Content-Length', (string)strlen($pdfContent))
             ->setBody($pdfContent);
     }
@@ -5646,7 +5655,7 @@ class Pengajuan extends BaseController
         $safeName = preg_replace('/[^a-zA-Z0-9_-]/', '_', $namaDebitur);
         $filename = 'Laporan_Konsolidasi_' . $safeName . '_' . date('Ymd') . '.xls';
 
-        return view('pengajuan/unduh_laporan_excel', [
+        $html = view('pengajuan/unduh_laporan_excel', [
             'kredit'       => $kredit,
             'hasil'        => $hasil,
             'filename'     => $filename,
@@ -5657,5 +5666,12 @@ class Pengajuan extends BaseController
             'dataAnalisa'  => $dataAnalisa,
             'dataKeuangan' => $dataKeuangan,
         ]);
+
+        return $this->response
+            ->setHeader('Content-Type', 'application/vnd.ms-excel; charset=UTF-8')
+            ->setHeader('Content-Disposition', 'attachment; filename="' . $filename . '"')
+            ->setHeader('Cache-Control', 'max-age=0')
+            ->setHeader('Pragma', 'no-cache')
+            ->setBody($html);
     }
 }

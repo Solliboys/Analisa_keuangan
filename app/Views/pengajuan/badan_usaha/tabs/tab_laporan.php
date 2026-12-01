@@ -657,6 +657,21 @@ function showPopupSumberData(bagian, tipe, rumus) {
 window.showPopupSumberData = showPopupSumberData;
 
 // ============================================================
+// HELPER DOWNLOAD FILE LANGSUNG (PDF / EXCEL)
+// ============================================================
+function triggerDirectDownload(url) {
+    const a = document.createElement('a');
+    a.href = url;
+    a.setAttribute('download', '');
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+        if (a.parentNode) a.parentNode.removeChild(a);
+    }, 1000);
+}
+
+// ============================================================
 // UNDUH LAPORAN KE PDF (CETAK/SAVE AS PDF)
 // ============================================================
 async function unduhLaporanPDF(target) {
@@ -665,6 +680,10 @@ async function unduhLaporanPDF(target) {
     if (menu) menu.classList.add('hidden');
     const chevron = document.getElementById('chevronUnduh');
     if (chevron) chevron.style.transform = '';
+
+    if (typeof showToast === 'function') {
+        showToast('Menyiapkan dokumen PDF untuk diunduh...', 'info');
+    }
 
     // Auto-save form jika fungsi simpanForm tersedia agar perubahan terbaru di layar tersimpan ke DB
     if (typeof simpanForm === 'function') {
@@ -675,11 +694,12 @@ async function unduhLaporanPDF(target) {
         }
     }
 
-    const kreditId = document.getElementById('kredit_id')?.value 
-                  || document.querySelector('[name="kredit_id"]')?.value 
-                  || currentKreditId;
-    if (kreditId) {
-        window.location.href = baseUrl + 'pengajuan/unduh-laporan-pdf/' + kreditId + '?tipe=' + encodeURIComponent(target);
+    const kreditIdRaw = document.getElementById('kredit_id')?.value 
+                     || document.querySelector('[name="kredit_id"]')?.value 
+                     || currentKreditId;
+    const kreditId = String(kreditIdRaw || '').trim();
+    if (/^\d+$/.test(kreditId)) {
+        triggerDirectDownload(baseUrl + 'pengajuan/unduh-laporan-pdf/' + kreditId + '?tipe=' + encodeURIComponent(target || 'semua'));
         return;
     }
 
@@ -1296,7 +1316,7 @@ async function unduhLaporanPDF(target) {
 }
 
 // ============================================================
-// UNDUH LAPORAN KE EXCEL (XLSX FORMAT)
+// UNDUH LAPORAN KE EXCEL (XLS FORMAT)
 // ============================================================
 async function unduhLaporanExcel() {
     // Tutup dropdown
@@ -1304,6 +1324,10 @@ async function unduhLaporanExcel() {
     if (menu) menu.classList.add('hidden');
     const chevron = document.getElementById('chevronUnduh');
     if (chevron) chevron.style.transform = '';
+
+    if (typeof showToast === 'function') {
+        showToast('Menyiapkan dokumen Excel untuk diunduh...', 'info');
+    }
 
     // Auto-save form jika fungsi simpanForm tersedia agar perubahan terbaru di layar tersimpan ke DB
     if (typeof simpanForm === 'function') {
@@ -1314,11 +1338,12 @@ async function unduhLaporanExcel() {
         }
     }
 
-    const kreditId = document.getElementById('kredit_id')?.value 
-                  || document.querySelector('[name="kredit_id"]')?.value 
-                  || currentKreditId;
-    if (kreditId) {
-        window.location.href = baseUrl + 'pengajuan/unduh-laporan-excel/' + kreditId;
+    const kreditIdRaw = document.getElementById('kredit_id')?.value 
+                     || document.querySelector('[name="kredit_id"]')?.value 
+                     || currentKreditId;
+    const kreditId = String(kreditIdRaw || '').trim();
+    if (/^\d+$/.test(kreditId)) {
+        triggerDirectDownload(baseUrl + 'pengajuan/unduh-laporan-excel/' + kreditId);
         return;
     }
 
@@ -1443,6 +1468,10 @@ async function unduhLaporanExcel() {
     link.click();
     document.body.removeChild(link);
 }
+window.toggleDropdownUnduh = toggleDropdownUnduh;
+window.unduhLaporanPDF = unduhLaporanPDF;
+window.unduhLaporanExcel = unduhLaporanExcel;
+window.triggerDirectDownload = triggerDirectDownload;
 
 // ============================================================
 // POPULATE DATA KE DOM SECARA READ-ONLY
