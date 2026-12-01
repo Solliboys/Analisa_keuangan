@@ -171,15 +171,25 @@ $listJaminan = $refByJenis['kre_jaminan'] ?? [];
                                 </div>
 
                                 <!-- Nama Debitur / Badan Usaha -->
+                                <?php $lockNamaDebitur = ($isEditMode && !empty($kredit['nama_debitur'])); ?>
                                 <div>
-                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                                        <svg class="w-3.5 h-3.5 <?= $isBu ? 'text-indigo-600' : 'text-blue-600' ?>" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
-                                        <?= $isBu ? 'Nama Badan Usaha / Perusahaan (PT / CV / Koperasi)' : 'Nama Debitur (Sesuai KTP)' ?> <span class="text-rose-500 font-extrabold">*</span>
+                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-2 flex items-center justify-between">
+                                        <span class="flex items-center gap-1.5">
+                                            <svg class="w-3.5 h-3.5 <?= $isBu ? 'text-indigo-600' : 'text-blue-600' ?>" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
+                                            <?= $isBu ? 'Nama Badan Usaha / Perusahaan (PT / CV / Koperasi)' : 'Nama Debitur (Sesuai KTP)' ?> <span class="text-rose-500 font-extrabold">*</span>
+                                        </span>
+                                        <?php if ($lockNamaDebitur): ?>
+                                        <span class="text-[10px] font-semibold text-slate-400 flex items-center gap-1 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
+                                            <svg class="w-3 h-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                                            Terkunci
+                                        </span>
+                                        <?php endif; ?>
                                     </label>
                                     <input type="text" name="nama_debitur" id="nama_debitur" 
                                            value="<?= esc($kredit['nama_debitur'] ?? '') ?>" 
                                            placeholder="<?= $isBu ? 'Contoh: PT Sumber Pangan Makmur Abadi' : 'Nama lengkap sesuai KTP' ?>"
-                                           class="w-full text-sm font-semibold text-slate-800 border border-slate-200 rounded-xl px-3.5 py-2.5 bg-slate-50/50 hover:bg-white focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition shadow-2xs"
+                                           <?= $lockNamaDebitur ? 'readonly tabindex="-1"' : '' ?>
+                                           class="w-full text-sm font-semibold border border-slate-200 rounded-xl px-3.5 py-2.5 transition shadow-2xs <?= $lockNamaDebitur ? 'text-slate-600 bg-slate-100/90 cursor-not-allowed focus:outline-none' : 'text-slate-800 bg-slate-50/50 hover:bg-white focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100' ?>"
                                            oninput="if(typeof syncNamaDebitur === 'function'){ syncNamaDebitur(this.value); } else { const e2=document.getElementById('nama_debitur_tab2'); if(e2) e2.value=this.value; const eBu=document.getElementById('nama_usaha_bu'); if(eBu) eBu.value=this.value; }">
                                 </div>
 

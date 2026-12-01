@@ -38,20 +38,32 @@
         $valAlamatKtp = trim($kredit['alamat_ktp'] ?? '');
         $valAlamatDomisili = trim($kredit['alamat_domisili'] ?? '');
         $isDomisiliBeda = (!empty($valAlamatDomisili) && $valAlamatDomisili !== $valAlamatKtp);
+        $isEditModeTab2 = !empty($kredit['kredit_id']) || !empty($kredit_id);
+        $lockNamaTab2   = ($isEditModeTab2 && !empty($kredit['nama_debitur']));
+        $lockTglLahir   = ($isEditModeTab2 && !empty($valTanggalLahir));
         ?>
 
         <!-- Grid Form Fields 2 Kolom Simetris -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
             <!-- Nama Lengkap Sesuai KTP -->
             <div>
-                <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                    <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
-                    Nama Lengkap (Sesuai KTP) <span class="text-rose-500 font-extrabold">*</span>
+                <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-2 flex items-center justify-between">
+                    <span class="flex items-center gap-1.5">
+                        <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
+                        Nama Lengkap (Sesuai KTP) <span class="text-rose-500 font-extrabold">*</span>
+                    </span>
+                    <?php if ($lockNamaTab2): ?>
+                    <span class="text-[10px] font-semibold text-slate-400 flex items-center gap-1 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
+                        <svg class="w-3 h-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                        Terkunci
+                    </span>
+                    <?php endif; ?>
                 </label>
                 <input type="text" name="nama_debitur" id="nama_debitur_tab2" 
                        value="<?= esc($kredit['nama_debitur'] ?? '') ?>" 
                        placeholder="Nama lengkap tanpa gelar singkatan"
-                       class="w-full text-sm font-semibold text-slate-800 border border-slate-200 rounded-xl px-3.5 py-2.5 bg-slate-50/50 hover:bg-white focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition shadow-2xs"
+                       <?= $lockNamaTab2 ? 'readonly tabindex="-1"' : '' ?>
+                       class="w-full text-sm font-semibold border border-slate-200 rounded-xl px-3.5 py-2.5 transition shadow-2xs <?= $lockNamaTab2 ? 'text-slate-600 bg-slate-100/90 cursor-not-allowed focus:outline-none' : 'text-slate-800 bg-slate-50/50 hover:bg-white focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100' ?>"
                        oninput="if(typeof syncNamaDebitur === 'function'){ syncNamaDebitur(this.value); } else { const e1=document.getElementById('nama_debitur'); if(e1) e1.value=this.value; }">
             </div>
 
@@ -83,13 +95,22 @@
 
             <!-- Tanggal Lahir -->
             <div>
-                <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                    <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-                    Tanggal Lahir
+                <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-2 flex items-center justify-between">
+                    <span class="flex items-center gap-1.5">
+                        <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                        Tanggal Lahir
+                    </span>
+                    <?php if ($lockTglLahir): ?>
+                    <span class="text-[10px] font-semibold text-slate-400 flex items-center gap-1 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
+                        <svg class="w-3 h-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                        Terkunci
+                    </span>
+                    <?php endif; ?>
                 </label>
                 <input type="date" name="tanggal_lahir" id="tanggal_lahir" 
                        value="<?= esc($valTanggalLahir) ?>" 
-                       class="w-full text-sm font-semibold text-slate-800 border border-slate-200 rounded-xl px-3.5 py-2.5 bg-slate-50/50 hover:bg-white focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition shadow-2xs">
+                       <?= $lockTglLahir ? 'readonly tabindex="-1" onkeydown="return false"' : '' ?>
+                       class="w-full text-sm font-semibold border border-slate-200 rounded-xl px-3.5 py-2.5 transition shadow-2xs <?= $lockTglLahir ? 'text-slate-600 bg-slate-100/90 cursor-not-allowed pointer-events-none focus:outline-none' : 'text-slate-800 bg-slate-50/50 hover:bg-white focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100' ?>">
             </div>
 
             <!-- Alamat KTP Lengkap -->
