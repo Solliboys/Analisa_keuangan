@@ -1860,16 +1860,11 @@ function hitungRataRataRekening() {
         totalPerluVerifikasi,
         countPerluVerifikasi,
         gajiPayrollBulan,
-        groups,
-        rowSummaries,
-        hasMergedSameAccount,
-        hasDuplicatePeriod
+        rowSummaries
     } = summary;
 
     let totalKreditAll = 0;
     let totalDebitAll = 0;
-    const groupByKey = new Map(groups.map(g => [g.accountKey, g]));
-
     rowSummaries.forEach(rs => {
         totalKreditAll += rs.totalKredit;
         totalDebitAll += rs.totalDebit;
@@ -1880,26 +1875,6 @@ function hitungRataRataRekening() {
             valEl.innerText = formatRupiahString(displayNom);
         } else if (cellAvg) {
             cellAvg.innerText = formatRupiahString(displayNom);
-        }
-
-        if (!isBU) {
-            const badgeEl = rs.item.querySelector('.rek-klasifikasi-badge');
-            if (badgeEl) {
-                if (rs.avgKreditKotor > rs.avgPendDiakui) {
-                    badgeEl.innerHTML = `<span class="text-slate-400 font-medium">Kotor: ${formatRupiahString(rs.avgKreditKotor)}</span>`;
-                } else {
-                    badgeEl.innerHTML = '';
-                }
-            }
-            const grpBadgeEl = rs.item.querySelector('.rek-group-badge');
-            const grp = groupByKey.get(rs.accountKey);
-            if (grpBadgeEl && grp) {
-                if (grp.rows.length > 1) {
-                    grpBadgeEl.innerHTML = `<span class="inline-block px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">Rekening sama • ${grp.totalBulan} Bln (${formatRupiahString(grp.avgPendDiakui)}/bln)</span>`;
-                } else {
-                    grpBadgeEl.innerHTML = '';
-                }
-            }
         }
     });
 
@@ -2101,8 +2076,8 @@ function updateBannerSumberPendapatanPR() {
     }
     if (descEl) {
         descEl.innerText = isKaryawan
-            ? 'Otomatis menampilkan rata-rata keuangan per bulan (Pendapatan Diakui / Bln hasil analisa rekening koran). Mutasi non-pendapatan tidak ikut dihitung; rincian Gaji Pokok + Tunjangan dapat disesuaikan.'
-            : 'Otomatis menampilkan rata-rata keuangan per bulan (Pendapatan Diakui / Bln hasil analisa rekening koran, mengecualikan transfer sendiri, pinjaman & non-pendapatan).';
+            ? 'Otomatis menampilkan rata-rata keuangan per bulan (Pendapatan Perbulan hasil analisa rekening koran). Mutasi non-pendapatan tidak ikut dihitung; rincian Gaji Pokok + Tunjangan dapat disesuaikan.'
+            : 'Otomatis menampilkan rata-rata keuangan per bulan (Pendapatan Perbulan hasil analisa rekening koran, mengecualikan transfer sendiri, pinjaman & non-pendapatan).';
     }
 
     const payrollVal = parseNominal(window.GAJI_PAYROLL_TERDETEKSI || 0);
@@ -3268,7 +3243,6 @@ function tambahDataRekeningKeTabelLangsung(d, filePath, fileName, fileUrl) {
             </td>
             <td class="py-3 px-3 text-right font-extrabold text-blue-800 bg-blue-50/30 whitespace-nowrap rek-avg-kredit">
                 <div class="rek-avg-val">${formatRupiahString(isBU ? avgKreditNum : avgDiakuiNum)}</div>
-                ${!isBU ? '<div class="rek-klasifikasi-badge mt-0.5 text-[10px] font-semibold"></div><div class="rek-group-badge mt-0.5 text-[10px]"></div>' : ''}
             </td>
             <td class="py-3 px-3 text-center whitespace-nowrap">
                 <input type="hidden" name="rekening[${idx}][file_rekening]" value="${escapeHtml(filePath || '')}" class="rek-file-path">
@@ -7835,21 +7809,369 @@ async function jalankanAiWebcheck() {
     }
 }
 
-function renderHasilWebcheckDiHalaman(data, info) {
+function normalizeWebcheckSubjekName(str) {
+    return String(str || '')
+        .replace(/\([^)]*\)/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+}
+
+function getDisplaySubjekWebcheck(subjek) {
+    return String(subjek || '').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim() || String(subjek || '').trim() || '-';
+}
+
+function potongNarasiMaksimal(text, maxLen = 248) {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (clean.length <= maxLen) return clean;
+    return clean.slice(0, maxLen - 3).replace(/\s+\S*$/, '').trim() + '...';
+}
+
+function doesBeritaMatchWebcheckLinks(item, links) {
+    if (!Array.isArray(links) || links.length === 0) return false;
+    const bType = (item && item.target_type === 'perusahaan') ? 'perusahaan' : 'individu';
+    const bName = normalizeWebcheckSubjekName(item?.target_name || '');
+    return links.some(lk => {
+        const lType = (lk.kategori === 'perusahaan') ? 'perusahaan' : 'individu';
+        if (lType !== bType) return false;
+        const lName = normalizeWebcheckSubjekName(lk.subjek || '');
+        if (!bName || !lName) return true;
+        return lName === bName || lName.includes(bName) || bName.includes(lName);
+    });
+}
+
+function isRiskHighWebcheck(risiko) {
+    const r = String(risiko || '').toUpperCase();
+    return r.includes('MASALAH') || r.includes('HIGH') || r.includes('CRITICAL');
+}
+
+function isRiskMediumWebcheck(risiko) {
+    const r = String(risiko || '').toUpperCase();
+    return !isRiskHighWebcheck(r) && (r.includes('PERHATIAN') || r.includes('PEP') || r.includes('MEDIUM'));
+}
+
+function evaluasiTrackWebcheck(kategori, state) {
+    const isPrs = (kategori === 'perusahaan');
+    const rawData = state.rawData || {};
+    const info = state.info || {};
+    const removedSet = new Set(state.removedIds || []);
+
+    const catAll = (state.allLinks || []).filter(l => (l.kategori === 'perusahaan') === isPrs);
+    const catActive = catAll.filter(l => !removedSet.has(l._linkId));
+    const catRemoved = catAll.filter(l => removedSet.has(l._linkId));
+
+    const catAllBerita = (state.allBerita || []).filter(b => (b.target_type === 'perusahaan') === isPrs);
+    const catActiveBerita = catAllBerita.filter(b => doesBeritaMatchWebcheckLinks(b, catActive));
+    const activeAdverse = catActiveBerita.filter(b => b.is_adverse);
+    const origAdverse = catAllBerita.filter(b => b.is_adverse);
+
+    const activeLabel = catActive.map(l => getDisplaySubjekWebcheck(l.subjek)).join(', ');
+    const removedLabel = catRemoved.map(l => getDisplaySubjekWebcheck(l.subjek)).join(', ');
+
+    const rawRisiko = String(isPrs ? (rawData.risiko_perusahaan || 'AMAN') : (rawData.risiko_individu || 'AMAN')).toUpperCase();
+    const fallbackName = isPrs ? (info.namaUsaha || 'entitas usaha debitur') : (info.namaDebitur || 'calon debitur');
+    const defaultCleanStatus = isPrs
+        ? 'Tidak ditemukan catatan sengketa niaga, kepailitan/PKPU, atau berita negatif pada ' + fallbackName + '.'
+        : 'Tidak ditemukan catatan perkara pidana atau sengketa hukum aktif.';
+    const rawStatus = isPrs ? (rawData.status_perusahaan || defaultCleanStatus) : (rawData.status_individu || defaultCleanStatus);
+
+    if (catActive.length === 0) {
+        if (catRemoved.length > 0) {
+            return {
+                kategori,
+                hasLinks: false,
+                hadRemoved: true,
+                activeLinks: [],
+                removedLinks: catRemoved,
+                activeLabel: '',
+                removedLabel,
+                activeBerita: [],
+                adverseCount: 0,
+                effRisiko: 'EXCLUDED',
+                effStatus: `Tautan penelusuran ${isPrs ? 'entitas usaha/perusahaan' : 'perorangan'} (${removedLabel}) telah dihapus oleh pengusul dari daftar verifikasi.`
+            };
+        }
+        return {
+            kategori,
+            hasLinks: false,
+            hadRemoved: false,
+            activeLinks: [],
+            removedLinks: [],
+            activeLabel: '',
+            removedLabel: '',
+            activeBerita: catAllBerita,
+            adverseCount: origAdverse.length,
+            effRisiko: rawRisiko,
+            effStatus: rawStatus
+        };
+    }
+
+    if (catRemoved.length === 0) {
+        return {
+            kategori,
+            hasLinks: true,
+            hadRemoved: false,
+            activeLinks: catActive,
+            removedLinks: [],
+            activeLabel,
+            removedLabel: '',
+            activeBerita: catActiveBerita,
+            adverseCount: activeAdverse.length,
+            effRisiko: rawRisiko,
+            effStatus: rawStatus
+        };
+    }
+
+    const statusNorm = normalizeWebcheckSubjekName(rawStatus);
+    const mentionsRemoved = catRemoved.some(l => {
+        const nm = normalizeWebcheckSubjekName(l.subjek);
+        return nm.length >= 3 && statusNorm.includes(nm);
+    });
+    const mentionsActive = catActive.some(l => {
+        const nm = normalizeWebcheckSubjekName(l.subjek);
+        return nm.length >= 3 && statusNorm.includes(nm);
+    });
+    const adverseDrivenByRemoved = (origAdverse.length > 0 && activeAdverse.length === 0) || (mentionsRemoved && !mentionsActive);
+
+    let effRisiko = rawRisiko;
+    let effStatus = rawStatus;
+    if (activeAdverse.length > 0) {
+        effRisiko = 'BERMASALAH';
+        effStatus = `⚠️ Terdeteksi ${activeAdverse.length} berita indikasi masalah pada ${activeLabel} (${removedLabel} dihapus dari pelacakan).`;
+    } else if (adverseDrivenByRemoved) {
+        effRisiko = 'AMAN';
+        effStatus = `Penelusuran difokuskan pada ${activeLabel} (${removedLabel} dihapus): tidak ditemukan indikasi perkara atau berita negatif pada subjek tersisa.`;
+    } else {
+        effStatus = `${rawStatus} [Aktif: ${activeLabel}; dihapus: ${removedLabel}]`;
+    }
+
+    return {
+        kategori,
+        hasLinks: true,
+        hadRemoved: true,
+        activeLinks: catActive,
+        removedLinks: catRemoved,
+        activeLabel,
+        removedLabel,
+        activeBerita: catActiveBerita,
+        adverseCount: activeAdverse.length,
+        effRisiko,
+        effStatus
+    };
+}
+
+function terapkanBadgeKartuWebcheck(badgeEl, cardEl, statusEl, risiko, statusText) {
+    if (statusEl) statusEl.innerText = statusText;
+    if (!badgeEl || !cardEl) return;
+
+    const r = String(risiko || 'AMAN').toUpperCase();
+    if (r === 'EXCLUDED') {
+        badgeEl.className = 'px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-slate-100 text-slate-600 border border-slate-300 shrink-0';
+        badgeEl.innerText = '✕ DIHAPUS DARI PELACAKAN';
+        cardEl.className = 'p-3.5 bg-slate-50/70 rounded-xl border border-dashed border-slate-300 space-y-2 shadow-2xs opacity-85';
+    } else if (isRiskHighWebcheck(r)) {
+        badgeEl.className = 'px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-rose-100 text-rose-800 border border-rose-200 shrink-0';
+        badgeEl.innerText = '🔴 BERPOTENSI MASALAH';
+        cardEl.className = 'p-3.5 bg-white rounded-xl border-2 border-rose-300 space-y-2 shadow-2xs';
+    } else if (isRiskMediumWebcheck(r)) {
+        badgeEl.className = 'px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200 shrink-0';
+        badgeEl.innerText = '🟡 PERLU PERHATIAN';
+        cardEl.className = 'p-3.5 bg-white rounded-xl border border-amber-300 space-y-2 shadow-2xs';
+    } else {
+        badgeEl.className = 'px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0';
+        badgeEl.innerText = '🟢 BERSIH / AMAN';
+        cardEl.className = 'p-3.5 bg-white rounded-xl border border-slate-200 space-y-2 shadow-2xs';
+    }
+}
+
+function formatTrackNarasiRingkasBU(ev, roleLabel, cleanTxt, riskyTxt, mediumTxt, emptyTxt) {
+    if (!ev.hasLinks && !ev.hadRemoved) {
+        return `${roleLabel}: ${emptyTxt}`;
+    }
+    if (ev.effRisiko === 'EXCLUDED') {
+        return `${roleLabel} (${ev.removedLabel}) dihapus dari pelacakan`;
+    }
+    const delNote = ev.hadRemoved && ev.removedLabel ? `; ${ev.removedLabel} dihapus` : '';
+    const sub = `${ev.activeLabel}${delNote}`;
+    if (isRiskHighWebcheck(ev.effRisiko) || ev.adverseCount > 0) {
+        return `${roleLabel} (${sub}) ${riskyTxt}`;
+    }
+    if (isRiskMediumWebcheck(ev.effRisiko)) {
+        return `${roleLabel} (${sub}) ${mediumTxt}`;
+    }
+    return `${roleLabel} (${sub}) ${cleanTxt}`;
+}
+
+function susunNarasiWebcheckDariFilter(state, evalInd, evalPrs, activeBerita) {
+    const rawData = state.rawData || {};
+    const info = state.info || {};
+    const removedSet = new Set(state.removedIds || []);
+    const allLinks = state.allLinks || [];
+    const activeLinks = allLinks.filter(l => !removedSet.has(l._linkId));
+    const removedLinks = allLinks.filter(l => removedSet.has(l._linkId));
+
+    if (removedLinks.length === 0) {
+        return {
+            profil_subjek: rawData.profil_subjek || '',
+            ringkasan_risiko: rawData.ringkasan_risiko || 'Pemeriksaan integritas dan rekam jejak hukum telah selesai dipetakan.',
+            tingkat_risiko: rawData.tingkat_risiko || 'LOW',
+            sipp_keterangan: rawData.sipp_keterangan || '',
+            internet_keterangan: rawData.internet_keterangan || '',
+            watchlist_keterangan: rawData.watchlist_keterangan || '',
+            lelang_keterangan: rawData.lelang_keterangan || '',
+            negatif_keterangan: rawData.negatif_keterangan || ''
+        };
+    }
+
+    const removedAllLabel = removedLinks.map(l => getDisplaySubjekWebcheck(l.subjek)).join(', ');
+
+    if (activeLinks.length === 0) {
+        return {
+            profil_subjek: `Seluruh tautan Direktori Putusan MA (${removedAllLabel}) telah dihapus oleh pengusul.`,
+            ringkasan_risiko: `Semua tautan pelacakan (${removedAllLabel}) telah dihapus. Lakukan cek manual atau jalankan ulang Cek Rekam Jejak Otomatis bila perlu.`,
+            tingkat_risiko: 'EXCLUDED',
+            sipp_keterangan: potongNarasiMaksimal(`Seluruh tautan penelusuran SIPP/MA (${removedAllLabel}) dihapus pengusul. Wajib cek perkara manual sebelum keputusan kredit.`),
+            internet_keterangan: potongNarasiMaksimal(`Seluruh tautan media online (${removedAllLabel}) dihapus pengusul. Pengecekan jejak digital dilakukan manual.`),
+            watchlist_keterangan: potongNarasiMaksimal(`Tautan subjek APU-PPT/DTTOT (${removedAllLabel}) dihapus pengusul. Pastikan pengecekan watchlist PPATK dilakukan manual.`),
+            lelang_keterangan: potongNarasiMaksimal(`Pelacakan aset/agunan otomatis (${removedAllLabel}) dihapus pengusul. Verifikasi status lelang pada lelang.go.id secara manual.`),
+            negatif_keterangan: potongNarasiMaksimal(`Pelacakan reputasi subjek (${removedAllLabel}) dihapus pengusul. Konfirmasi lingkungan dan mitra usaha diisi manual.`)
+        };
+    }
+
+    const activeAllLabel = activeLinks.map(l => getDisplaySubjekWebcheck(l.subjek)).join(', ');
+    const anyHigh = (evalInd.hasLinks && isRiskHighWebcheck(evalInd.effRisiko))
+        || (evalPrs.hasLinks && isRiskHighWebcheck(evalPrs.effRisiko))
+        || activeBerita.some(b => b.is_adverse);
+    const anyMedium = !anyHigh && (
+        (evalInd.hasLinks && isRiskMediumWebcheck(evalInd.effRisiko))
+        || (evalPrs.hasLinks && isRiskMediumWebcheck(evalPrs.effRisiko))
+    );
+
+    const rawRiskUpper = String(rawData.tingkat_risiko || '').toUpperCase();
+    const tingkatRisiko = anyHigh
+        ? 'HIGH'
+        : (anyMedium ? (rawRiskUpper.includes('PEP') ? 'MEDIUM (PEP)' : 'MEDIUM') : 'LOW');
+
+    const statusProfil = anyHigh
+        ? `⚠️ Pelacakan tersisa (${activeAllLabel}) masih mendeteksi indikasi risiko hukum/perkara.`
+        : (anyMedium
+            ? `🟡 Pelacakan tersisa (${activeAllLabel}) memerlukan verifikasi lanjutan (PEP/homonim).`
+            : `🟢 Subjek aktif (${activeAllLabel}) bersih dari catatan pidana maupun sengketa berita.`);
+
+    const profilSubjek = `${statusProfil} (Tautan dihapus: ${removedAllLabel}).`;
+    const ringkasanRisiko = anyHigh
+        ? `RISIKO TINGGI pada subjek tersisa (${activeAllLabel}). Tautan ${removedAllLabel} dikecualikan pengusul.`
+        : (anyMedium
+            ? `PERLU PERHATIAN pada subjek tersisa (${activeAllLabel}). Tautan ${removedAllLabel} dikecualikan pengusul.`
+            : `Hasil Web Check disesuaikan untuk subjek aktif (${activeAllLabel}): BERSIH / LOW RISK (tautan ${removedAllLabel} dihapus).`);
+
+    if (info.isBadanUsaha) {
+        const sippA = formatTrackNarasiRingkasBU(evalInd, '[A] Perorangan', 'nihil perkara SIPP/MA', 'terindikasi perkara hukum/MA', 'perlu verifikasi putusan MA', 'tidak terisi');
+        const sippB = formatTrackNarasiRingkasBU(evalPrs, '[B] Usaha', 'nihil sengketa/PKPU', 'terindikasi sengketa niaga/PKPU', 'perlu cek akta/MA usaha', 'tidak terisi');
+
+        const netIndTxt = evalInd.adverseCount > 0 ? `terdeteksi ${evalInd.adverseCount} berita masalah` : 'nihil berita negatif';
+        const netPrsTxt = evalPrs.adverseCount > 0 ? `terdeteksi ${evalPrs.adverseCount} berita masalah` : 'nihil berita negatif';
+        const netA = formatTrackNarasiRingkasBU(evalInd, '[A] Perorangan', netIndTxt, netIndTxt, 'ada eksposur media perlu cek', 'tidak terisi');
+        const netB = formatTrackNarasiRingkasBU(evalPrs, '[B] Usaha', netPrsTxt, netPrsTxt, 'ada eksposur media perlu cek', 'tidak terisi');
+
+        const wlA = formatTrackNarasiRingkasBU(evalInd, '[A] Perorangan', 'nihil DTTOT PPATK', 'wajib EDD APU-PPT', 'perlu verifikasi identitas DTTOT', 'tidak terisi');
+        const wlB = formatTrackNarasiRingkasBU(evalPrs, '[B] Usaha', 'nihil DTTOT/sanksi', 'wajib EDD BO/korporasi', 'perlu verifikasi pemilik usaha', 'tidak terisi');
+
+        const llgA = formatTrackNarasiRingkasBU(evalInd, '[A] Perorangan', 'bebas lelang KPKNL', 'wajib cek ekstra sita KPKNL', 'perlu cek lelang.go.id', 'tidak terisi');
+        const llgB = formatTrackNarasiRingkasBU(evalPrs, '[B] Usaha', 'bebas lelang eksekusi', 'wajib cek aset usaha di KPKNL', 'perlu cek aset usaha', 'tidak terisi');
+
+        const negA = formatTrackNarasiRingkasBU(evalInd, '[A] Perorangan', 'reputasi lingkungan baik', 'wajib klarifikasi reputasi publik', 'perlu kroscek lingkungan', 'tidak terisi');
+        const negB = formatTrackNarasiRingkasBU(evalPrs, '[B] Usaha', 'reputasi usaha/mitra baik', 'wajib klarifikasi sengketa mitra', 'perlu kroscek mitra usaha', 'tidak terisi');
+
+        return {
+            profil_subjek: profilSubjek,
+            ringkasan_risiko: ringkasanRisiko,
+            tingkat_risiko: tingkatRisiko,
+            sipp_keterangan: potongNarasiMaksimal(`${sippA}; ${sippB}.`),
+            internet_keterangan: potongNarasiMaksimal(`${netA}; ${netB}.`),
+            watchlist_keterangan: potongNarasiMaksimal(`${wlA}; ${wlB}.`),
+            lelang_keterangan: potongNarasiMaksimal(`${llgA}; ${llgB}.`),
+            negatif_keterangan: potongNarasiMaksimal(`${negA}; ${negB}.`)
+        };
+    }
+
+    // Perorangan: fokus pada subjek aktif yang tersisa (Perorangan saja, Usaha saja, atau keduanya bila multi-usaha)
+    const bothActivePR = evalInd.hasLinks && evalPrs.hasLinks;
+    const focusRole = bothActivePR ? 'Perorangan & Usaha' : (evalInd.hasLinks ? 'Perorangan' : 'Usaha');
+    const focusName = bothActivePR ? activeAllLabel : ((evalInd.hasLinks ? evalInd.activeLabel : evalPrs.activeLabel) || activeAllLabel);
+    const activeAdverseTotal = activeBerita.filter(b => b.is_adverse).length;
+    const prefix = `${anyHigh ? '⚠️ ' : ''}Fokus ${focusRole} (${focusName}; ${removedAllLabel} dihapus)`;
+
+    const sippText = anyHigh
+        ? `${prefix}: Terindikasi catatan perkara hukum/pidana. Wajib periksa salinan Putusan MA/SIPP terkait.`
+        : (anyMedium
+            ? `${prefix}: Terindikasi kemiripan nama/homonim perkara MA. Cocokkan NIK/usia pada salinan putusan.`
+            : `${prefix}: Nihil perkara perdata, pidana, atau kepailitan aktif di SIPP & Direktori Putusan MA.`);
+
+    const internetText = activeAdverseTotal > 0
+        ? `${prefix}: Terdeteksi ${activeAdverseTotal} pemberitaan indikasi masalah hukum di media online.`
+        : (anyHigh
+            ? `${prefix}: Terdapat eksposur risiko hukum/reputasi pada hasil pelacakan digital.`
+            : `${prefix}: Penelusuran media online bersih dari pemberitaan negatif.`);
+
+    const watchlistText = anyHigh
+        ? `${prefix}: Wajib Enhanced Due Diligence (EDD) kepatuhan APU-PPT & profil risiko tinggi.`
+        : (anyMedium
+            ? `${prefix}: Teridentifikasi PEP/kemiripan identitas; wajib verifikasi kecocokan NIK pada DTTOT PPATK.`
+            : `${prefix}: Tidak tercantum dalam daftar DTTOT PPATK maupun sanksi keuangan.`);
+
+    const lelangText = anyHigh
+        ? `${prefix}: Wajib cek ekstra portal lelang.go.id agar agunan bebas sita eksekusi perkara.`
+        : `${prefix}: Objek agunan tidak tercatat dalam pengumuman lelang eksekusi KPKNL (lelang.go.id).`;
+
+    const negatifText = anyHigh
+        ? `${prefix}: Terdapat catatan risiko reputasi publik, wajib klarifikasi lingkungan sekitar.`
+        : `${prefix}: Reputasi lingkungan sekitar dan rekam jejak komersial terpantau baik.`;
+
+    return {
+        profil_subjek: profilSubjek,
+        ringkasan_risiko: ringkasanRisiko,
+        tingkat_risiko: tingkatRisiko,
+        sipp_keterangan: potongNarasiMaksimal(sippText),
+        internet_keterangan: potongNarasiMaksimal(internetText),
+        watchlist_keterangan: potongNarasiMaksimal(watchlistText),
+        lelang_keterangan: potongNarasiMaksimal(lelangText),
+        negatif_keterangan: potongNarasiMaksimal(negatifText)
+    };
+}
+
+function terapkanStateWebcheckKeUi(updateTextareas = false) {
+    const state = window._webcheckState;
+    if (!state) return;
+
+    const info = state.info || {};
+    const allLinks = state.allLinks || [];
+    const removedSet = new Set(state.removedIds || []);
+    const activeLinks = allLinks.filter(l => !removedSet.has(l._linkId));
+    const removedLinks = allLinks.filter(l => removedSet.has(l._linkId));
+    const activeBerita = (state.allBerita || []).filter(b => doesBeritaMatchWebcheckLinks(b, activeLinks));
+
+    const evalInd = evaluasiTrackWebcheck('individu', state);
+    const evalPrs = evaluasiTrackWebcheck('perusahaan', state);
+    const hasil = susunNarasiWebcheckDariFilter(state, evalInd, evalPrs, activeBerita);
+
     const summaryBox = document.getElementById('tab7_summary_box');
     if (summaryBox) {
         summaryBox.classList.remove('hidden');
 
-        // Ringkasan & Badge Risiko Utama
         const ringkasanEl = document.getElementById('tab7_ringkasan_risiko');
         if (ringkasanEl) {
-            ringkasanEl.innerText = data.ringkasan_risiko || 'Pemeriksaan integritas dan rekam jejak hukum telah selesai dipetakan.';
+            ringkasanEl.innerText = hasil.ringkasan_risiko;
         }
 
         const badgeRisiko = document.getElementById('tab7_badge_risiko');
-        const risiko = (data.tingkat_risiko || 'LOW').toUpperCase();
+        const risiko = String(hasil.tingkat_risiko || 'LOW').toUpperCase();
         if (badgeRisiko) {
-            if (risiko.includes('CRITICAL') || risiko.includes('HIGH')) {
+            if (risiko === 'EXCLUDED') {
+                badgeRisiko.className = 'self-start sm:self-auto px-3.5 py-1.5 rounded-full text-xs font-extrabold shrink-0 bg-slate-100 text-slate-700 border border-slate-300 shadow-2xs';
+                badgeRisiko.innerHTML = '⚪ TAUTAN DIHAPUS';
+                summaryBox.className = 'mb-6 p-4 sm:p-5 bg-slate-50 rounded-2xl border border-slate-200 space-y-4 shadow-2xs';
+            } else if (risiko.includes('CRITICAL') || risiko.includes('HIGH')) {
                 badgeRisiko.className = 'self-start sm:self-auto px-3.5 py-1.5 rounded-full text-xs font-extrabold shrink-0 bg-rose-100 text-rose-800 border border-rose-300 shadow-2xs';
                 badgeRisiko.innerHTML = '🔴 ' + risiko + ' RISK (BERMASALAH)';
                 summaryBox.className = 'mb-6 p-4 sm:p-5 bg-rose-50/70 rounded-2xl border border-rose-200 space-y-4 shadow-2xs';
@@ -7864,25 +8186,25 @@ function renderHasilWebcheckDiHalaman(data, info) {
             }
         }
 
-        // Profil Subjek
         const profilBox = document.getElementById('tab7_profil_box');
         const profilTeks = document.getElementById('tab7_profil_teks');
         if (profilBox && profilTeks) {
-            if (data.profil_subjek) {
-                profilTeks.innerText = data.profil_subjek;
+            if (hasil.profil_subjek) {
+                profilTeks.innerText = hasil.profil_subjek;
                 profilBox.classList.remove('hidden');
             } else {
                 profilBox.classList.add('hidden');
             }
         }
 
-        // Kartu 1: Status Individu / Pengurus
+        // Kartu 1: Individu / Pengurus
         const namaIndEl = document.getElementById('tab7_nama_individu');
-        const statusIndEl = document.getElementById('tab7_status_individu');
-        const badgeIndEl = document.getElementById('tab7_badge_individu');
-        const cardIndEl = document.getElementById('tab7_card_individu');
         if (namaIndEl) {
-            if (info.isBadanUsaha) {
+            if (evalInd.hasLinks && evalInd.hadRemoved) {
+                namaIndEl.innerText = evalInd.activeLabel;
+            } else if (evalInd.effRisiko === 'EXCLUDED') {
+                namaIndEl.innerText = `${evalInd.removedLabel} (Dihapus)`;
+            } else if (info.isBadanUsaha) {
                 namaIndEl.innerText = info.daftarPengurus || info.namaDebitur || 'Pengurus Badan Usaha';
             } else {
                 let labelInd = info.namaDebitur || 'Calon Debitur';
@@ -7891,60 +8213,43 @@ function renderHasilWebcheckDiHalaman(data, info) {
                 namaIndEl.innerText = labelInd;
             }
         }
-        if (statusIndEl) statusIndEl.innerText = data.status_individu || 'Tidak ditemukan catatan perkara pidana atau sengketa aktif.';
-        if (badgeIndEl && cardIndEl) {
-            const rInd = (data.risiko_individu || 'AMAN').toUpperCase();
-            if (rInd.includes('MASALAH') || rInd.includes('HIGH') || rInd.includes('CRITICAL')) {
-                badgeIndEl.className = 'px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-rose-100 text-rose-800 border border-rose-200 shrink-0';
-                badgeIndEl.innerText = '🔴 BERPOTENSI MASALAH';
-                cardIndEl.className = 'p-3.5 bg-white rounded-xl border-2 border-rose-300 space-y-2 shadow-2xs';
-            } else if (rInd.includes('PERHATIAN') || rInd.includes('PEP') || rInd.includes('MEDIUM')) {
-                badgeIndEl.className = 'px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200 shrink-0';
-                badgeIndEl.innerText = '🟡 PERLU PERHATIAN';
-                cardIndEl.className = 'p-3.5 bg-white rounded-xl border border-amber-300 space-y-2 shadow-2xs';
-            } else {
-                badgeIndEl.className = 'px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0';
-                badgeIndEl.innerText = '🟢 BERSIH / AMAN';
-                cardIndEl.className = 'p-3.5 bg-white rounded-xl border border-slate-200 space-y-2 shadow-2xs';
-            }
-        }
+        terapkanBadgeKartuWebcheck(
+            document.getElementById('tab7_badge_individu'),
+            document.getElementById('tab7_card_individu'),
+            document.getElementById('tab7_status_individu'),
+            evalInd.effRisiko,
+            evalInd.effStatus
+        );
 
-        // Kartu 2: Status Perusahaan / Usaha
+        // Kartu 2: Perusahaan / Usaha
         const namaPrsEl = document.getElementById('tab7_nama_perusahaan');
-        const statusPrsEl = document.getElementById('tab7_status_perusahaan');
-        const badgePrsEl = document.getElementById('tab7_badge_perusahaan');
-        const cardPrsEl = document.getElementById('tab7_card_perusahaan');
         if (namaPrsEl) {
-            let labelPrs = info.namaUsaha || 'Usaha / Tempat Kerja Debitur';
-            if (info.bidangUsaha) labelPrs += ` (${info.bidangUsaha})`;
-            if (info.kota) labelPrs += ` • ${info.kota}`;
-            namaPrsEl.innerText = labelPrs;
-        }
-        if (statusPrsEl) statusPrsEl.innerText = data.status_perusahaan || 'Tidak ditemukan catatan kepailitan/PKPU atau sengketa perusahaan.';
-        if (badgePrsEl && cardPrsEl) {
-            const rPrs = (data.risiko_perusahaan || 'AMAN').toUpperCase();
-            if (rPrs.includes('MASALAH') || rPrs.includes('HIGH') || rPrs.includes('CRITICAL')) {
-                badgePrsEl.className = 'px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-rose-100 text-rose-800 border border-rose-200 shrink-0';
-                badgePrsEl.innerText = '🔴 BERPOTENSI MASALAH';
-                cardPrsEl.className = 'p-3.5 bg-white rounded-xl border-2 border-rose-300 space-y-2 shadow-2xs';
-            } else if (rPrs.includes('PERHATIAN') || rPrs.includes('MEDIUM')) {
-                badgePrsEl.className = 'px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200 shrink-0';
-                badgePrsEl.innerText = '🟡 PERLU PERHATIAN';
-                cardPrsEl.className = 'p-3.5 bg-white rounded-xl border border-amber-300 space-y-2 shadow-2xs';
+            if (evalPrs.hasLinks && evalPrs.hadRemoved) {
+                namaPrsEl.innerText = evalPrs.activeLabel;
+            } else if (evalPrs.effRisiko === 'EXCLUDED') {
+                namaPrsEl.innerText = `${evalPrs.removedLabel} (Dihapus)`;
             } else {
-                badgePrsEl.className = 'px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0';
-                badgePrsEl.innerText = '🟢 BERSIH / AMAN';
-                cardPrsEl.className = 'p-3.5 bg-white rounded-xl border border-slate-200 space-y-2 shadow-2xs';
+                let labelPrs = info.namaUsaha || 'Usaha / Tempat Kerja Debitur';
+                if (info.bidangUsaha) labelPrs += ` (${info.bidangUsaha})`;
+                if (info.kota) labelPrs += ` • ${info.kota}`;
+                namaPrsEl.innerText = labelPrs;
             }
         }
+        terapkanBadgeKartuWebcheck(
+            document.getElementById('tab7_badge_perusahaan'),
+            document.getElementById('tab7_card_perusahaan'),
+            document.getElementById('tab7_status_perusahaan'),
+            evalPrs.effRisiko,
+            evalPrs.effStatus
+        );
     }
 
-    // 3. Render Link Bukti Direktori Putusan MA & Berita Hukum di Kartu & Kotak SIPP
-    const linksVerifikasi = data.link_verifikasi || [];
+    // 3. Render Link Bukti Direktori Putusan MA & Berita Hukum dengan Tombol × Hapus
     const linksIndContainer = document.getElementById('tab7_links_individu');
     const linksPrsContainer = document.getElementById('tab7_links_perusahaan');
     const buktiMaBox = document.getElementById('tab7_bukti_ma_box');
     const buktiMaList = document.getElementById('tab7_bukti_ma_list');
+    const restoreWrap = document.getElementById('tab7_bukti_ma_restore_wrap');
     const bottomMaLinks = document.getElementById('tab7_bottom_ma_links');
 
     let indLinksHtml = '';
@@ -7952,7 +8257,7 @@ function renderHasilWebcheckDiHalaman(data, info) {
     let maPillsHtml = '';
     let bottomMaCardsHtml = '';
 
-    linksVerifikasi.forEach(lk => {
+    activeLinks.forEach(lk => {
         const isPrs = (lk.kategori === 'perusahaan');
         const icon = isPrs ? '🏢' : '👤';
         const safeUrl = escapeHtml(safeExternalUrl(lk.url));
@@ -7960,10 +8265,15 @@ function renderHasilWebcheckDiHalaman(data, info) {
         const safeSubjek = escapeHtml(lk.subjek || '');
         const safeLabel = escapeHtml(lk.label || '');
         const safeSource = escapeHtml(lk.source || '');
+        const safeId = escapeHtml(lk._linkId || '');
+
         const pillBtn = `
-            <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition">
-                <span>⚖️ Cek Putusan MA (${safeSubjek}) ↗</span>
-            </a>
+            <span class="inline-flex items-stretch rounded-lg border border-blue-200 bg-blue-50 overflow-hidden shadow-2xs">
+                <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold text-blue-700 hover:bg-blue-100 transition">
+                    <span>⚖️ Cek Putusan MA (${safeSubjek}) ↗</span>
+                </a>
+                <button type="button" onclick="hapusLinkWebcheck('${safeId}')" title="Hapus & kecualikan tautan ${safeSubjek}" aria-label="Hapus tautan ${safeSubjek}" class="px-1.5 text-[11px] font-extrabold text-slate-400 hover:text-rose-600 hover:bg-rose-50 border-l border-blue-200 transition cursor-pointer">×</button>
+            </span>
             <a href="${safeNewsUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition">
                 <span>📰 Cek Berita Hukum ↗</span>
             </a>
@@ -7975,10 +8285,13 @@ function renderHasilWebcheckDiHalaman(data, info) {
         }
 
         maPillsHtml += `
-            <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 transition shadow-2xs">
-                <span>${icon} ⚖️ ${safeLabel}</span>
-                <svg class="w-3 h-3 text-blue-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
-            </a>
+            <div class="inline-flex items-stretch rounded-lg bg-blue-50 border border-blue-200 shadow-2xs overflow-hidden">
+                <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-blue-800 hover:bg-blue-100 transition">
+                    <span>${icon} ⚖️ ${safeLabel}</span>
+                    <svg class="w-3 h-3 text-blue-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                </a>
+                <button type="button" onclick="hapusLinkWebcheck('${safeId}')" title="Hapus tautan ${safeSubjek} & sesuaikan narasi" aria-label="Hapus tautan ${safeSubjek}" class="inline-flex items-center justify-center px-2.5 text-xs font-extrabold text-slate-400 hover:text-rose-600 hover:bg-rose-50 border-l border-blue-200/90 transition cursor-pointer">×</button>
+            </div>
         `;
 
         bottomMaCardsHtml += `
@@ -7990,34 +8303,60 @@ function renderHasilWebcheckDiHalaman(data, info) {
                     <div class="text-xs font-bold text-slate-800 truncate">${safeSubjek}</div>
                     <div class="text-[10px] text-slate-500 truncate">${safeSource}</div>
                 </div>
-                <div class="flex flex-col sm:flex-row items-end sm:items-center gap-1.5 shrink-0">
+                <div class="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
                     <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold rounded-lg transition shadow-2xs whitespace-nowrap">
                         ⚖️ Bukti MA ↗
                     </a>
                     <a href="${safeNewsUrl}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold rounded-lg border border-slate-200 transition whitespace-nowrap">
                         📰 Google News ↗
                     </a>
+                    <button type="button" onclick="hapusLinkWebcheck('${safeId}')" title="Hapus tautan ${safeSubjek} & sesuaikan narasi" aria-label="Hapus tautan ${safeSubjek}" class="w-7 h-7 inline-flex items-center justify-center rounded-lg border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-600 text-xs font-extrabold transition cursor-pointer">×</button>
                 </div>
             </div>
         `;
     });
 
-    if (linksIndContainer) linksIndContainer.innerHTML = indLinksHtml;
-    if (linksPrsContainer) linksPrsContainer.innerHTML = prsLinksHtml;
+    if (linksIndContainer) {
+        linksIndContainer.innerHTML = indLinksHtml || (evalInd.hadRemoved ? '<span class="text-[10px] italic text-slate-400">Tautan perorangan dihapus</span>' : '');
+    }
+    if (linksPrsContainer) {
+        linksPrsContainer.innerHTML = prsLinksHtml || (evalPrs.hadRemoved ? '<span class="text-[10px] italic text-slate-400">Tautan perusahaan dihapus</span>' : '');
+    }
+
+    if (restoreWrap) {
+        if (removedLinks.length > 0) {
+            restoreWrap.classList.remove('hidden');
+            restoreWrap.innerHTML = `
+                <button type="button" onclick="pulihkanLinkWebcheck()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition cursor-pointer">
+                    <span>↩ Pulihkan Tautan (${removedLinks.length})</span>
+                </button>
+            `;
+        } else {
+            restoreWrap.classList.add('hidden');
+            restoreWrap.innerHTML = '';
+        }
+    }
+
     if (buktiMaBox && buktiMaList) {
         if (maPillsHtml) {
             buktiMaList.innerHTML = maPillsHtml;
+            buktiMaBox.classList.remove('hidden');
+        } else if (removedLinks.length > 0) {
+            buktiMaList.innerHTML = '<span class="text-[11px] italic text-slate-500">Semua tautan Direktori Putusan MA telah dihapus. Klik "Pulihkan Tautan" di kanan atas untuk mengembalikan.</span>';
             buktiMaBox.classList.remove('hidden');
         } else {
             buktiMaBox.classList.add('hidden');
         }
     }
+
     if (bottomMaLinks) {
-        bottomMaLinks.innerHTML = bottomMaCardsHtml;
+        bottomMaLinks.innerHTML = bottomMaCardsHtml || (removedLinks.length > 0
+            ? '<div class="sm:col-span-2 p-3 bg-white rounded-xl border border-dashed border-slate-300 text-[11px] text-slate-500 flex items-center justify-between gap-2"><span>Semua tautan pencarian dihapus oleh pengusul.</span><button type="button" onclick="pulihkanLinkWebcheck()" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold border border-amber-200 cursor-pointer shrink-0">↩ Pulihkan</button></div>'
+            : '');
     }
 
     // 4. Render Daftar Bukti Berita / Kasus Hukum Compact di Bagian Atas (#tab7_area_berita)
-    const beritaList = (data.berita_terkait || []).slice().sort((a, b) => (b.is_adverse ? 1 : 0) - (a.is_adverse ? 1 : 0));
+    const beritaList = activeBerita.slice().sort((a, b) => (b.is_adverse ? 1 : 0) - (a.is_adverse ? 1 : 0));
     window._lastWebcheckBerita = beritaList;
 
     const areaBeritaTab7 = document.getElementById('tab7_area_berita');
@@ -8050,6 +8389,7 @@ function renderHasilWebcheckDiHalaman(data, info) {
                 const tgl = item.date ? item.date.replace(/GMT.*$/, '').trim() : '';
                 const isAdverse = Boolean(item.is_adverse);
                 const isPrs = (item.target_type === 'perusahaan');
+                const safeItemLink = escapeHtml(safeExternalUrl(item.link || '#'));
                 const hiddenCls = idx >= 4 ? 'tab7-berita-extra hidden' : '';
                 const badgeSubjek = isPrs
                     ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 truncate max-w-[140px]">🏢 ${escapeHtml(item.target_name || 'Perusahaan')}</span>`
@@ -8065,7 +8405,7 @@ function renderHasilWebcheckDiHalaman(data, info) {
                                 ${badgeSubjek}
                                 ${badgeAdverse}
                             </div>
-                            <a href="${item.link}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(item.title || '')}" class="text-[11px] font-bold text-slate-800 hover:text-blue-600 leading-snug line-clamp-2 block">
+                            <a href="${safeItemLink}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(item.title || '')}" class="text-[11px] font-bold text-slate-800 hover:text-blue-600 leading-snug line-clamp-2 block">
                                 ${idx + 1}. ${escapeHtml(item.title || '')}
                             </a>
                         </div>
@@ -8073,7 +8413,7 @@ function renderHasilWebcheckDiHalaman(data, info) {
                             <span class="text-[10px] text-slate-500 truncate min-w-0">
                                 <strong class="text-slate-700">${escapeHtml(sumber)}</strong>${tgl ? ` &bull; ${escapeHtml(tgl)}` : ''}
                             </span>
-                            <a href="${item.link}" target="_blank" rel="noopener noreferrer" class="shrink-0 inline-flex items-center gap-1 px-2 py-1 ${isAdverse ? 'bg-rose-600 hover:bg-rose-700 text-white' : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200'} text-[10px] font-bold rounded-md transition whitespace-nowrap">
+                            <a href="${safeItemLink}" target="_blank" rel="noopener noreferrer" class="shrink-0 inline-flex items-center gap-1 px-2 py-1 ${isAdverse ? 'bg-rose-600 hover:bg-rose-700 text-white' : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200'} text-[10px] font-bold rounded-md transition whitespace-nowrap">
                                 <span>Buka ↗</span>
                             </a>
                         </div>
@@ -8093,18 +8433,95 @@ function renderHasilWebcheckDiHalaman(data, info) {
             }
         } else {
             if (countBeritaTab7) {
-                countBeritaTab7.className = 'self-start sm:self-auto text-[10px] text-emerald-800 bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-full font-extrabold shrink-0';
-                countBeritaTab7.innerText = '🟢 Nihil Berita Negatif';
+                if (activeLinks.length === 0) {
+                    countBeritaTab7.className = 'self-start sm:self-auto text-[10px] text-slate-700 bg-slate-100 border border-slate-300 px-2.5 py-1 rounded-full font-extrabold shrink-0';
+                    countBeritaTab7.innerText = '⚪ Tautan Dihapus';
+                } else {
+                    countBeritaTab7.className = 'self-start sm:self-auto text-[10px] text-emerald-800 bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-full font-extrabold shrink-0';
+                    countBeritaTab7.innerText = '🟢 Nihil Berita Negatif';
+                }
             }
             listBeritaTab7.innerHTML = `
-                <div class="md:col-span-2 p-3 bg-white rounded-xl border border-emerald-200 text-[11px] text-emerald-800 font-semibold flex items-center gap-2">
-                    <span>✅</span>
-                    <span>Tidak ditemukan berita kriminal atau sengketa hukum di media arus utama untuk subjek di atas. Gunakan tautan Bukti MA di atas untuk verifikasi lanjutan.</span>
+                <div class="md:col-span-2 p-3 bg-white rounded-xl border ${activeLinks.length === 0 ? 'border-slate-200 text-slate-600' : 'border-emerald-200 text-emerald-800'} text-[11px] font-semibold flex items-center gap-2">
+                    <span>${activeLinks.length === 0 ? 'ℹ️' : '✅'}</span>
+                    <span>${activeLinks.length === 0
+                        ? 'Tidak ada subjek aktif karena seluruh tautan pencarian telah dihapus.'
+                        : 'Tidak ditemukan berita kriminal atau sengketa hukum di media arus utama untuk subjek aktif di atas. Gunakan tautan Bukti MA di atas untuk verifikasi lanjutan.'}</span>
                 </div>
             `;
         }
     }
+
+    if (updateTextareas) {
+        const fieldsMap = {
+            sipp_keterangan: hasil.sipp_keterangan,
+            internet_keterangan: hasil.internet_keterangan,
+            watchlist_keterangan: hasil.watchlist_keterangan,
+            lelang_keterangan: hasil.lelang_keterangan,
+            negatif_keterangan: hasil.negatif_keterangan
+        };
+        Object.entries(fieldsMap).forEach(([fieldId, val]) => {
+            const el = document.getElementById(fieldId);
+            if (!el) return;
+            el.value = val || '';
+            clearFieldError(el);
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+            el.classList.add('ring-2', 'ring-amber-400', 'bg-amber-50/30');
+            setTimeout(() => {
+                el.classList.remove('ring-2', 'ring-amber-400', 'bg-amber-50/30');
+            }, 1500);
+        });
+    }
 }
+
+function renderHasilWebcheckDiHalaman(data, info) {
+    const rawLinks = Array.isArray(data?.link_verifikasi) ? data.link_verifikasi : [];
+    const allLinks = rawLinks.map((lk, idx) => ({
+        ...lk,
+        _linkId: lk._linkId || ('wc_link_' + idx)
+    }));
+
+    window._webcheckState = {
+        rawData: { ...(data || {}) },
+        info: { ...(info || {}) },
+        allLinks,
+        removedIds: [],
+        allBerita: Array.isArray(data?.berita_terkait) ? data.berita_terkait.slice() : []
+    };
+
+    terapkanStateWebcheckKeUi(false);
+}
+
+function hapusLinkWebcheck(linkId) {
+    const state = window._webcheckState;
+    if (!state || !linkId) return;
+    const targetLink = (state.allLinks || []).find(l => l._linkId === linkId);
+    if (!targetLink) return;
+
+    if (!state.removedIds.includes(linkId)) {
+        state.removedIds.push(linkId);
+    }
+    terapkanStateWebcheckKeUi(true);
+    const labelName = getDisplaySubjekWebcheck(targetLink.subjek);
+    showToast(`Tautan "${labelName}" dihapus. Narasi Web Check & ringkasan disesuaikan.`, 'success');
+}
+
+function pulihkanLinkWebcheck(linkId = null) {
+    const state = window._webcheckState;
+    if (!state) return;
+    if (linkId) {
+        state.removedIds = state.removedIds.filter(id => id !== linkId);
+    } else {
+        state.removedIds = [];
+    }
+    terapkanStateWebcheckKeUi(true);
+    showToast('Tautan Direktori Putusan MA & narasi awal dipulihkan.', 'success');
+}
+
+window.hapusLinkWebcheck = hapusLinkWebcheck;
+window.pulihkanLinkWebcheck = pulihkanLinkWebcheck;
+window.renderHasilWebcheckDiHalaman = renderHasilWebcheckDiHalaman;
 
 function toggleSemuaBeritaTab7() {
     const btn = document.getElementById('btnToggleBeritaTab7');

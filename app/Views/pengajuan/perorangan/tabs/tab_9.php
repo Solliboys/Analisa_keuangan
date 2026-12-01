@@ -306,8 +306,8 @@
                         </span>
                         <p id="descSumberPendapatanPR" class="text-[11px] text-slate-600 mt-1 leading-snug">
                             <?= $isKaryawanTab9
-                                ? 'Otomatis menampilkan rata-rata keuangan per bulan (Pendapatan Diakui / Bln hasil analisa rekening koran). Mutasi non-pendapatan tidak ikut dihitung; rincian Gaji Pokok + Tunjangan dapat disesuaikan.'
-                                : 'Otomatis menampilkan rata-rata keuangan per bulan (Pendapatan Diakui / Bln hasil analisa rekening koran, mengecualikan transfer sendiri, pinjaman &amp; non-pendapatan).' ?>
+                                ? 'Otomatis menampilkan rata-rata keuangan per bulan (Pendapatan Perbulan hasil analisa rekening koran). Mutasi non-pendapatan tidak ikut dihitung; rincian Gaji Pokok + Tunjangan dapat disesuaikan.'
+                                : 'Otomatis menampilkan rata-rata keuangan per bulan (Pendapatan Perbulan hasil analisa rekening koran, mengecualikan transfer sendiri, pinjaman &amp; non-pendapatan).' ?>
                         </p>
                     </div>
                 </div>

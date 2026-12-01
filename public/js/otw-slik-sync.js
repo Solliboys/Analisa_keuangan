@@ -196,30 +196,9 @@
         const emptySubtitle = opts.emptySubtitle || 'Daftar berkas nasabah yang diinput staf pengusul akan otomatis muncul di sini.';
 
         let lastHash = '';
-        let lastKnownCount = parseInt(opts.initialCount || 0, 10) || 0;
         let isFetching = false;
         let pendingPoll = false;
         let pendingForce = false;
-
-        function setSyncStatus(mode) {
-            const pill = document.getElementById('komiteSyncStatusPill');
-            const dot = document.getElementById('komiteSyncStatusDot');
-            const text = document.getElementById('komiteSyncStatusText');
-            if (!pill || !dot || !text) return;
-
-            if (mode === 'auth_error') {
-                pill.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap cursor-pointer';
-                dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-500';
-                text.textContent = 'Sesi berubah — Muat ulang';
-                pill.onclick = function () { global.location.reload(); };
-                return;
-            }
-
-            pill.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap';
-            dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse';
-            text.textContent = 'Sinkron Otomatis';
-            pill.onclick = null;
-        }
 
         function renderKomiteLive(stats, items) {
             const fmt = new Intl.NumberFormat('id-ID');
@@ -355,7 +334,7 @@
             }
         }
 
-        async function poll(force = false, silent = false) {
+        async function poll(force = false) {
             if (isFetching) {
                 pendingPoll = true;
                 if (force) pendingForce = true;
@@ -373,12 +352,7 @@
                     headers: buildHeaders(),
                     cache: 'no-store'
                 });
-                if (res.status === 401 || res.status === 403) {
-                    setSyncStatus('auth_error');
-                    return;
-                }
                 if (!res.ok) return;
-                setSyncStatus('live');
 
                 const payload = await res.json();
                 if (!payload || !payload.status) return;
@@ -388,30 +362,10 @@
                     return;
                 }
 
-                const wasInitialized = (lastHash !== '');
-                const prevCount = lastKnownCount;
                 const newItems = Array.isArray(payload.items) ? payload.items : [];
                 lastHash = payload.version_hash || '';
-                lastKnownCount = newItems.length;
 
                 renderKomiteLive(payload.stats || {}, newItems);
-
-                if (wasInitialized && !silent && typeof global.Swal !== 'undefined') {
-                    let msg = 'Daftar pengajuan diperbarui otomatis';
-                    if (newItems.length > prevCount) {
-                        msg = 'Pengajuan baru masuk!';
-                    } else if (newItems.length < prevCount) {
-                        msg = 'Daftar pengajuan diperbarui';
-                    }
-                    global.Swal.fire({
-                        toast: true,
-                        position: 'top-end',
-                        icon: 'info',
-                        title: msg,
-                        showConfirmButton: false,
-                        timer: 2500
-                    });
-                }
             } catch (e) {
                 // Abaikan gangguan jaringan sementara saat polling background
             } finally {
@@ -420,28 +374,28 @@
                     const nextForce = pendingForce;
                     pendingPoll = false;
                     pendingForce = false;
-                    poll(nextForce, false);
+                    poll(nextForce);
                 }
             }
         }
 
-        poll(true, true);
+        poll(true);
         const timerId = global.setInterval(function () {
             if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-                poll(false, false);
+                poll(false);
             }
         }, intervalMs);
 
         if (typeof document !== 'undefined') {
             document.addEventListener('visibilitychange', function () {
-                if (document.visibilityState === 'visible') poll(false, false);
+                if (document.visibilityState === 'visible') poll(false);
             });
         }
         if (typeof global.addEventListener === 'function') {
-            global.addEventListener('focus', function () { poll(false, false); });
+            global.addEventListener('focus', function () { poll(false); });
         }
         subscribePing(function () {
-            poll(true, false);
+            poll(true);
         });
 
         return { poll: poll, timerId: timerId };

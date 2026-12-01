@@ -5,6 +5,7 @@ namespace App\Controllers;
 use App\Models\KreditModel;
 use App\Models\UserModel;
 use App\Models\LogAktivitasModel;
+use App\Models\SettingReferensiModel;
 
 class Dashboard extends BaseController
 {
@@ -202,6 +203,7 @@ class Dashboard extends BaseController
                 'total_diajukan'      => $diajukanSaya,
                 'total_disetujui'     => $disetujuiSaya,
                 'daftar_pengajuan'    => $kreditSaya,
+                'referensi_bu_bentuk' => SettingReferensiModel::getBentukBadanUsahaOptions(null),
                 'pengaturan_sistem'   => $pengaturanSistem
             ];
 

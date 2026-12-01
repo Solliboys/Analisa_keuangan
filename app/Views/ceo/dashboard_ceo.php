@@ -284,10 +284,6 @@
                 </div>
 
                 <div class="flex items-center gap-3 justify-between sm:justify-end">
-                    <span id="komiteSyncStatusPill" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
-                        <span id="komiteSyncStatusDot" class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                        <span id="komiteSyncStatusText">Sinkron Otomatis</span>
-                    </span>
                     <div class="text-xs text-slate-500">
                         Total <span id="countDisplay" class="font-semibold text-slate-900 tabular-nums"><?= count($daftar_pengajuan ?? []) ?></span> pengajuan
                     </div>

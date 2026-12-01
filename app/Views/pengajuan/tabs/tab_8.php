@@ -60,7 +60,7 @@ $isBuTab8 = (!empty($view_folder) && $view_folder === 'badan_usaha');
                     <th class="py-3 px-3 text-right text-blue-700">Mutasi Kredit</th>
                     <th class="py-3 px-3 text-right">Mutasi Debit</th>
                     <th class="py-3 px-3 text-center">Bln</th>
-                    <th class="py-3 px-3 text-right text-blue-700 bg-blue-50/40"><?= $isBuTab8 ? 'Rata² Kredit / Bln' : 'Pendapatan Diakui / Bln' ?></th>
+                    <th class="py-3 px-3 text-right text-blue-700 bg-blue-50/40"><?= $isBuTab8 ? 'Rata² Kredit / Bln' : 'Pendapatan Perbulan' ?></th>
                     <th class="py-3 px-3 text-center w-52">Aksi</th>
                 </tr>
             </thead>
@@ -160,14 +160,6 @@ $isBuTab8 = (!empty($view_folder) && $view_folder === 'badan_usaha');
                             </td>
                             <td class="py-3 px-3 text-right font-extrabold text-blue-800 bg-blue-50/30 whitespace-nowrap rek-avg-kredit">
                                 <div class="rek-avg-val">Rp <?= number_format($isBuTab8 ? $avgVal : $avgDiakuiVal, 0, ',', '.') ?></div>
-                                <?php if (!$isBuTab8): ?>
-                                    <div class="rek-klasifikasi-badge mt-0.5 text-[10px] font-semibold">
-                                        <?php if ($avgVal > $avgDiakuiVal): ?>
-                                            <span class="text-slate-400 font-medium">Kotor: Rp <?= number_format($avgVal, 0, ',', '.') ?></span>
-                                        <?php endif; ?>
-                                    </div>
-                                    <div class="rek-group-badge mt-0.5 text-[10px]"></div>
-                                <?php endif; ?>
                             </td>
                             <td class="py-3 px-3 text-center whitespace-nowrap">
                                 <input type="hidden" name="rekening[<?= $idx ?>][file_rekening]" value="<?= esc($rowFileRekening) ?>" class="rek-file-path">

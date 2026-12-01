@@ -14,7 +14,9 @@ if (empty($listKaryawan)) {
     ];
 }
 
-$rawJd = $kredit['jenis_debitur'] ?? 'Badan Usaha (PT)';
+$listBentukBu = \App\Models\SettingReferensiModel::getBentukBadanUsahaOptions($referensi ?? null);
+$rawJd = !empty($kredit['jenis_debitur']) ? $kredit['jenis_debitur'] : ($listBentukBu[0]['value'] ?? 'Badan Usaha (PT)');
+$selectedBuIdx = \App\Models\SettingReferensiModel::resolveSelectedBentukIndex((string)$rawJd, $listBentukBu);
 $valNamaUsaha = $kredit['nama_usaha'] ?? ($kredit['nama_debitur'] ?? '');
 ?>
 
@@ -64,12 +66,9 @@ $valNamaUsaha = $kredit['nama_usaha'] ?? ($kredit['nama_debitur'] ?? '');
                     Bentuk Badan Usaha <span class="text-rose-500 font-extrabold">*</span>
                 </label>
                 <select name="jenis_debitur" id="jenis_debitur_bu" onchange="const j=document.getElementById('jenis_debitur'); if(j) j.value=this.value; if(typeof sinkronisasiDataDebiturKeSlik==='function') sinkronisasiDataDebiturKeSlik(false);" class="w-full text-xs font-semibold text-slate-800 border border-slate-200 rounded-xl px-3.5 py-2.5 bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition shadow-2xs cursor-pointer">
-                    <option value="Badan Usaha (PT)" <?= stripos($rawJd, 'PT') !== false ? 'selected' : '' ?>>PT (Perseroan Terbatas)</option>
-                    <option value="Badan Usaha (CV)" <?= stripos($rawJd, 'CV') !== false ? 'selected' : '' ?>>CV (Persekutuan Komanditer)</option>
-                    <option value="Badan Usaha (Koperasi)" <?= stripos($rawJd, 'Koperasi') !== false ? 'selected' : '' ?>>Koperasi</option>
-                    <option value="Badan Usaha (Yayasan)" <?= stripos($rawJd, 'Yayasan') !== false ? 'selected' : '' ?>>Yayasan</option>
-                    <option value="Badan Usaha (Firma)" <?= stripos($rawJd, 'Firma') !== false ? 'selected' : '' ?>>Firma</option>
-                    <option value="Badan Usaha Lainnya" <?= (!stripos($rawJd, 'PT') && !stripos($rawJd, 'CV') && !stripos($rawJd, 'Koperasi') && !stripos($rawJd, 'Yayasan') && !stripos($rawJd, 'Firma')) ? 'selected' : '' ?>>Badan Usaha Lainnya</option>
+                    <?php foreach ($listBentukBu as $idxBu => $optBu): ?>
+                        <option value="<?= esc($optBu['value']) ?>" <?= ($idxBu === $selectedBuIdx) ? 'selected' : '' ?>><?= esc($optBu['label']) ?></option>
+                    <?php endforeach; ?>
                 </select>
             </div>
 

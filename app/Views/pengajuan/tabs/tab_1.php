@@ -1,11 +1,6 @@
 <?php
 $isBu = (isset($view_folder) && $view_folder === 'badan_usaha') 
         || (isset($kredit['jenis_debitur']) && (stripos($kredit['jenis_debitur'], 'badan') !== false || stripos($kredit['jenis_debitur'], 'pt') !== false || stripos($kredit['jenis_debitur'], 'cv') !== false));
-$jenisDebiturDisplay = $isBu ? 'Badan Usaha (PT / CV / Koperasi / Firma)' : 'Perorangan / Individu';
-$jenisDebiturVal = $isBu ? 'Badan Usaha' : 'Perorangan';
-$badgeColor = $isBu ? 'text-indigo-700 border-indigo-200 bg-indigo-50/60' : 'text-blue-700 border-blue-200 bg-blue-50/60';
-$iconColor = $isBu ? 'text-indigo-600' : 'text-blue-600';
-
 // Grouping referensi dinamis dari database setting_referensi
 $refByJenis = [];
 if (!empty($referensi) && is_array($referensi)) {
@@ -13,7 +8,12 @@ if (!empty($referensi) && is_array($referensi)) {
         $refByJenis[$r['jenis_referensi']][] = $r;
     }
 }
-$listEntitas = $refByJenis['jns_entitas'] ?? [];
+$listEntitas  = $refByJenis['jns_entitas'] ?? [];
+$listBentukBu = \App\Models\SettingReferensiModel::getBentukBadanUsahaOptions($referensi ?? null);
+$jenisDebiturDisplay = $isBu ? 'Badan Usaha' : 'Perorangan / Individu';
+$jenisDebiturVal = $isBu ? ($listBentukBu[0]['value'] ?? 'Badan Usaha') : 'Perorangan';
+$badgeColor = $isBu ? 'text-indigo-700 border-indigo-200 bg-indigo-50/60' : 'text-blue-700 border-blue-200 bg-blue-50/60';
+$iconColor = $isBu ? 'text-indigo-600' : 'text-blue-600';
 $listTipeApp = $refByJenis['kre_jns'] ?? [];
 $listTujuan  = $refByJenis['kre_tujuan'] ?? [];
 $listJaminan = $refByJenis['kre_jaminan'] ?? [];

@@ -199,8 +199,11 @@ $renderFilePreview = function($filePath) use ($kredit_id) {
                                   class="w-full text-xs font-medium text-slate-800 border border-slate-200 rounded-xl p-3 bg-white focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500 transition shadow-2xs leading-relaxed"><?= esc($webcheck['sipp_keterangan'] ?? 'Tidak ditemukan perkara perdata, pidana, atau kepailitan aktif atas nama calon debitur.') ?></textarea>
                         <!-- Bukti Link Direktori Putusan MA (Otomatis muncul setelah 1-Klik Scan) -->
                         <div id="tab7_bukti_ma_box" class="hidden p-3 bg-white rounded-xl border border-blue-200/80 space-y-2">
-                            <div class="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
-                                <span>⚖️ Tautan Bukti Pencarian Direktori Putusan Mahkamah Agung RI (Orang & Perusahaan):</span>
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div class="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
+                                    <span>⚖️ Tautan Bukti Pencarian Direktori Putusan Mahkamah Agung RI (Orang & Perusahaan):</span>
+                                </div>
+                                <div id="tab7_bukti_ma_restore_wrap" class="hidden flex items-center gap-1.5"></div>
                             </div>
                             <div id="tab7_bukti_ma_list" class="flex flex-wrap gap-2"></div>
                         </div>
