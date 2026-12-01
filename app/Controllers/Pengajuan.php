@@ -2515,6 +2515,15 @@ class Pengajuan extends BaseController
         $coverageMV = $plafonKredit > 0 ? round(($totalMV / $plafonKredit) * 100, 1) : 0;
         $coverageLV = $plafonKredit > 0 ? round(($totalLV / $plafonKredit) * 100, 1) : 0;
 
+        $analisaRow = $this->analisaModel->where('kredit_id', $id)->first() ?? [];
+        $eval5c = [];
+        try {
+            $aiService = new \App\Services\GeminiAiService();
+            $eval5c = $aiService->buildViewModel5C((int)$id, !empty($analisaRow) ? $analisaRow : null);
+        } catch (\Throwable $e) {
+            log_message('error', 'cetak buildViewModel5C error: ' . $e->getMessage());
+        }
+
         $data = [
             'title'                 => 'Credit Application & Memo (CAM) - ' . $kredit['nomor_aplikasi'],
             'kredit'                => $kredit,
@@ -2522,7 +2531,8 @@ class Pengajuan extends BaseController
             'agunan'                => $agunanList,
             'slik'                  => $this->slikModel->where('kredit_id', $id)->findAll(),
             'webcheck'              => $this->webcheckModel->where('kredit_id', $id)->first() ?? [],
-            'analisa'               => $this->analisaModel->where('kredit_id', $id)->first() ?? [],
+            'analisa'               => $analisaRow,
+            'eval_5c'               => $eval5c,
             'rekening'              => $this->rekeningModel->where('kredit_id', $id)->findAll(),
             'keuangan'              => $this->keuanganModel->where('kredit_id', $id)->first() ?? [],
             'disbursement'          => $this->disbursementModel->where('kredit_id', $id)->first() ?? [],
