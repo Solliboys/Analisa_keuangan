@@ -18,21 +18,49 @@
     </div>
 
     <?php
-        // Cek akumulasi mutasi rekening koran untuk auto-sync jika ada
-        $totRekKreditPR = 0;
-        $totRekDebitPR  = 0;
+        // Deteksi profil Karyawan vs Wiraswasta dan agregasi rekening terklasifikasi (anti double-count multi-PDF)
+        $isKaryawanTab9 = \App\Models\KreditRekeningModel::isPeroranganKaryawan($kredit ?? [], $daftar_usaha ?? []);
+        $aggRekPR = \App\Models\KreditRekeningModel::hitungAgregatRekening($rekening ?? []);
+        $totRekKreditPR      = (float)($aggRekPR['total_avg_kredit_kotor'] ?? 0);
+        $totRekPendDiakuiPR  = (float)($aggRekPR['total_avg_pendapatan_diakui'] ?? 0);
+        $totRekDebitPR       = (float)($aggRekPR['total_avg_debit'] ?? 0);
+        $totRekBukanPendPR   = (float)($aggRekPR['total_bukan_pendapatan'] ?? 0);
+        $totRekPerluVerifPR  = (float)($aggRekPR['total_perlu_verifikasi'] ?? 0);
+
+        // Deteksi transaksi gaji/payroll dari mutasi terklasifikasi untuk crosscheck mode Karyawan
+        $gajiPayrollDeteksiPR = 0;
         if (!empty($rekening) && is_array($rekening)) {
-            foreach ($rekening as $rk) {
-                $m = max(1, (int)($rk['jumlah_bulan'] ?? 6));
-                $k = (float)($rk['total_mutasi_kredit'] ?? 0);
-                $d = (float)($rk['total_mutasi_debit'] ?? 0);
-                $totRekKreditPR += round($k / $m);
-                $totRekDebitPR  += round($d / $m);
+            $gajiSumByAcc = [];
+            foreach ($rekening as $rkIdx => $rk) {
+                $txArr = !empty($rk['transaksi_json']) ? json_decode((string)$rk['transaksi_json'], true) : [];
+                if (!is_array($txArr)) continue;
+                $blnRk = max(1, (int)($rk['jumlah_bulan'] ?? 1));
+                $norekNorm = preg_replace('/[^a-z0-9]/', '', strtolower(trim((string)($rk['nomor_rekening'] ?? ''))));
+                $accKey = $norekNorm !== '' ? ('acc_' . $norekNorm) : ('row_' . $rkIdx);
+                if (!isset($gajiSumByAcc[$accKey])) {
+                    $gajiSumByAcc[$accKey] = ['total' => 0.0, 'bulan' => 0];
+                }
+                $gajiSumByAcc[$accKey]['bulan'] += $blnRk;
+                foreach ($txArr as $txRow) {
+                    $tk = (float)($txRow['kredit'] ?? 0);
+                    if ($tk <= 0 || (($txRow['kategori'] ?? '') !== 'pendapatan')) continue;
+                    $ketL = strtolower((string)($txRow['keterangan'] ?? ''));
+                    if (strpos($ketL, 'gaji') !== false || strpos($ketL, 'payroll') !== false || strpos($ketL, 'salary') !== false || strpos($ketL, 'tunjangan') !== false) {
+                        $gajiSumByAcc[$accKey]['total'] += $tk;
+                    }
+                }
+            }
+            foreach ($gajiSumByAcc as $gAcc) {
+                if ($gAcc['total'] > 0) {
+                    $gajiPayrollDeteksiPR += round($gAcc['total'] / max(1, (int)$gAcc['bulan']));
+                }
             }
         }
-        $autoOmzetRekPR = ($totRekKreditPR > 0) ? $totRekKreditPR : 0;
 
-        // Nominal awal murni dari database (default 0 / kosongan jika belum diisi)
+        // Baik Karyawan maupun Wiraswasta menarik Pendapatan Diakui / Bln (hanya mutasi terverifikasi, bukan mutasi kredit kotor)
+        $autoOmzetRekPR = ($totRekPendDiakuiPR > 0) ? $totRekPendDiakuiPR : 0;
+
+        // Nominal awal dari database, otomatis terisi dari Pendapatan Diakui / Bln bila belum diisi manual
         $nomPendapatanPR = (float)($keuangan['pendapatan_rk'] ?? 0);
         if ($nomPendapatanPR <= 0 && $autoOmzetRekPR > 0) {
             $nomPendapatanPR = $autoOmzetRekPR;
@@ -41,7 +69,7 @@
         $persenHppPR = (float)($keuangan['hpp_persen_rk'] ?? 0);
         $nomHppAwalPR = (float)($keuangan['hpp_nominal_rk'] ?? 0);
 
-        // 1. Data Rincian Pendapatan Dinamis (Default Kosongan)
+        // 1. Data Rincian Pendapatan Dinamis
         $rawDetailPendapatanPR = $keuangan['detail_pendapatan_rk'] ?? '';
         $listDetailPendapatanPR = [];
         if (!empty($rawDetailPendapatanPR) && $rawDetailPendapatanPR !== '[]') {
@@ -50,9 +78,19 @@
                 $listDetailPendapatanPR = $decP;
             }
         }
-        if (empty($listDetailPendapatanPR) && $nomPendapatanPR > 0) {
+        $hasManualOrFilledPendPR = false;
+        foreach ($listDetailPendapatanPR as $dpCheck) {
+            if ((float)($dpCheck['nominal'] ?? 0) > 0 || !empty($dpCheck['_manualEdited'])) {
+                $hasManualOrFilledPendPR = true;
+                break;
+            }
+        }
+        if ((empty($listDetailPendapatanPR) || !$hasManualOrFilledPendPR) && $nomPendapatanPR > 0) {
+            $defaultNamaPendPR = $isKaryawanTab9
+                ? 'Gaji / Penghasilan Terverifikasi (Rekening Koran)'
+                : 'Pendapatan Usaha Terverifikasi (Rekening Koran)';
             $listDetailPendapatanPR = [
-                ['nama' => '', 'nominal' => $nomPendapatanPR]
+                ['nama' => $defaultNamaPendPR, 'nominal' => $nomPendapatanPR, '_syncedRek' => true]
             ];
         }
 
@@ -260,6 +298,30 @@
                     <svg class="w-3.5 h-3.5 text-blue-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
                     <span>Tambah Pendapatan</span>
                 </button>
+            </div>
+
+            <!-- Info Mode Penghasilan Perorangan (Karyawan vs Wiraswasta Terklasifikasi) -->
+            <div id="bannerSumberPendapatanPR" class="mb-3 p-3 rounded-xl border text-xs <?= $isKaryawanTab9 ? 'bg-indigo-50/70 border-indigo-200' : 'bg-blue-50/70 border-blue-200' ?>">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <span id="badgeModePenghasilanPR" class="inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider <?= $isKaryawanTab9 ? 'bg-indigo-100 text-indigo-800' : 'bg-blue-100 text-blue-800' ?>">
+                            <?= $isKaryawanTab9 ? 'Mode Karyawan (Slip Gaji + Crosscheck Rekening)' : 'Mode Wiraswasta (Pendapatan Terverifikasi Rekening Koran)' ?>
+                        </span>
+                        <p id="descSumberPendapatanPR" class="text-[11px] text-slate-600 mt-1 leading-snug">
+                            <?= $isKaryawanTab9
+                                ? 'Otomatis terisi dari Pendapatan Diakui / Bln (gaji/payroll &amp; mutasi terverifikasi). Mutasi non-pendapatan &amp; perlu verifikasi dikecualikan; rincian Gaji Pokok + Tunjangan dapat disesuaikan.'
+                                : 'Otomatis terisi dari Pendapatan Diakui / Bln pada Rekening Koran (eksklusi transfer sendiri, pinjaman &amp; transaksi Perlu Verifikasi).' ?>
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                        <button type="button" id="btnVerifRekTab9PR" onclick="goToTab(8)" class="<?= $totRekPerluVerifPR > 0 ? '' : 'hidden' ?> px-2.5 py-1 bg-amber-100 hover:bg-amber-200 text-amber-800 border border-amber-300 rounded-lg text-[11px] font-bold transition cursor-pointer shadow-2xs">
+                            Cek Mutasi Verifikasi (<span id="nomPerluVerifBannerPR">Rp <?= number_format($totRekPerluVerifPR, 0, ',', '.') ?></span>)
+                        </button>
+                    </div>
+                </div>
+                <div id="crosscheckGajiPR" class="<?= ($isKaryawanTab9 && $gajiPayrollDeteksiPR > 0) ? '' : 'hidden' ?> mt-2 pt-2 border-t border-indigo-200/60 text-[11px] text-indigo-900 font-medium">
+                    Crosscheck Payroll Rekening Koran: terdeteksi mutasi gaji rata-rata <strong id="nomPayrollTerdeteksiPR">Rp <?= number_format($gajiPayrollDeteksiPR, 0, ',', '.') ?></strong>/bln.
+                </div>
             </div>
 
             <!-- Container List Rincian Pendapatan Dinamis -->
@@ -509,7 +571,12 @@
     window.PIUTANG_ASET = <?= (float)$piutangAsetPR ?>;
     window.ESTIMASI_ANGSURAN_BARU = <?= (float)$estimasiAngsuranBaru ?>;
     window.TOTAL_AVG_KREDIT_REK = <?= (float)$totRekKreditPR ?>;
+    window.TOTAL_AVG_PENDAPATAN_DIAKUI_REK = <?= (float)$totRekPendDiakuiPR ?>;
     window.TOTAL_AVG_DEBIT_REK = <?= (float)$totRekDebitPR ?>;
+    window.TOTAL_BUKAN_PENDAPATAN_REK = <?= (float)$totRekBukanPendPR ?>;
+    window.TOTAL_PERLU_VERIFIKASI_REK = <?= (float)$totRekPerluVerifPR ?>;
+    window.IS_KARYAWAN_PERORANGAN = <?= $isKaryawanTab9 ? 'true' : 'false' ?>;
+    window.GAJI_PAYROLL_TERDETEKSI = <?= (float)$gajiPayrollDeteksiPR ?>;
     window.daftarHpp = <?= !empty($listDetailHppPR) ? json_encode($listDetailHppPR) : '[]' ?>;
     window.daftarHarta = <?= !empty($listDetailHarta) ? json_encode($listDetailHarta) : '[]' ?>;
     window.daftarUtang = <?= !empty($listDetailUtang) ? json_encode($listDetailUtang) : '[]' ?>;

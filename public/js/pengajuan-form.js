@@ -1622,83 +1622,360 @@ function getTotalBebanDanCicilanTab9() {
     };
 }
 
-// Helper untuk membaca rata-rata mutasi kredit & debit rekening koran secara live
+// Deteksi mode penghasilan Perorangan: Karyawan (Fixed Income) vs Wiraswasta / Pengusaha
+function isPeroranganKaryawanMode() {
+    if (window.IS_BADAN_USAHA || document.getElementById('nama_usaha_bu')) return false;
+    const cards = document.querySelectorAll('#tab-3 .card-usaha-item');
+    if (cards.length > 0) {
+        let adaUsaha = false;
+        let adaKaryawan = false;
+        cards.forEach(card => {
+            const jp = (card.querySelector('.inp-jenis-pekerjaan')?.value || '').toLowerCase();
+            const sp = (card.querySelector('.inp-status-pekerjaan')?.value || '').toLowerCase();
+            if (jp.includes('usaha') || jp.includes('wiraswasta') || jp.includes('dagang') || jp.includes('freelance') || jp.includes('profesional') || sp.includes('pemilik') || sp.includes('owner') || sp.includes('freelance')) {
+                adaUsaha = true;
+            }
+            if (jp.includes('karyawan') || jp.includes('pns') || jp.includes('asn') || jp.includes('bumn') || sp.includes('pegawai') || sp.includes('karyawan')) {
+                adaKaryawan = true;
+            }
+        });
+        window.IS_KARYAWAN_PERORANGAN = adaKaryawan && !adaUsaha;
+        return window.IS_KARYAWAN_PERORANGAN;
+    }
+    return Boolean(window.IS_KARYAWAN_PERORANGAN);
+}
+window.isPeroranganKaryawanMode = isPeroranganKaryawanMode;
+
+function parseTransaksiJsonSafe(raw) {
+    if (Array.isArray(raw)) return raw;
+    if (!raw || raw === '[]') return [];
+    try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+        return [];
+    }
+}
+
+function hitungRingkasanPerBarisRekening(item, idx = 0) {
+    const namaBank = (item.querySelector('.rek-bank')?.value || item.querySelector('input[name*="[nama_bank]"]')?.value || '').trim();
+    const noRek = (item.querySelector('.rek-norek')?.value || item.querySelector('input[name*="[nomor_rekening]"]')?.value || '').trim();
+    const atasNama = (item.querySelector('.rek-nama')?.value || item.querySelector('input[name*="[atas_nama]"]')?.value || '').trim();
+    const periode = (item.querySelector('.rek-periode')?.value || item.querySelector('input[name*="[periode]"]')?.value || '').trim();
+    const saldoAwal = parseNominal(item.querySelector('.rek-saldo-awal')?.value || item.querySelector('input[name*="[saldo_awal]"]')?.value || 0);
+    const totalKredit = parseNominal(item.querySelector('.rek-kredit')?.value || item.querySelector('input[name*="[total_mutasi_kredit]"]')?.value || 0);
+    const totalDebit = parseNominal(item.querySelector('.rek-debit')?.value || item.querySelector('input[name*="[total_mutasi_debit]"]')?.value || 0);
+    const bulan = Math.max(1, parseInt(item.querySelector('.rek-bulan')?.value || item.querySelector('input[name*="[jumlah_bulan]"]')?.value || 6, 10));
+
+    const inpPendDiakui = item.querySelector('.rek-pendapatan-diakui');
+    const inpBukanPend = item.querySelector('.rek-bukan-pendapatan');
+    const inpPerluVerif = item.querySelector('.rek-perlu-verifikasi');
+    const rawTxVal = item.querySelector('.rek-transaksi-json')?.value || item.querySelector('input[name*="[transaksi_json]"]')?.value || '[]';
+    const txList = parseTransaksiJsonSafe(rawTxVal);
+
+    let hasClassified = inpPendDiakui ? (inpPendDiakui.getAttribute('data-classified') !== '0') : false;
+    let pendDiakui = inpPendDiakui ? parseNominal(inpPendDiakui.value || 0) : totalKredit;
+    let bukanPend = inpBukanPend ? parseNominal(inpBukanPend.value || 0) : 0;
+    let perluVerif = inpPerluVerif ? parseNominal(inpPerluVerif.value || 0) : 0;
+    let countVerif = 0;
+    let gajiPayrollTotal = 0;
+    let hasPayroll = false;
+
+    if (txList.length > 0) {
+        let sumP = 0, sumB = 0, sumV = 0, hasCat = false;
+        txList.forEach(tx => {
+            const tk = parseFloat(tx?.kredit || 0) || 0;
+            if (tk <= 0) return;
+            const cat = String(tx?.kategori || '').toLowerCase().trim();
+            if (cat === 'pendapatan') {
+                sumP += tk;
+                hasCat = true;
+                const ketL = String(tx?.keterangan || '').toLowerCase();
+                if (ketL.includes('gaji') || ketL.includes('payroll') || ketL.includes('salary') || ketL.includes('tunjangan')) {
+                    gajiPayrollTotal += tk;
+                    hasPayroll = true;
+                }
+            } else if (cat === 'bukan_pendapatan') {
+                sumB += tk;
+                hasCat = true;
+            } else if (cat !== '' && cat !== 'debit') {
+                sumV += tk;
+                countVerif++;
+                hasCat = true;
+            }
+        });
+        if (hasCat) {
+            hasClassified = true;
+            pendDiakui = Math.round(sumP);
+            bukanPend = Math.round(sumB);
+            perluVerif = Math.round(sumV);
+            if (inpPendDiakui) {
+                inpPendDiakui.value = String(pendDiakui);
+                inpPendDiakui.setAttribute('data-classified', '1');
+            }
+            if (inpBukanPend) inpBukanPend.value = String(bukanPend);
+            if (inpPerluVerif) inpPerluVerif.value = String(perluVerif);
+        }
+    }
+
+    if (!hasClassified) {
+        pendDiakui = totalKredit;
+    }
+
+    const norekKey = noRek.replace(/[^a-z0-9]/gi, '').toLowerCase();
+    const accountKey = norekKey !== '' ? ('acc_' + norekKey) : ('row_' + idx);
+
+    return {
+        item,
+        idx,
+        accountKey,
+        namaBank,
+        noRek,
+        atasNama,
+        periode,
+        saldoAwal,
+        totalKredit,
+        totalDebit,
+        bulan,
+        pendDiakui,
+        bukanPend,
+        perluVerif,
+        countVerif,
+        hasClassified,
+        gajiPayrollTotal,
+        hasPayroll,
+        avgKreditKotor: Math.round(totalKredit / bulan),
+        avgPendDiakui: Math.round(pendDiakui / bulan),
+        avgDebit: Math.round(totalDebit / bulan),
+        txList
+    };
+}
+
+// Helper terpadu: membaca agregat mutasi rekening koran per nomor rekening (mendukung 1 atau 3+ PDF bulanan)
 function getRingkasanMutasiRekeningLive() {
-    let totalAvgKredit = 0;
-    let totalAvgDebit = 0;
     const items = document.querySelectorAll('.rekening-item');
-    items.forEach(item => {
-        const kInput = item.querySelector('.rek-kredit');
-        const dInput = item.querySelector('.rek-debit');
-        const bInput = item.querySelector('.rek-bulan');
-        const totalKredit = parseNominal(kInput?.value || 0);
-        const totalDebit = parseNominal(dInput?.value || 0);
-        const bulan = Math.max(1, parseInt(bInput?.value || 6));
-        totalAvgKredit += Math.round(totalKredit / bulan);
-        totalAvgDebit += Math.round(totalDebit / bulan);
+    const rowSummaries = [];
+    const groupsMap = new Map();
+
+    items.forEach((item, idx) => {
+        const rs = hitungRingkasanPerBarisRekening(item, idx);
+        rowSummaries.push(rs);
+        if (!groupsMap.has(rs.accountKey)) {
+            groupsMap.set(rs.accountKey, {
+                accountKey: rs.accountKey,
+                namaBank: rs.namaBank,
+                noRek: rs.noRek,
+                rows: [],
+                totalBulan: 0,
+                totalKredit: 0,
+                totalDebit: 0,
+                pendDiakui: 0,
+                bukanPend: 0,
+                perluVerif: 0,
+                countVerif: 0,
+                gajiPayrollTotal: 0,
+                hasPayroll: false,
+                periodes: new Set(),
+                hasDupPeriode: false
+            });
+        }
+        const g = groupsMap.get(rs.accountKey);
+        const perNorm = rs.periode.toLowerCase();
+        if (perNorm && perNorm !== '-') {
+            if (g.periodes.has(perNorm)) g.hasDupPeriode = true;
+            else g.periodes.add(perNorm);
+        }
+        g.rows.push(rs);
+        g.totalBulan += rs.bulan;
+        g.totalKredit += rs.totalKredit;
+        g.totalDebit += rs.totalDebit;
+        g.pendDiakui += rs.pendDiakui;
+        g.bukanPend += rs.bukanPend;
+        g.perluVerif += rs.perluVerif;
+        g.countVerif += rs.countVerif;
+        g.gajiPayrollTotal += rs.gajiPayrollTotal;
+        if (rs.hasPayroll) g.hasPayroll = true;
+    });
+
+    let totalAvgKredit = 0;
+    let totalAvgPendapatanDiakui = 0;
+    let totalAvgDebit = 0;
+    let totalBukanPendapatan = 0;
+    let totalPerluVerifikasi = 0;
+    let countPerluVerifikasi = 0;
+    let gajiPayrollBulan = 0;
+    let hasMergedSameAccount = false;
+    let hasDuplicatePeriod = false;
+
+    const groups = Array.from(groupsMap.values());
+    groups.forEach(g => {
+        const bln = Math.max(1, g.totalBulan);
+        g.avgKreditKotor = Math.round(g.totalKredit / bln);
+        g.avgPendDiakui = Math.round(g.pendDiakui / bln);
+        g.avgDebit = Math.round(g.totalDebit / bln);
+
+        totalAvgKredit += g.avgKreditKotor;
+        totalAvgPendapatanDiakui += g.avgPendDiakui;
+        totalAvgDebit += g.avgDebit;
+        totalBukanPendapatan += g.bukanPend;
+        totalPerluVerifikasi += g.perluVerif;
+        countPerluVerifikasi += g.countVerif;
+        if (g.hasPayroll) {
+            gajiPayrollBulan += Math.round(g.gajiPayrollTotal / bln);
+        }
+        if (g.rows.length > 1) hasMergedSameAccount = true;
+        if (g.hasDupPeriode) hasDuplicatePeriod = true;
     });
 
     if (items.length === 0) {
-        totalAvgKredit = parseNominal(window.TOTAL_AVG_KREDIT_REK || 0);
-        totalAvgDebit = parseNominal(window.TOTAL_AVG_DEBIT_REK || 0);
+        totalAvgKredit = 0;
+        totalAvgPendapatanDiakui = 0;
+        totalAvgDebit = 0;
     }
 
-    return { totalAvgKredit, totalAvgDebit };
+    return {
+        totalAvgKredit,
+        totalAvgPendapatanDiakui,
+        totalAvgDebit,
+        totalBukanPendapatan,
+        totalPerluVerifikasi,
+        countPerluVerifikasi,
+        gajiPayrollBulan,
+        groups,
+        rowSummaries,
+        hasMergedSameAccount,
+        hasDuplicatePeriod
+    };
 }
 
-// Kalkulasi Rekening Koran
+// Kalkulasi Rekening Koran (mendukung klasifikasi 3 kategori & multi-PDF per rekening di Perorangan)
 function hitungRataRataRekening() {
-    let totalAvgKredit = 0;
-    let totalAvgDebit = 0;
+    const isBU = Boolean(window.IS_BADAN_USAHA || document.getElementById('nama_usaha_bu'));
+    const summary = getRingkasanMutasiRekeningLive();
+    const {
+        totalAvgKredit,
+        totalAvgPendapatanDiakui,
+        totalAvgDebit,
+        totalBukanPendapatan,
+        totalPerluVerifikasi,
+        countPerluVerifikasi,
+        gajiPayrollBulan,
+        groups,
+        rowSummaries,
+        hasMergedSameAccount,
+        hasDuplicatePeriod
+    } = summary;
+
     let totalKreditAll = 0;
     let totalDebitAll = 0;
-    const items = document.querySelectorAll('.rekening-item');
-    items.forEach(item => {
-        const kInput = item.querySelector('.rek-kredit');
-        const dInput = item.querySelector('.rek-debit');
-        const bInput = item.querySelector('.rek-bulan');
-        const labelAvg = item.querySelector('.rek-avg-kredit');
+    const groupByKey = new Map(groups.map(g => [g.accountKey, g]));
 
-        const totalKredit = parseNominal(kInput?.value || 0);
-        const totalDebit = parseNominal(dInput?.value || 0);
-        const bulan = Math.max(1, parseInt(bInput?.value || 6));
-        const avgKredit = Math.round(totalKredit / bulan);
-        const avgDebit = Math.round(totalDebit / bulan);
+    rowSummaries.forEach(rs => {
+        totalKreditAll += rs.totalKredit;
+        totalDebitAll += rs.totalDebit;
+        const cellAvg = rs.item.querySelector('.rek-avg-kredit');
+        const valEl = rs.item.querySelector('.rek-avg-val');
+        const displayNom = isBU ? rs.avgKreditKotor : rs.avgPendDiakui;
+        if (valEl) {
+            valEl.innerText = formatRupiahString(displayNom);
+        } else if (cellAvg) {
+            cellAvg.innerText = formatRupiahString(displayNom);
+        }
 
-        if (labelAvg) labelAvg.innerText = formatRupiahString(avgKredit);
-        totalAvgKredit += avgKredit;
-        totalAvgDebit += avgDebit;
-        totalKreditAll += totalKredit;
-        totalDebitAll += totalDebit;
+        if (!isBU) {
+            const badgeEl = rs.item.querySelector('.rek-klasifikasi-badge');
+            if (badgeEl) {
+                if (rs.perluVerif > 0) {
+                    badgeEl.innerHTML = `<span class="inline-block px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200">Perlu Cek: ${formatRupiahString(rs.perluVerif)}</span>`;
+                } else if (rs.bukanPend > 0) {
+                    badgeEl.innerHTML = `<span class="text-slate-400 font-medium">Kotor: ${formatRupiahString(rs.avgKreditKotor)}</span>`;
+                } else {
+                    badgeEl.innerHTML = '';
+                }
+            }
+            const grpBadgeEl = rs.item.querySelector('.rek-group-badge');
+            const grp = groupByKey.get(rs.accountKey);
+            if (grpBadgeEl && grp) {
+                if (grp.rows.length > 1) {
+                    grpBadgeEl.innerHTML = `<span class="inline-block px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">Rekening sama • ${grp.totalBulan} Bln (${formatRupiahString(grp.avgPendDiakui)}/bln)</span>`;
+                } else {
+                    grpBadgeEl.innerHTML = '';
+                }
+            }
+        }
     });
 
     const elTotalKredit = document.getElementById('totalAvgKreditGabungan');
-    if (elTotalKredit) elTotalKredit.innerText = formatRupiahString(totalAvgKredit);
+    if (elTotalKredit) elTotalKredit.innerText = formatRupiahString(isBU ? totalAvgKredit : totalAvgPendapatanDiakui);
 
     const elTotalDebit = document.getElementById('totalAvgDebitGabungan');
     if (elTotalDebit) elTotalDebit.innerText = formatRupiahString(totalAvgDebit);
 
+    // Perbarui panel ringkas klasifikasi di Tab 8 (khusus Perorangan)
+    const panelKlasPR = document.getElementById('panelKlasifikasiRekeningPR');
+    if (panelKlasPR && !isBU) {
+        panelKlasPR.classList.toggle('hidden', rowSummaries.length === 0);
+        const elAvgPend = document.getElementById('prRekAvgPendapatanDiakui');
+        const elBukan = document.getElementById('prRekTotalBukanPendapatan');
+        const elVerif = document.getElementById('prRekTotalPerluVerifikasi');
+        const elCountVerif = document.getElementById('prRekCountPerluVerifikasi');
+        const btnVerif = document.getElementById('btnBukaVerifikasiPR');
+        const elBtnCnt = document.getElementById('prRekCountBtnVerif');
+        const elMulti = document.getElementById('prRekMultiStatus');
+        const elDupWarn = document.getElementById('prRekDuplicateWarn');
+
+        if (elAvgPend) elAvgPend.innerText = formatRupiahString(totalAvgPendapatanDiakui);
+        if (elBukan) elBukan.innerText = formatRupiahString(totalBukanPendapatan);
+        if (elVerif) elVerif.innerText = formatRupiahString(totalPerluVerifikasi);
+        if (elCountVerif) elCountVerif.innerText = `${countPerluVerifikasi} mutasi menunggu konfirmasi`;
+        if (btnVerif) {
+            btnVerif.classList.toggle('hidden', !(countPerluVerifikasi > 0 || totalPerluVerifikasi > 0));
+        }
+        if (elBtnCnt) elBtnCnt.innerText = String(countPerluVerifikasi > 0 ? countPerluVerifikasi : (totalPerluVerifikasi > 0 ? 1 : 0));
+        if (elMulti) {
+            elMulti.innerText = `${groups.length} rekening unik terdeteksi${hasMergedSameAccount ? ' (periode rekening sama otomatis digabung)' : ''}. Transaksi Perlu Verifikasi bernilai Rp 0 sampai dikonfirmasi.`;
+        }
+        if (elDupWarn) {
+            if (hasDuplicatePeriod) {
+                elDupWarn.innerText = 'Perhatian: Terdeteksi periode bulan yang sama pada nomor rekening identik. Pastikan berkas tidak terunggah ganda.';
+                elDupWarn.classList.remove('hidden');
+            } else {
+                elDupWarn.classList.add('hidden');
+            }
+        }
+    }
+
     // Hitung estimasi HPP Murni dari mutasi debit dikurangi beban operasional & cicilan utang Tab 9
-    // Memisahkan beban operasional & cicilan memastikan tidak ada double-counting
     const { totalBebanDanCicilan } = getTotalBebanDanCicilanTab9();
     const debitMurni = Math.max(0, totalAvgDebit - totalBebanDanCicilan);
-    const hppRatio = (totalAvgKredit > 0 && debitMurni > 0)
-        ? Math.min(100, Math.round((debitMurni / totalAvgKredit) * 1000) / 10)
+    const basisOmzetHpp = isBU ? totalAvgKredit : totalAvgPendapatanDiakui;
+    const hppRatio = (basisOmzetHpp > 0 && debitMurni > 0)
+        ? Math.min(100, Math.round((debitMurni / basisOmzetHpp) * 1000) / 10)
         : 0;
 
     window.LAST_AVG_KREDIT_REK = totalAvgKredit;
+    window.TOTAL_AVG_KREDIT_REK = totalAvgKredit;
+    window.TOTAL_AVG_PENDAPATAN_DIAKUI_REK = totalAvgPendapatanDiakui;
+    window.TOTAL_BUKAN_PENDAPATAN_REK = totalBukanPendapatan;
+    window.TOTAL_PERLU_VERIFIKASI_REK = totalPerluVerifikasi;
+    window.TOTAL_AVG_DEBIT_REK = totalAvgDebit;
     window.LAST_AVG_DEBIT_REK = totalAvgDebit;
     window.LAST_DEBIT_MURNI_HPP = debitMurni;
+    window.GAJI_PAYROLL_TERDETEKSI = gajiPayrollBulan;
 
     const elHpp = document.getElementById('estimasiHppGabungan');
     if (elHpp) elHpp.innerText = hppRatio > 0 ? (hppRatio + '%') : '0%';
 
-    // Auto-sync ke Tab Laba Rugi / Data Keuangan (Omzet + HPP)
-    syncRekeningKeLabaRugiBU(totalAvgKredit, hppRatio, false, debitMurni);
+    // Auto-sync ke Tab Laba Rugi / Data Keuangan (Karyawan -> tidak menarik mutasi kredit mentah; Wiraswasta -> hanya Pendapatan Diakui)
+    const targetSyncNom = isBU ? totalAvgKredit : totalAvgPendapatanDiakui;
+    syncRekeningKeLabaRugiBU(targetSyncNom, hppRatio, false, debitMurni);
+    if (typeof updateBannerSumberPendapatanPR === 'function') {
+        updateBannerSumberPendapatanPR();
+    }
 
     // Perbarui panel Ringkasan Laba Rugi di bawah tabel Rekening Koran bila sedang terbuka
     if (typeof renderRingkasanLabaRugiRekening === 'function') {
-        renderRingkasanLabaRugiRekening(totalKreditAll, totalDebitAll, totalAvgKredit, totalAvgDebit);
+        renderRingkasanLabaRugiRekening(totalKreditAll, totalDebitAll, isBU ? totalAvgKredit : totalAvgPendapatanDiakui, totalAvgDebit);
     }
 }
 window.hitungRataRataRekening = hitungRataRataRekening;
@@ -1842,10 +2119,49 @@ function terapkanLabaRugiRekeningKeTab9() {
 }
 window.terapkanLabaRugiRekeningKeTab9 = terapkanLabaRugiRekeningKeTab9;
 
+function updateBannerSumberPendapatanPR() {
+    if (window.IS_BADAN_USAHA || document.getElementById('nama_usaha_bu')) return;
+    const isKaryawan = isPeroranganKaryawanMode();
+    const badgeEl = document.getElementById('badgeModePenghasilanPR');
+    const descEl = document.getElementById('descSumberPendapatanPR');
+    const btnVerif = document.getElementById('btnVerifRekTab9PR');
+    const nomVerif = document.getElementById('nomPerluVerifBannerPR');
+    const bannerEl = document.getElementById('bannerSumberPendapatanPR');
+    const crossEl = document.getElementById('crosscheckGajiPR');
+    const nomPayroll = document.getElementById('nomPayrollTerdeteksiPR');
+
+    if (bannerEl) {
+        bannerEl.className = `mb-3 p-3 rounded-xl border text-xs ${isKaryawan ? 'bg-indigo-50/70 border-indigo-200' : 'bg-blue-50/70 border-blue-200'}`;
+    }
+    if (badgeEl) {
+        badgeEl.className = `inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${isKaryawan ? 'bg-indigo-100 text-indigo-800' : 'bg-blue-100 text-blue-800'}`;
+        badgeEl.innerText = isKaryawan ? 'Mode Karyawan (Slip Gaji + Crosscheck Rekening)' : 'Mode Wiraswasta (Pendapatan Terverifikasi Rekening Koran)';
+    }
+    if (descEl) {
+        descEl.innerText = isKaryawan
+            ? 'Otomatis terisi dari Pendapatan Diakui / Bln (gaji/payroll & mutasi terverifikasi). Mutasi non-pendapatan & perlu verifikasi dikecualikan; rincian Gaji Pokok + Tunjangan dapat disesuaikan.'
+            : 'Otomatis terisi dari Pendapatan Diakui / Bln pada Rekening Koran (eksklusi transfer sendiri, pinjaman & transaksi Perlu Verifikasi).';
+    }
+
+    const perluVerifNom = parseNominal(window.TOTAL_PERLU_VERIFIKASI_REK || 0);
+    if (btnVerif) btnVerif.classList.toggle('hidden', perluVerifNom <= 0);
+    if (nomVerif) nomVerif.innerText = formatRupiahString(perluVerifNom);
+
+    const payrollVal = parseNominal(window.GAJI_PAYROLL_TERDETEKSI || 0);
+    if (crossEl) crossEl.classList.toggle('hidden', !(isKaryawan && payrollVal > 0));
+    if (nomPayroll) nomPayroll.innerText = formatRupiahString(payrollVal);
+}
+window.updateBannerSumberPendapatanPR = updateBannerSumberPendapatanPR;
+
 function syncRekeningKeLabaRugiBU(totalAvgKredit, hppRatio, isForce = false, nomHppDebitMurni = null) {
     const isBU = Boolean(window.IS_BADAN_USAHA);
     const hasTab9HppInput = Boolean(document.getElementById('nomHppRKInput'));
     if (!isBU && !hasTab9HppInput) return;
+
+    const isKaryawanPR = !isBU && isPeroranganKaryawanMode();
+    if (!isBU) {
+        updateBannerSumberPendapatanPR();
+    }
 
     const hasManualHppExisting = Array.isArray(daftarHpp) && daftarHpp.some(it => (it.kategori || 'hpp').toLowerCase() !== 'aset' && parseNominal(it.nominal || 0) > 0);
     const bolehIsiHpp = isBU || hasManualHppExisting;
@@ -1853,27 +2169,50 @@ function syncRekeningKeLabaRugiBU(totalAvgKredit, hppRatio, isForce = false, nom
     const hppEl = document.getElementById('hpp_persen_rk');
     let changed = false;
 
-    // 1. Sync Omzet / Pendapatan Bulanan ke input & daftarPendapatan dinamis
-    if (totalAvgKredit > 0 && pEl) {
+    // 1. Sync Omzet / Pendapatan Diakui per Bulan ke input & daftarPendapatan dinamis
+    const hasSyncedItemExisting = Array.isArray(daftarPendapatan) && daftarPendapatan.some(it => !it._manualEdited && it._syncedRek);
+    const hasManualPendExisting = Array.isArray(daftarPendapatan) && daftarPendapatan.some(it => !it._syncedRek && (it._manualEdited || parseNominal(it.nominal || 0) > 0));
+    if ((totalAvgKredit > 0 || hasSyncedItemExisting || pEl?.getAttribute('data-synced-rek') === '1') && pEl) {
         const curVal = parseNominal(pEl.value || 0);
-        if (isForce || curVal === 0 || curVal === 250000000 || pEl.getAttribute('data-synced-rek') === '1') {
-            pEl.value = totalAvgKredit;
-            pEl.setAttribute('data-synced-rek', '1');
-            changed = true;
-
+        if (isForce || !hasManualPendExisting || curVal === 0 || curVal === 250000000 || pEl.getAttribute('data-synced-rek') === '1' || hasSyncedItemExisting) {
             if (typeof daftarPendapatan !== 'undefined' && Array.isArray(daftarPendapatan)) {
-                const defaultNamaRek = bolehIsiHpp ? 'Omset Mutasi Rekening Koran' : 'Penghasilan Masuk (Mutasi Rekening Koran)';
+                const defaultNamaRek = isBU
+                    ? (bolehIsiHpp ? 'Omset Mutasi Rekening Koran' : 'Penghasilan Masuk (Mutasi Rekening Koran)')
+                    : (isKaryawanPR ? 'Gaji / Penghasilan Terverifikasi (Rekening Koran)' : 'Pendapatan Usaha Terverifikasi (Rekening Koran)');
                 const idxSynced = daftarPendapatan.findIndex(it => !it._manualEdited && (it._syncedRek || (it.nama || '').toLowerCase().includes('rekening koran')));
-                if (idxSynced >= 0 && (isForce || parseNominal(daftarPendapatan[idxSynced].nominal || 0) === 0)) {
-                    daftarPendapatan[idxSynced].nominal = totalAvgKredit;
-                } else if (daftarPendapatan.length === 0 || (isForce && daftarPendapatan.length === 1 && parseNominal(daftarPendapatan[0].nominal) === 0)) {
+                if (idxSynced >= 0) {
+                    const prevNom = parseNominal(daftarPendapatan[idxSynced].nominal || 0);
+                    const nextNom = (totalAvgKredit > 0) ? totalAvgKredit : ((document.querySelectorAll('.rekening-item').length === 0 || window.TOTAL_AVG_KREDIT_REK === 0 || !isBU) ? 0 : prevNom);
+                    if (prevNom !== nextNom || !daftarPendapatan[idxSynced]._syncedRek) {
+                        daftarPendapatan[idxSynced].nominal = nextNom;
+                        daftarPendapatan[idxSynced]._syncedRek = true;
+                        changed = true;
+                    }
+                    if (!isBU && (daftarPendapatan[idxSynced].nama === 'Gaji / Penghasilan Terverifikasi (Rekening Koran)' || daftarPendapatan[idxSynced].nama === 'Pendapatan Usaha Terverifikasi (Rekening Koran)' || !daftarPendapatan[idxSynced].nama)) {
+                        if (daftarPendapatan[idxSynced].nama !== defaultNamaRek) {
+                            daftarPendapatan[idxSynced].nama = defaultNamaRek;
+                            changed = true;
+                        }
+                    }
+                } else if (totalAvgKredit > 0 && (!hasManualPendExisting || isForce)) {
                     daftarPendapatan = [{ nama: defaultNamaRek, nominal: totalAvgKredit, _syncedRek: true }];
-                } else if (isForce && !(daftarPendapatan[0] && daftarPendapatan[0]._manualEdited)) {
+                    changed = true;
+                } else if (isForce && totalAvgKredit > 0 && !(daftarPendapatan[0] && daftarPendapatan[0]._manualEdited)) {
                     daftarPendapatan[0].nominal = totalAvgKredit;
+                    daftarPendapatan[0]._syncedRek = true;
                     if (!daftarPendapatan[0].nama) daftarPendapatan[0].nama = defaultNamaRek;
+                    changed = true;
                 }
-                window.daftarPendapatan = daftarPendapatan;
-                if (typeof renderListPendapatan === 'function') renderListPendapatan();
+                if (changed) {
+                    pEl.value = totalAvgKredit;
+                    pEl.setAttribute('data-synced-rek', '1');
+                    window.daftarPendapatan = daftarPendapatan;
+                    if (typeof renderListPendapatan === 'function') renderListPendapatan();
+                }
+            } else {
+                pEl.value = totalAvgKredit;
+                pEl.setAttribute('data-synced-rek', '1');
+                changed = true;
             }
         }
     }
@@ -2538,7 +2877,13 @@ function hapusBarisRekening(btn) {
             });
         });
     }
+    if (typeof recheckCrossAccountTransfersPerorangan === 'function') {
+        recheckCrossAccountTransfersPerorangan();
+    }
     hitungRataRataRekening();
+    if (typeof triggerAutoSave === 'function') {
+        triggerAutoSave(400);
+    }
 }
 window.hapusBarisRekening = hapusBarisRekening;
 
@@ -2770,6 +3115,21 @@ async function handleOcrDirectUpload(input) {
         }
         const kid = document.getElementById('kredit_id')?.value || (window.KREDIT_ID_VAL || '');
         if (kid) formData.append('kredit_id', kid);
+        formData.append('jenis_debitur', (window.IS_BADAN_USAHA || document.getElementById('nama_usaha_bu')) ? 'Badan Usaha' : 'Perorangan');
+        const debNama = document.getElementById('nama_debitur')?.value || document.getElementById('nama_debitur_tab2')?.value || '';
+        if (debNama) formData.append('nama_debitur', debNama);
+        const firstJp = document.querySelector('#tab-3 .inp-jenis-pekerjaan')?.value || '';
+        const firstSp = document.querySelector('#tab-3 .inp-status-pekerjaan')?.value || '';
+        if (firstJp) formData.append('jenis_pekerjaan', firstJp);
+        if (firstSp) formData.append('status_pekerjaan', firstSp);
+        const existingReks = Array.from(document.querySelectorAll('.rekening-item')).map(row => ({
+            nama_bank: row.querySelector('.rek-bank')?.value || row.querySelector('input[name*="[nama_bank]"]')?.value || '',
+            nomor_rekening: row.querySelector('.rek-norek')?.value || row.querySelector('input[name*="[nomor_rekening]"]')?.value || '',
+            atas_nama: row.querySelector('.rek-nama')?.value || row.querySelector('input[name*="[atas_nama]"]')?.value || ''
+        }));
+        if (existingReks.length > 0) {
+            formData.append('existing_rekenings', JSON.stringify(existingReks));
+        }
 
         updateProgress(65, 'AI Menganalisis Mutasi Transaksi...', 'Mendeteksi mutasi kredit (omzet), debit, saldo akhir, dan ringkasan bank...');
 
@@ -2868,6 +3228,7 @@ function tambahDataRekeningKeTabelLangsung(d, filePath, fileName, fileUrl) {
     const emptyRow = document.getElementById('emptyRowRekening');
     if (emptyRow) emptyRow.remove();
 
+    const isBU = Boolean(window.IS_BADAN_USAHA || document.getElementById('nama_usaha_bu'));
     const idx = container.querySelectorAll('.rekening-item').length;
     const namaBank = d.nama_bank || 'Bank Operasional Usaha';
     const periode = d.periode || '-';
@@ -2879,10 +3240,17 @@ function tambahDataRekeningKeTabelLangsung(d, filePath, fileName, fileUrl) {
     const saldoAkhirNum = (d.saldo_akhir !== undefined) ? (parseFloat(d.saldo_akhir) || 0) : (saldoAwalNum + kreditNum - debitNum);
     const bulanNum = Math.max(1, parseInt(d.jumlah_bulan) || 1);
     const avgKreditNum = Math.round(kreditNum / bulanNum);
+    const hasClassified = d.pendapatan_diakui !== undefined && d.pendapatan_diakui !== null;
+    const pendDiakuiNum = hasClassified ? (parseFloat(d.pendapatan_diakui) || 0) : kreditNum;
+    const bukanPendNum = parseFloat(d.bukan_pendapatan) || 0;
+    const perluVerifNum = parseFloat(d.perlu_verifikasi) || 0;
+    const avgDiakuiNum = Math.round(pendDiakuiNum / bulanNum);
 
     const saStr = saldoAwalNum > 0 ? formatRupiahString(saldoAwalNum).replace(/^Rp\s*/, '') : '0';
     const krStr = kreditNum > 0 ? formatRupiahString(kreditNum).replace(/^Rp\s*/, '') : '0';
     const dbStr = debitNum > 0 ? formatRupiahString(debitNum).replace(/^Rp\s*/, '') : '0';
+    const sAkhirStr = saldoAkhirNum > 0 ? formatRupiahString(saldoAkhirNum).replace(/^Rp\s*/, '') : '0';
+    const txJsonStr = JSON.stringify(Array.isArray(d.transaksi) ? d.transaksi : []);
 
     const baseUrl = (typeof getBaseUrl === 'function') ? getBaseUrl() : (window.BASE_URL || '');
     const kidVal = document.getElementById('kredit_id')?.value || (window.KREDIT_ID_VAL || '');
@@ -2905,19 +3273,19 @@ function tambahDataRekeningKeTabelLangsung(d, filePath, fileName, fileUrl) {
             <td class="py-3 px-3 text-center font-bold text-slate-400 rek-no">${idx + 1}</td>
             <td class="py-3 px-3 font-bold text-slate-800 whitespace-nowrap">
                 ${escapeHtml(namaBank)}
-                <input type="hidden" name="rekening[${idx}][nama_bank]" value="${escapeHtml(namaBank)}">
+                <input type="hidden" name="rekening[${idx}][nama_bank]" value="${escapeHtml(namaBank)}" class="rek-bank">
             </td>
             <td class="py-3 px-3 font-medium text-slate-700 whitespace-nowrap">
                 ${escapeHtml(periode)}
-                <input type="hidden" name="rekening[${idx}][periode]" value="${escapeHtml(periode)}">
+                <input type="hidden" name="rekening[${idx}][periode]" value="${escapeHtml(periode)}" class="rek-periode">
             </td>
             <td class="py-3 px-3 font-mono text-slate-700 whitespace-nowrap">
                 ${escapeHtml(noRek)}
-                <input type="hidden" name="rekening[${idx}][nomor_rekening]" value="${escapeHtml(noRek === '-' ? '' : noRek)}">
+                <input type="hidden" name="rekening[${idx}][nomor_rekening]" value="${escapeHtml(noRek === '-' ? '' : noRek)}" class="rek-norek">
             </td>
             <td class="py-3 px-3 font-semibold text-slate-800">
                 ${escapeHtml(atasNama)}
-                <input type="hidden" name="rekening[${idx}][atas_nama]" value="${escapeHtml(atasNama === '-' ? '' : atasNama)}">
+                <input type="hidden" name="rekening[${idx}][atas_nama]" value="${escapeHtml(atasNama === '-' ? '' : atasNama)}" class="rek-nama">
             </td>
             <td class="py-3 px-3 text-right font-bold text-emerald-700 whitespace-nowrap">
                 ${formatRupiahString(saldoAwalNum)}
@@ -2934,9 +3302,15 @@ function tambahDataRekeningKeTabelLangsung(d, filePath, fileName, fileUrl) {
             <td class="py-3 px-3 text-center font-semibold text-slate-700 whitespace-nowrap">
                 ${bulanNum} Bln
                 <input type="hidden" name="rekening[${idx}][jumlah_bulan]" value="${bulanNum}" class="rek-bulan">
+                <input type="hidden" name="rekening[${idx}][saldo_akhir]" value="${sAkhirStr}" class="rek-saldo-akhir">
+                <input type="hidden" name="rekening[${idx}][pendapatan_diakui]" value="${Math.round(pendDiakuiNum)}" class="rek-pendapatan-diakui" data-classified="${hasClassified ? '1' : '0'}">
+                <input type="hidden" name="rekening[${idx}][bukan_pendapatan]" value="${Math.round(bukanPendNum)}" class="rek-bukan-pendapatan">
+                <input type="hidden" name="rekening[${idx}][perlu_verifikasi]" value="${Math.round(perluVerifNum)}" class="rek-perlu-verifikasi">
+                <input type="hidden" name="rekening[${idx}][transaksi_json]" value="${escapeHtml(txJsonStr)}" class="rek-transaksi-json">
             </td>
             <td class="py-3 px-3 text-right font-extrabold text-blue-800 bg-blue-50/30 whitespace-nowrap rek-avg-kredit">
-                ${formatRupiahString(avgKreditNum)}
+                <div class="rek-avg-val">${formatRupiahString(isBU ? avgKreditNum : avgDiakuiNum)}</div>
+                ${!isBU ? '<div class="rek-klasifikasi-badge mt-0.5 text-[10px] font-semibold"></div><div class="rek-group-badge mt-0.5 text-[10px]"></div>' : ''}
             </td>
             <td class="py-3 px-3 text-center whitespace-nowrap">
                 <input type="hidden" name="rekening[${idx}][file_rekening]" value="${escapeHtml(filePath || '')}" class="rek-file-path">
@@ -2963,6 +3337,7 @@ function tambahDataRekeningKeTabelLangsung(d, filePath, fileName, fileUrl) {
     const items = container.querySelectorAll('.rekening-item');
     const newRow = items[items.length - 1];
 
+    recheckCrossAccountTransfersPerorangan();
     hitungRataRataRekening();
 
     setTimeout(() => {
@@ -2970,6 +3345,63 @@ function tambahDataRekeningKeTabelLangsung(d, filePath, fileName, fileUrl) {
     }, 2500);
 }
 window.tambahDataRekeningKeTabelLangsung = tambahDataRekeningKeTabelLangsung;
+
+// Deteksi ulang transfer silang antar ke-3+ rekening milik debitur saat baris baru ditambahkan
+function recheckCrossAccountTransfersPerorangan() {
+    if (window.IS_BADAN_USAHA || document.getElementById('nama_usaha_bu')) return;
+    const rows = document.querySelectorAll('.rekening-item');
+    if (rows.length < 2) return;
+
+    const allAccounts = [];
+    const namaDeb = (document.getElementById('nama_debitur')?.value || document.getElementById('nama_debitur_tab2')?.value || '').trim().toLowerCase();
+    rows.forEach(r => {
+        const norek = (r.querySelector('.rek-norek')?.value || r.querySelector('input[name*="[nomor_rekening]"]')?.value || '').replace(/[^0-9]/g, '');
+        const atasNama = (r.querySelector('.rek-nama')?.value || r.querySelector('input[name*="[atas_nama]"]')?.value || '').trim().toLowerCase();
+        allAccounts.push({ row: r, digits: norek.length >= 5 ? [norek, norek.slice(-5)] : [], atasNama });
+    });
+
+    rows.forEach(r => {
+        const txInp = r.querySelector('.rek-transaksi-json') || r.querySelector('input[name*="[transaksi_json]"]');
+        if (!txInp) return;
+        const txList = parseTransaksiJsonSafe(txInp.value);
+        if (txList.length === 0) return;
+
+        let dirty = false;
+        txList.forEach(tx => {
+            const kVal = parseFloat(tx?.kredit || 0) || 0;
+            if (kVal <= 0 || tx.is_verified_manual || tx.kategori === 'bukan_pendapatan') return;
+            const ketL = String(tx.keterangan || '').toLowerCase();
+            const ketDig = ketL.replace(/[^0-9]/g, '');
+            if (ketL.includes('gaji') || ketL.includes('payroll') || ketL.includes('invoice') || ketL.includes('pembayaran pelanggan') || ketL.includes('penjualan')) {
+                return;
+            }
+            for (const acc of allAccounts) {
+                if (acc.row === r) continue;
+                const matchDigits = acc.digits.some(d => d.length >= 5 && ketDig.includes(d));
+                const matchOwner = (acc.atasNama.length >= 4 && ketL.includes(acc.atasNama)) || (namaDeb.length >= 4 && ketL.includes(namaDeb));
+                if (matchDigits || matchOwner) {
+                    tx.kategori = 'bukan_pendapatan';
+                    tx.alasan = matchDigits ? 'Transfer antar rekening sendiri (deteksi multi-rekening)' : 'Transfer dari nama pemilik sendiri';
+                    dirty = true;
+                    break;
+                }
+            }
+        });
+
+        if (dirty) {
+            txInp.value = JSON.stringify(txList);
+            const btnDet = r.querySelector('button[onclick*="bukaModalDetailEkstraksiRekening"]');
+            if (btnDet && btnDet.getAttribute('data-extracted')) {
+                try {
+                    const ext = JSON.parse(btnDet.getAttribute('data-extracted'));
+                    ext.transaksi = txList;
+                    btnDet.setAttribute('data-extracted', JSON.stringify(ext));
+                } catch (e) {}
+            }
+        }
+    });
+}
+window.recheckCrossAccountTransfersPerorangan = recheckCrossAccountTransfersPerorangan;
 
 // =========================================================================
 // MODAL 1: VIEWER BERKAS ASLI PDF REKENING KORAN
@@ -3316,8 +3748,11 @@ function extractMonthKeyFromDate(dateStr) {
 // MODAL 2: DETAIL SPREADSHEET BULANAN PERBANKAN (FORMAT GAMBAR 2)
 // =========================================================================
 
-function bukaModalDetailEkstraksiRekening(btn) {
-    const rawData = btn.getAttribute('data-extracted');
+let currentActiveRekeningModalCtx = null;
+
+function bukaModalDetailEkstraksiRekening(btn, initialFilter = 'all') {
+    const tr = btn && typeof btn.closest === 'function' ? btn.closest('tr') : null;
+    const rawData = btn && typeof btn.getAttribute === 'function' ? btn.getAttribute('data-extracted') : '';
     let d = null;
     if (rawData) {
         try {
@@ -3326,32 +3761,39 @@ function bukaModalDetailEkstraksiRekening(btn) {
             console.error('Failed to parse extracted data:', e);
         }
     }
-    if (!d) {
-        const tr = btn.closest('tr');
-        if (tr) {
-            d = {
-                nama_bank: tr.querySelector('input[name*="[nama_bank]"]')?.value || '',
-                nomor_rekening: tr.querySelector('input[name*="[nomor_rekening]"]')?.value || '',
-                atas_nama: tr.querySelector('input[name*="[atas_nama]"]')?.value || '',
-                periode: tr.querySelector('input[name*="[periode]"]')?.value || '',
-                saldo_awal: parseNominal(tr.querySelector('input[name*="[saldo_awal]"]')?.value || 0),
-                total_mutasi_kredit: parseNominal(tr.querySelector('input[name*="[total_mutasi_kredit]"]')?.value || 0),
-                total_mutasi_debit: parseNominal(tr.querySelector('input[name*="[total_mutasi_debit]"]')?.value || 0),
-                jumlah_bulan: parseInt(tr.querySelector('input[name*="[jumlah_bulan]"]')?.value || 1),
-                transaksi: []
-            };
-            const rawTx = tr.querySelector('.rek-transaksi-json')?.value || tr.querySelector('input[name*="[transaksi_json]"]')?.value;
-            if (rawTx) {
-                try {
-                    const parsedTx = typeof rawTx === 'string' ? JSON.parse(rawTx) : rawTx;
-                    if (Array.isArray(parsedTx)) d.transaksi = parsedTx;
-                } catch (e) { }
-            }
-            d.saldo_akhir = d.saldo_awal + d.total_mutasi_kredit - d.total_mutasi_debit;
-            d.rata_rata_kredit = Math.round(d.total_mutasi_kredit / Math.max(1, d.jumlah_bulan));
-        }
+    if (!d && tr) {
+        d = {
+            nama_bank: tr.querySelector('input[name*="[nama_bank]"]')?.value || '',
+            nomor_rekening: tr.querySelector('input[name*="[nomor_rekening]"]')?.value || '',
+            atas_nama: tr.querySelector('input[name*="[atas_nama]"]')?.value || '',
+            periode: tr.querySelector('input[name*="[periode]"]')?.value || '',
+            saldo_awal: parseNominal(tr.querySelector('input[name*="[saldo_awal]"]')?.value || 0),
+            total_mutasi_kredit: parseNominal(tr.querySelector('input[name*="[total_mutasi_kredit]"]')?.value || 0),
+            total_mutasi_debit: parseNominal(tr.querySelector('input[name*="[total_mutasi_debit]"]')?.value || 0),
+            jumlah_bulan: parseInt(tr.querySelector('input[name*="[jumlah_bulan]"]')?.value || 1, 10),
+            transaksi: []
+        };
     }
     if (!d) return;
+
+    // Selalu utamakan rincian transaksi terbaru dari DOM hidden input jika tersedia
+    if (tr) {
+        const rawTxDom = tr.querySelector('.rek-transaksi-json')?.value || tr.querySelector('input[name*="[transaksi_json]"]')?.value;
+        const parsedTxDom = parseTransaksiJsonSafe(rawTxDom);
+        if (parsedTxDom.length > 0) {
+            d.transaksi = parsedTxDom;
+        }
+        const domPend = tr.querySelector('.rek-pendapatan-diakui');
+        if (domPend && domPend.getAttribute('data-classified') === '1') {
+            d.pendapatan_diakui = parseNominal(domPend.value || 0);
+            d.bukan_pendapatan = parseNominal(tr.querySelector('.rek-bukan-pendapatan')?.value || 0);
+            d.perlu_verifikasi = parseNominal(tr.querySelector('.rek-perlu-verifikasi')?.value || 0);
+        }
+    }
+    d.saldo_akhir = (d.saldo_akhir !== undefined && d.saldo_akhir !== null)
+        ? parseFloat(d.saldo_akhir) || 0
+        : (d.saldo_awal + d.total_mutasi_kredit - d.total_mutasi_debit);
+    d.rata_rata_kredit = Math.round((parseFloat(d.total_mutasi_kredit) || 0) / Math.max(1, parseInt(d.jumlah_bulan, 10) || 1));
 
     let fileUrl = btn.getAttribute('data-file-url') || '';
     if (!fileUrl) {
@@ -3394,8 +3836,13 @@ function bukaModalDetailEkstraksiRekening(btn) {
     const saldoAkhir = (d.saldo_akhir !== undefined) ? d.saldo_akhir : ((d.saldo_awal || 0) + (d.total_mutasi_kredit || 0) - (d.total_mutasi_debit || 0));
     if (detSaldoAkhir) detSaldoAkhir.innerText = formatRupiahString(saldoAkhir);
     const detAvg = document.getElementById('detRekAvgKredit');
-    const avgKredit = d.rata_rata_kredit || Math.round((d.total_mutasi_kredit || 0) / Math.max(1, d.jumlah_bulan || 1));
-    if (detAvg) detAvg.innerText = formatRupiahString(avgKredit);
+    const isBuModal = Boolean(window.IS_BADAN_USAHA || document.getElementById('nama_usaha_bu'));
+    const blnDet = Math.max(1, parseInt(d.jumlah_bulan || 1, 10));
+    const avgDiakuiModal = (d.pendapatan_diakui !== undefined && d.pendapatan_diakui !== null)
+        ? Math.round((parseFloat(d.pendapatan_diakui) || 0) / blnDet)
+        : Math.round((d.total_mutasi_kredit || 0) / blnDet);
+    const avgKredit = d.rata_rata_kredit || Math.round((d.total_mutasi_kredit || 0) / blnDet);
+    if (detAvg) detAvg.innerText = formatRupiahString(isBuModal ? avgKredit : avgDiakuiModal);
 
     // =========================================================================
     // BANGUN STRUKTUR MATRIKS BULANAN SESUAI FORMAT GAMBAR 2
@@ -3660,6 +4107,16 @@ function bukaModalDetailEkstraksiRekening(btn) {
         }
     }
 
+    currentActiveRekeningModalCtx = {
+        btn: btn || null,
+        tr: tr || null,
+        data: d,
+        filter: initialFilter || 'all'
+    };
+    if (typeof renderPanelVerifikasiMutasiModal === 'function') {
+        renderPanelVerifikasiMutasiModal();
+    }
+
     const btnFile = document.getElementById('btnLihatBerkasAsliPdf');
     if (btnFile) btnFile.remove();
     const btnPdfDet = document.getElementById('btnLihatPdfDariDetail');
@@ -3669,6 +4126,234 @@ function bukaModalDetailEkstraksiRekening(btn) {
     if (modal) modal.classList.remove('hidden');
 }
 window.bukaModalDetailEkstraksiRekening = bukaModalDetailEkstraksiRekening;
+
+function renderPanelVerifikasiMutasiModal() {
+    const panel = document.getElementById('panelVerifikasiMutasiModal');
+    if (!panel) return;
+    const isBU = Boolean(window.IS_BADAN_USAHA || document.getElementById('nama_usaha_bu'));
+    const ctx = currentActiveRekeningModalCtx;
+    if (isBU || !ctx || !ctx.data) {
+        panel.classList.add('hidden');
+        return;
+    }
+
+    const d = ctx.data;
+    const txList = Array.isArray(d.transaksi) ? d.transaksi : [];
+    const creditEntries = [];
+    let sumPend = 0, sumBukan = 0, sumVerif = 0;
+    let cntPend = 0, cntBukan = 0, cntVerif = 0;
+
+    txList.forEach((tx, idx) => {
+        const kVal = parseFloat(tx?.kredit || 0) || 0;
+        if (kVal <= 0) return;
+        const rawCat = String(tx?.kategori || 'perlu_verifikasi').toLowerCase().trim();
+        const cat = (rawCat === 'pendapatan' || rawCat === 'bukan_pendapatan') ? rawCat : 'perlu_verifikasi';
+        if (cat === 'pendapatan') {
+            sumPend += kVal;
+            cntPend++;
+        } else if (cat === 'bukan_pendapatan') {
+            sumBukan += kVal;
+            cntBukan++;
+        } else {
+            sumVerif += kVal;
+            cntVerif++;
+        }
+        creditEntries.push({ tx, idx, kVal, cat });
+    });
+
+    if (creditEntries.length === 0) {
+        panel.classList.add('hidden');
+        return;
+    }
+    panel.classList.remove('hidden');
+
+    const elCntVerif = document.getElementById('modCountVerif');
+    const elCntPend = document.getElementById('modCountPend');
+    const elCntBukan = document.getElementById('modCountBukan');
+    const elSumPend = document.getElementById('modSumPendapatan');
+    const elSumBukan = document.getElementById('modSumBukan');
+    const elSumVerif = document.getElementById('modSumVerif');
+    const elCekSaldo = document.getElementById('modCekSaldo');
+
+    if (elCntVerif) elCntVerif.innerText = String(cntVerif);
+    if (elCntPend) elCntPend.innerText = String(cntPend);
+    if (elCntBukan) elCntBukan.innerText = String(cntBukan);
+    if (elSumPend) elSumPend.innerText = formatRupiahString(sumPend);
+    if (elSumBukan) elSumBukan.innerText = formatRupiahString(sumBukan);
+    if (elSumVerif) elSumVerif.innerText = formatRupiahString(sumVerif);
+
+    if (elCekSaldo) {
+        const sAwal = parseFloat(d.saldo_awal || 0) || 0;
+        const totK = parseFloat(d.total_mutasi_kredit || 0) || 0;
+        const totD = parseFloat(d.total_mutasi_debit || 0) || 0;
+        const sAkhir = parseFloat(d.saldo_akhir || 0) || 0;
+        const selisih = sAkhir > 0 ? Math.round(sAkhir - (sAwal + totK - totD)) : 0;
+        if (Math.abs(selisih) <= 1000) {
+            elCekSaldo.className = 'font-bold text-emerald-700 text-xs';
+            elCekSaldo.innerText = 'Cocok';
+        } else {
+            elCekSaldo.className = 'font-bold text-amber-700 text-xs';
+            elCekSaldo.innerText = 'Selisih ' + formatRupiahString(selisih);
+        }
+    }
+
+    const activeFilter = ctx.filter || 'all';
+    document.querySelectorAll('#panelVerifikasiMutasiModal .btn-filter-tx').forEach(b => {
+        const f = b.getAttribute('data-filter');
+        if (f === activeFilter) {
+            b.classList.add('ring-2', 'ring-blue-400');
+        } else {
+            b.classList.remove('ring-2', 'ring-blue-400');
+        }
+    });
+
+    const filtered = activeFilter === 'all'
+        ? creditEntries
+        : creditEntries.filter(e => e.cat === activeFilter);
+
+    const tbody = document.getElementById('tbodyKlasifikasiKreditModal');
+    if (!tbody) return;
+    if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-5 text-center text-slate-400 text-xs">Tidak ada transaksi kredit pada filter ini.</td></tr>`;
+        return;
+    }
+
+    let rowsHtml = '';
+    filtered.forEach(({ tx, idx, kVal, cat }) => {
+        const rowTone = cat === 'pendapatan'
+            ? 'bg-emerald-50/30'
+            : (cat === 'bukan_pendapatan' ? 'bg-slate-50/70' : 'bg-amber-50/40');
+        const selClass = cat === 'pendapatan'
+            ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+            : (cat === 'bukan_pendapatan' ? 'bg-slate-100 text-slate-700 border-slate-300' : 'bg-amber-100 text-amber-900 border-amber-300');
+        const alasanTxt = tx.alasan ? `<span class="text-[10px] text-slate-500 block mt-0.5">${escapeHtml(tx.alasan)}</span>` : '';
+        const catatanSafe = escapeHtml(tx.catatan_verifikasi || '');
+
+        rowsHtml += `
+            <tr class="${rowTone} hover:bg-white transition">
+                <td class="py-2 px-3 font-mono text-slate-600 whitespace-nowrap">${escapeHtml(tx.tanggal || '-')}</td>
+                <td class="py-2 px-3">
+                    <span class="font-semibold text-slate-800 block leading-snug">${escapeHtml(tx.keterangan || '-')}</span>
+                    ${alasanTxt}
+                </td>
+                <td class="py-2 px-3 text-right font-bold text-slate-800 whitespace-nowrap">${formatRupiahString(kVal)}</td>
+                <td class="py-2 px-3">
+                    <select onchange="ubahKategoriMutasiModal(${idx}, this.value)" class="w-full text-[11px] font-bold border rounded-lg px-2 py-1 ${selClass} cursor-pointer">
+                        <option value="pendapatan" ${cat === 'pendapatan' ? 'selected' : ''}>Pendapatan (Diakui)</option>
+                        <option value="bukan_pendapatan" ${cat === 'bukan_pendapatan' ? 'selected' : ''}>Bukan Pendapatan</option>
+                        <option value="perlu_verifikasi" ${cat === 'perlu_verifikasi' ? 'selected' : ''}>Perlu Verifikasi (Rp 0)</option>
+                    </select>
+                </td>
+                <td class="py-2 px-3">
+                    <input type="text" value="${catatanSafe}" placeholder="Alasan / sumber dana..." oninput="ubahCatatanMutasiModal(${idx}, this.value)" class="w-full text-[11px] border border-slate-200 rounded-lg px-2 py-1 bg-white focus:border-blue-400 focus:outline-none">
+                </td>
+            </tr>
+        `;
+    });
+    tbody.innerHTML = rowsHtml;
+}
+
+function sinkronkanPerubahanModalRekeningKeDom() {
+    const ctx = currentActiveRekeningModalCtx;
+    if (!ctx || !ctx.data) return;
+    const d = ctx.data;
+    const txList = Array.isArray(d.transaksi) ? d.transaksi : [];
+
+    let sumPend = 0, sumBukan = 0, sumVerif = 0;
+    txList.forEach(tx => {
+        const kv = parseFloat(tx?.kredit || 0) || 0;
+        if (kv <= 0) return;
+        const c = String(tx?.kategori || 'perlu_verifikasi').toLowerCase().trim();
+        if (c === 'pendapatan') sumPend += kv;
+        else if (c === 'bukan_pendapatan') sumBukan += kv;
+        else sumVerif += kv;
+    });
+
+    d.pendapatan_diakui = Math.round(sumPend);
+    d.bukan_pendapatan = Math.round(sumBukan);
+    d.perlu_verifikasi = Math.round(sumVerif);
+    const bln = Math.max(1, parseInt(d.jumlah_bulan || 1, 10));
+    d.rata_pendapatan_diakui = Math.round(d.pendapatan_diakui / bln);
+
+    if (ctx.tr) {
+        const inpPend = ctx.tr.querySelector('.rek-pendapatan-diakui');
+        const inpBukan = ctx.tr.querySelector('.rek-bukan-pendapatan');
+        const inpVerif = ctx.tr.querySelector('.rek-perlu-verifikasi');
+        const inpTx = ctx.tr.querySelector('.rek-transaksi-json') || ctx.tr.querySelector('input[name*="[transaksi_json]"]');
+        if (inpPend) {
+            inpPend.value = String(d.pendapatan_diakui);
+            inpPend.setAttribute('data-classified', '1');
+        }
+        if (inpBukan) inpBukan.value = String(d.bukan_pendapatan);
+        if (inpVerif) inpVerif.value = String(d.perlu_verifikasi);
+        if (inpTx) inpTx.value = JSON.stringify(txList);
+    }
+    if (ctx.btn && typeof ctx.btn.setAttribute === 'function') {
+        try {
+            ctx.btn.setAttribute('data-extracted', JSON.stringify(d));
+        } catch (e) {}
+    }
+
+    const detAvg = document.getElementById('detRekAvgKredit');
+    if (detAvg && !(window.IS_BADAN_USAHA || document.getElementById('nama_usaha_bu'))) {
+        detAvg.innerText = formatRupiahString(d.rata_pendapatan_diakui);
+    }
+
+    hitungRataRataRekening();
+    if (typeof triggerAutoSave === 'function') {
+        triggerAutoSave(400);
+    }
+}
+
+function filterKlasifikasiModalRekening(filter) {
+    if (!currentActiveRekeningModalCtx) return;
+    currentActiveRekeningModalCtx.filter = filter || 'all';
+    renderPanelVerifikasiMutasiModal();
+}
+window.filterKlasifikasiModalRekening = filterKlasifikasiModalRekening;
+
+function ubahKategoriMutasiModal(txIdx, newCat) {
+    const ctx = currentActiveRekeningModalCtx;
+    if (!ctx || !ctx.data || !Array.isArray(ctx.data.transaksi) || !ctx.data.transaksi[txIdx]) return;
+    const valid = ['pendapatan', 'bukan_pendapatan', 'perlu_verifikasi'];
+    const targetCat = valid.includes(newCat) ? newCat : 'perlu_verifikasi';
+    ctx.data.transaksi[txIdx].kategori = targetCat;
+    ctx.data.transaksi[txIdx].is_verified_manual = true;
+    ctx.data.transaksi[txIdx].alasan = targetCat === 'pendapatan'
+        ? 'Diakui pendapatan (diverifikasi manual)'
+        : (targetCat === 'bukan_pendapatan' ? 'Dikeluarkan (diverifikasi manual)' : 'Menunggu verifikasi');
+    sinkronkanPerubahanModalRekeningKeDom();
+    renderPanelVerifikasiMutasiModal();
+}
+window.ubahKategoriMutasiModal = ubahKategoriMutasiModal;
+
+function ubahCatatanMutasiModal(txIdx, noteVal) {
+    const ctx = currentActiveRekeningModalCtx;
+    if (!ctx || !ctx.data || !Array.isArray(ctx.data.transaksi) || !ctx.data.transaksi[txIdx]) return;
+    ctx.data.transaksi[txIdx].catatan_verifikasi = String(noteVal || '');
+    ctx.data.transaksi[txIdx].is_verified_manual = true;
+    sinkronkanPerubahanModalRekeningKeDom();
+}
+window.ubahCatatanMutasiModal = ubahCatatanMutasiModal;
+
+function bukaModalVerifikasiPertamaPR() {
+    const rows = document.querySelectorAll('.rekening-item');
+    for (const row of rows) {
+        const pv = parseNominal(row.querySelector('.rek-perlu-verifikasi')?.value || 0);
+        if (pv > 0) {
+            const btnDet = row.querySelector('button[onclick*="bukaModalDetailEkstraksiRekening"]');
+            if (btnDet) {
+                bukaModalDetailEkstraksiRekening(btnDet, 'perlu_verifikasi');
+                return;
+            }
+        }
+    }
+    const firstBtn = document.querySelector('.rekening-item button[onclick*="bukaModalDetailEkstraksiRekening"]');
+    if (firstBtn) {
+        bukaModalDetailEkstraksiRekening(firstBtn, 'perlu_verifikasi');
+    }
+}
+window.bukaModalVerifikasiPertamaPR = bukaModalVerifikasiPertamaPR;
 
 function tutupModalDetailEkstraksiRekening() {
     const modal = document.getElementById('modalDetailEkstraksiRekening');
@@ -4326,7 +5011,14 @@ function isPeroranganPunyaUsaha() {
 window.isPeroranganPunyaUsaha = isPeroranganPunyaUsaha;
 
 function setModeUsahaPerorangan(isPunyaUsaha, isSilent = false) {
-    // Form Data Keuangan Perorangan sudah terpadu dalam 1 tampilan dengan HPP bersifat opsional
+    // Form Data Keuangan Perorangan sudah terpadu dalam 1 tampilan; pisahkan aturan Karyawan vs Wiraswasta untuk sumber pendapatan rekening koran
+    window.IS_KARYAWAN_PERORANGAN = !Boolean(isPunyaUsaha) && isPeroranganKaryawanMode();
+    if (typeof updateBannerSumberPendapatanPR === 'function') {
+        updateBannerSumberPendapatanPR();
+    }
+    if (!window.IS_BADAN_USAHA && typeof hitungRataRataRekening === 'function') {
+        hitungRataRataRekening();
+    }
     if (typeof kalkulasiTotalHppDanAset === 'function') {
         kalkulasiTotalHppDanAset();
     } else {
@@ -6327,6 +7019,12 @@ async function simpanForm(isComplete = false, showNotification = true, isManualD
                 }
 
                 if (isComplete || isManualDraft) {
+                    if (isComplete && window.OtwSlikSync && typeof window.OtwSlikSync.broadcastPing === 'function') {
+                        window.OtwSlikSync.broadcastPing({
+                            action: 'pengajuan_submitted',
+                            kredit_id: String(data.kredit_id || '')
+                        });
+                    }
                     saveSucceededAndRedirecting = true;
                     setTimeout(() => {
                         window.location.href = getBaseUrl() + '/dashboard';

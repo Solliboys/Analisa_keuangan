@@ -1,3 +1,6 @@
+<?php
+$isBuTab8 = (!empty($view_folder) && $view_folder === 'badan_usaha');
+?>
 <div id="tab-8" class="tab-panel bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-xs">
     <!-- Section Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100 mb-6">
@@ -57,7 +60,7 @@
                     <th class="py-3 px-3 text-right text-blue-700">Mutasi Kredit</th>
                     <th class="py-3 px-3 text-right">Mutasi Debit</th>
                     <th class="py-3 px-3 text-center">Bln</th>
-                    <th class="py-3 px-3 text-right text-blue-700 bg-blue-50/40">Rata² Kredit / Bln</th>
+                    <th class="py-3 px-3 text-right text-blue-700 bg-blue-50/40"><?= $isBuTab8 ? 'Rata² Kredit / Bln' : 'Pendapatan Diakui / Bln' ?></th>
                     <th class="py-3 px-3 text-center w-52">Aksi</th>
                 </tr>
             </thead>
@@ -82,6 +85,11 @@
                             $avgVal = (float)($r['rata_rata_kredit'] ?? round($krVal / $blnVal));
                             $saldoAkhirVal = (float)($r['saldo_akhir'] ?? ($saVal + $krVal - $dbVal));
                             $rawJson = $r['transaksi_json'] ?? ($r['raw_json'] ?? '[]');
+                            $hasClassifiedRow = isset($r['pendapatan_diakui']) && $r['pendapatan_diakui'] !== '' && $r['pendapatan_diakui'] !== null;
+                            $pendDiakuiVal = $hasClassifiedRow ? (float)$r['pendapatan_diakui'] : $krVal;
+                            $bukanPendVal  = (float)($r['bukan_pendapatan'] ?? 0);
+                            $perluVerifVal = (float)($r['perlu_verifikasi'] ?? 0);
+                            $avgDiakuiVal  = round($pendDiakuiVal / $blnVal);
                             $rekIdVal = $r['rekening_id'] ?? ($r['id'] ?? '');
 
                             // 1. Coba ambil dari file_rekening baris
@@ -114,19 +122,19 @@
                         <tr class="rekening-item hover:bg-slate-50/80 transition" data-rek-index="<?= $idx ?>" data-rek-id="<?= esc($rekIdVal) ?>">
                             <td class="py-3 px-3 text-center font-bold text-slate-400 rek-no"><?= $idx + 1 ?></td>
                             <td class="py-3 px-3 font-bold text-slate-800 whitespace-nowrap">
-                                <?= esc($r['nama_bank'] ?: '-') ?>
+                                <?= esc(!empty($r['nama_bank']) ? $r['nama_bank'] : '-') ?>
                                 <input type="hidden" name="rekening[<?= $idx ?>][nama_bank]" value="<?= esc($r['nama_bank'] ?? '') ?>" class="rek-bank">
                             </td>
                             <td class="py-3 px-3 font-medium text-slate-700 whitespace-nowrap">
-                                <?= esc($r['periode'] ?: '-') ?>
+                                <?= esc(!empty($r['periode']) ? $r['periode'] : '-') ?>
                                 <input type="hidden" name="rekening[<?= $idx ?>][periode]" value="<?= esc($r['periode'] ?? '') ?>" class="rek-periode">
                             </td>
                             <td class="py-3 px-3 font-mono text-slate-700 whitespace-nowrap">
-                                <?= esc($r['nomor_rekening'] ?: '-') ?>
+                                <?= esc(!empty($r['nomor_rekening']) ? $r['nomor_rekening'] : '-') ?>
                                 <input type="hidden" name="rekening[<?= $idx ?>][nomor_rekening]" value="<?= esc($r['nomor_rekening'] ?? '') ?>" class="rek-norek">
                             </td>
                             <td class="py-3 px-3 font-semibold text-slate-800">
-                                <?= esc($r['atas_nama'] ?: '-') ?>
+                                <?= esc(!empty($r['atas_nama']) ? $r['atas_nama'] : '-') ?>
                                 <input type="hidden" name="rekening[<?= $idx ?>][atas_nama]" value="<?= esc($r['atas_nama'] ?? '') ?>" class="rek-nama">
                             </td>
                             <td class="py-3 px-3 text-right font-bold text-emerald-700 whitespace-nowrap">
@@ -145,10 +153,23 @@
                                 <?= $blnVal ?> Bln
                                 <input type="hidden" name="rekening[<?= $idx ?>][jumlah_bulan]" value="<?= $blnVal ?>" class="rek-bulan">
                                 <input type="hidden" name="rekening[<?= $idx ?>][saldo_akhir]" value="<?= number_format($saldoAkhirVal, 0, ',', '.') ?>" class="rek-saldo-akhir">
+                                <input type="hidden" name="rekening[<?= $idx ?>][pendapatan_diakui]" value="<?= (int)round($pendDiakuiVal) ?>" class="rek-pendapatan-diakui" data-classified="<?= $hasClassifiedRow ? '1' : '0' ?>">
+                                <input type="hidden" name="rekening[<?= $idx ?>][bukan_pendapatan]" value="<?= (int)round($bukanPendVal) ?>" class="rek-bukan-pendapatan">
+                                <input type="hidden" name="rekening[<?= $idx ?>][perlu_verifikasi]" value="<?= (int)round($perluVerifVal) ?>" class="rek-perlu-verifikasi">
                                 <input type="hidden" name="rekening[<?= $idx ?>][transaksi_json]" value="<?= esc(is_string($rawJson) ? $rawJson : json_encode($rawJson)) ?>" class="rek-transaksi-json">
                             </td>
                             <td class="py-3 px-3 text-right font-extrabold text-blue-800 bg-blue-50/30 whitespace-nowrap rek-avg-kredit">
-                                Rp <?= number_format($avgVal, 0, ',', '.') ?>
+                                <div class="rek-avg-val">Rp <?= number_format($isBuTab8 ? $avgVal : $avgDiakuiVal, 0, ',', '.') ?></div>
+                                <?php if (!$isBuTab8): ?>
+                                    <div class="rek-klasifikasi-badge mt-0.5 text-[10px] font-semibold">
+                                        <?php if ($perluVerifVal > 0): ?>
+                                            <span class="inline-block px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200">Perlu Cek: Rp <?= number_format($perluVerifVal, 0, ',', '.') ?></span>
+                                        <?php elseif ($bukanPendVal > 0): ?>
+                                            <span class="text-slate-400 font-medium">Kotor: Rp <?= number_format($avgVal, 0, ',', '.') ?></span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <div class="rek-group-badge mt-0.5 text-[10px]"></div>
+                                <?php endif; ?>
                             </td>
                             <td class="py-3 px-3 text-center whitespace-nowrap">
                                 <input type="hidden" name="rekening[<?= $idx ?>][file_rekening]" value="<?= esc($rowFileRekening) ?>" class="rek-file-path">
@@ -175,6 +196,39 @@
             </tbody>
         </table>
     </div>
+
+    <?php if (!$isBuTab8): ?>
+    <!-- Ringkasan Klasifikasi & Pengelompokan Multi-Rekening (Khusus Perorangan) -->
+    <div id="panelKlasifikasiRekeningPR" class="mt-4 p-4 rounded-2xl border border-blue-200/80 bg-blue-50/40 <?= empty($rekening) ? 'hidden' : '' ?>">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 mb-3 border-b border-blue-100">
+            <div>
+                <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wider">Klasifikasi Mutasi Kredit &amp; Pengelompokan Rekening</h4>
+                <p id="prRekMultiStatus" class="text-[11px] text-slate-500 mt-0.5">Hanya transaksi berstatus Pendapatan yang diakui ke Tahap 9. Mutasi tidak jelas masuk Perlu Verifikasi (Rp 0).</p>
+            </div>
+            <button type="button" id="btnBukaVerifikasiPR" onclick="bukaModalVerifikasiPertamaPR()" class="hidden px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold rounded-xl shadow-2xs transition cursor-pointer shrink-0">
+                Verifikasi Mutasi (<span id="prRekCountBtnVerif">0</span>)
+            </button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+            <div class="p-3 bg-white rounded-xl border border-blue-200 shadow-2xs">
+                <span class="text-[10px] font-bold text-blue-600 uppercase block">Pendapatan Diakui / Bln</span>
+                <span id="prRekAvgPendapatanDiakui" class="text-sm font-black text-blue-800 mt-0.5 block">Rp 0</span>
+                <span class="text-[10px] text-slate-400">Dasar omzet usaha Tahap 9</span>
+            </div>
+            <div class="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs">
+                <span class="text-[10px] font-bold text-slate-500 uppercase block">Bukan Pendapatan</span>
+                <span id="prRekTotalBukanPendapatan" class="text-sm font-black text-slate-700 mt-0.5 block">Rp 0</span>
+                <span class="text-[10px] text-slate-400">Transfer sendiri, pinjaman, modal, refund</span>
+            </div>
+            <div class="p-3 bg-white rounded-xl border border-amber-200 shadow-2xs">
+                <span class="text-[10px] font-bold text-amber-700 uppercase block">Perlu Verifikasi (Rp 0 Diakui)</span>
+                <span id="prRekTotalPerluVerifikasi" class="text-sm font-black text-amber-700 mt-0.5 block">Rp 0</span>
+                <span id="prRekCountPerluVerifikasi" class="text-[10px] text-amber-600">0 mutasi menunggu konfirmasi</span>
+            </div>
+        </div>
+        <div id="prRekDuplicateWarn" class="hidden mt-2.5 p-2.5 bg-amber-100/80 border border-amber-300 rounded-xl text-[11px] text-amber-900 font-medium"></div>
+    </div>
+    <?php endif; ?>
 
     <!-- Hidden counters untuk kompatibilitas kalkulasi JS -->
     <span id="totalAvgKreditGabungan" class="hidden">Rp 0</span>
@@ -299,6 +353,54 @@
                 <div class="bg-white p-2.5 rounded-xl border border-slate-200 shadow-2xs">
                     <span class="text-[10px] text-slate-500 font-bold block uppercase tracking-wider">Saldo Akhir</span>
                     <span class="font-black text-slate-800 block text-xs sm:text-sm mt-0.5" id="detRekSaldoAkhir">Rp 0</span>
+                </div>
+            </div>
+
+            <!-- Panel Verifikasi & Klasifikasi Mutasi Kredit (Khusus Perorangan) -->
+            <div id="panelVerifikasiMutasiModal" class="hidden border border-amber-200 rounded-2xl bg-white shadow-sm overflow-hidden">
+                <div class="px-4 py-2.5 bg-amber-50/90 border-b border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <span class="text-xs font-bold text-slate-800 uppercase tracking-wider block">Klasifikasi &amp; Verifikasi Mutasi Kredit</span>
+                        <span class="text-[11px] text-slate-500">Transaksi <strong>Perlu Verifikasi</strong> tidak otomatis dianggap pendapatan sebelum Anda konfirmasi.</span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <button type="button" onclick="filterKlasifikasiModalRekening('all')" data-filter="all" class="btn-filter-tx px-2.5 py-1 rounded-lg font-bold bg-slate-800 text-white cursor-pointer">Semua</button>
+                        <button type="button" onclick="filterKlasifikasiModalRekening('perlu_verifikasi')" data-filter="perlu_verifikasi" class="btn-filter-tx px-2.5 py-1 rounded-lg font-bold bg-amber-100 text-amber-800 border border-amber-300 cursor-pointer">Perlu Verifikasi (<span id="modCountVerif">0</span>)</button>
+                        <button type="button" onclick="filterKlasifikasiModalRekening('pendapatan')" data-filter="pendapatan" class="btn-filter-tx px-2.5 py-1 rounded-lg font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-pointer">Pendapatan (<span id="modCountPend">0</span>)</button>
+                        <button type="button" onclick="filterKlasifikasiModalRekening('bukan_pendapatan')" data-filter="bukan_pendapatan" class="btn-filter-tx px-2.5 py-1 rounded-lg font-bold bg-slate-100 text-slate-700 border border-slate-200 cursor-pointer">Bukan Pendapatan (<span id="modCountBukan">0</span>)</button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 bg-slate-50/70 border-b border-slate-200 text-xs">
+                    <div class="bg-white p-2 rounded-lg border border-emerald-200">
+                        <span class="text-[10px] font-bold text-emerald-700 block uppercase">Pendapatan Diakui</span>
+                        <span id="modSumPendapatan" class="font-extrabold text-emerald-800 text-xs">Rp 0</span>
+                    </div>
+                    <div class="bg-white p-2 rounded-lg border border-slate-200">
+                        <span class="text-[10px] font-bold text-slate-500 block uppercase">Bukan Pendapatan</span>
+                        <span id="modSumBukan" class="font-bold text-slate-700 text-xs">Rp 0</span>
+                    </div>
+                    <div class="bg-white p-2 rounded-lg border border-amber-200">
+                        <span class="text-[10px] font-bold text-amber-700 block uppercase">Perlu Verifikasi</span>
+                        <span id="modSumVerif" class="font-extrabold text-amber-700 text-xs">Rp 0</span>
+                    </div>
+                    <div class="bg-white p-2 rounded-lg border border-slate-200">
+                        <span class="text-[10px] font-bold text-slate-500 block uppercase">Cek Saldo Akhir</span>
+                        <span id="modCekSaldo" class="font-bold text-emerald-700 text-xs">Cocok</span>
+                    </div>
+                </div>
+                <div class="max-h-72 overflow-y-auto">
+                    <table class="w-full text-[11px] text-left border-collapse min-w-[700px]">
+                        <thead class="bg-slate-100 text-slate-600 uppercase font-bold sticky top-0 z-10">
+                            <tr>
+                                <th class="py-2 px-3 w-24">Tanggal</th>
+                                <th class="py-2 px-3">Keterangan Mutasi &amp; Deteksi</th>
+                                <th class="py-2 px-3 text-right w-32">Kredit</th>
+                                <th class="py-2 px-3 w-44">Klasifikasi</th>
+                                <th class="py-2 px-3 w-52">Catatan Verifikasi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbodyKlasifikasiKreditModal" class="divide-y divide-slate-100"></tbody>
+                    </table>
                 </div>
             </div>
 

@@ -106,6 +106,56 @@ abstract class BaseController extends Controller
     }
 
     /**
+     * Memastikan kolom klasifikasi mutasi & rincian transaksi pada tabel kredit_rekening tersedia (Auto-heal, di-cache)
+     */
+    protected function ensureRekeningSchema($db = null)
+    {
+        static $checkedInReq = false;
+        if ($checkedInReq) {
+            return;
+        }
+        $checkedInReq = true;
+
+        $cacheKey = 'schema_kredit_rekening_ready_v2';
+        try {
+            if (function_exists('cache') && cache($cacheKey) === true) {
+                return;
+            }
+
+            $db = $db ?: \Config\Database::connect();
+            if (!$db->tableExists('kredit_rekening')) {
+                return;
+            }
+
+            $existingCols = $db->getFieldNames('kredit_rekening');
+            $neededCols = [
+                'file_rekening'     => "VARCHAR(255) NULL DEFAULT NULL",
+                'saldo_akhir'       => "DECIMAL(18,2) NULL DEFAULT NULL",
+                'pendapatan_diakui' => "DECIMAL(18,2) NULL DEFAULT NULL",
+                'bukan_pendapatan'  => "DECIMAL(18,2) NULL DEFAULT 0",
+                'perlu_verifikasi'  => "DECIMAL(18,2) NULL DEFAULT 0",
+                'transaksi_json'    => "LONGTEXT NULL DEFAULT NULL",
+            ];
+
+            $added = false;
+            foreach ($neededCols as $col => $colDef) {
+                if (!in_array($col, $existingCols, true)) {
+                    $db->query("ALTER TABLE `kredit_rekening` ADD COLUMN `{$col}` {$colDef}");
+                    $added = true;
+                }
+            }
+            if ($added) {
+                $db->resetDataCache();
+            }
+            if (function_exists('cache')) {
+                cache()->save($cacheKey, true, 3600);
+            }
+        } catch (\Throwable $e) {
+            log_message('error', 'Auto-heal kredit_rekening error: ' . $e->getMessage());
+        }
+    }
+
+    /**
      * Memastikan kolom detail fasilitas pada tabel slik tersedia (Auto-heal, di-cache agar cepat)
      */
     protected function ensureSlikSchema($db = null)

@@ -20,6 +20,7 @@ $routes->post('/auth/request-activation', 'Auth::requestActivation');
 $routes->get('/auth/logout', 'Auth::logout');
 
 $routes->get('/dashboard', 'Dashboard::index');
+$routes->get('/dashboard/komite-live', 'Dashboard::komiteLive');
 $routes->post('/dashboard/update-ai', 'Dashboard::updateAi');
 $routes->post('/dashboard/setujui-user/(:num)', 'Dashboard::setujuiUser/$1');
 $routes->post('/dashboard/tolak-user/(:num)', 'Dashboard::tolakUser/$1');

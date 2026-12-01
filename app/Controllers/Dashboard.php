@@ -308,216 +308,30 @@ class Dashboard extends BaseController
             return view('petugas_slik/dashboard_slik', $data);
 
         } elseif ($role === 'reviewer' || strpos($role, 'review') !== false) {
-            // Data untuk Reviewer / Komite Kredit (Draft tidak boleh masuk)
-            $semuaKredit  = $kreditModel->where('status_pengajuan !=', 'Draft')
-                                        ->where('status_pengajuan !=', 'draft')
-                                        ->orderBy('created_at', 'DESC')->findAll();
-            $slikModel    = new \App\Models\SlikModel();
-            $analisaModel = new \App\Models\KreditAnalisaModel();
-            $komiteModel  = new \App\Models\KomiteModel();
-            
-            $semuaAnalisa = $analisaModel->findAll();
-            $mapAnalisa   = [];
-            foreach ($semuaAnalisa as $a) {
-                $mapAnalisa[$a['kredit_id']] = $a;
-            }
-
-            // Ambil keputusan & catatan reviewer dari tabel komite
-            $semuaKomite  = $komiteModel->orderBy('komite_id', 'DESC')->findAll();
-            $mapKomite    = [];
-            foreach ($semuaKomite as $km) {
-                if (!isset($mapKomite[$km['kredit_id']]) && !empty($km['catatan_approval'])) {
-                    $mapKomite[$km['kredit_id']] = $km;
-                }
-            }
-            // Fallback record komite tanpa filter catatan jika ada
-            foreach ($semuaKomite as $km) {
-                if (!isset($mapKomite[$km['kredit_id']])) {
-                    $mapKomite[$km['kredit_id']] = $km;
-                }
-            }
-            
-            $totalPengajuan = count($semuaKredit);
-            $totalPlafon    = 0;
-
-            // Preload SLIK sekali untuk Reviewer (hilangkan N+1 query)
-            $slikByKreditRev = [];
-            $revIds = !empty($semuaKredit) ? array_column($semuaKredit, 'kredit_id') : [];
-            if (!empty($revIds)) {
-                foreach ($slikModel->whereIn('kredit_id', $revIds)->findAll() as $sr) {
-                    $slikByKreditRev[$sr['kredit_id']][] = $sr;
-                }
-            }
-
-            // Preload users untuk mendapatkan nama staf pengusul
-            $semuaUsers = $userModel->findAll();
-            $mapUsers   = [];
-            foreach ($semuaUsers as $u) {
-                $mapUsers[$u['id']] = $u;
-            }
-
-            foreach ($semuaKredit as &$k) {
-                $totalPlafon += (float)($k['plafon_pengajuan'] ?? 0);
-                
-                // Ambil nama pengusul (AO / Staf)
-                $uPembuat = $mapUsers[$k['user_id'] ?? 0] ?? null;
-                $k['nama_pengusul'] = !empty($uPembuat['nama_lengkap']) ? $uPembuat['nama_lengkap'] : (!empty($uPembuat['username']) ? $uPembuat['username'] : '-');
-
-                // Ambil catatan komite / reviewer
-                $km = $mapKomite[$k['kredit_id']] ?? null;
-                $k['catatan_reviewer'] = !empty($km['catatan_approval']) ? $km['catatan_approval'] : '';
-                $k['status_komite']    = !empty($km['status_approval']) ? $km['status_approval'] : '';
-
-                // Sinkronkan status jika kosong di kredit tapi ada di komite
-                if (empty($k['status_pengajuan']) && !empty($k['status_komite'])) {
-                    $k['status_pengajuan'] = $k['status_komite'];
-                }
-
-                // Hubungkan data analisa AI jika ada
-                $k['analisa'] = $mapAnalisa[$k['kredit_id']] ?? null;
-
-                // Periksa data fasilitas SLIK dari map preloaded
-                $slikRows = $slikByKreditRev[$k['kredit_id']] ?? [];
-                $totalBakiDebet = 0;
-                $adaTunggakan = false;
-                foreach ($slikRows as $sr) {
-                    $totalBakiDebet += (float)($sr['outstanding'] ?? 0);
-                    $kol = strtolower($sr['kelancaran'] ?? '');
-                    if ($kol !== 'lancar' && !empty($kol)) {
-                        $adaTunggakan = true;
-                    }
-                }
-                $k['total_slik_records']    = count($slikRows);
-                $k['total_baki_debet_slik'] = $totalBakiDebet;
-                $k['ada_tunggakan_slik']    = $adaTunggakan;
-                
-                // Status Terbit SLIK
-                $isTerbit = (($k['status_slik'] ?? '') === 'Terbit' || !empty($k['slik_verified_at']));
-                if ($isTerbit) {
-                    $k['status_slik'] = 'Terbit';
-                    $k['hasil_slik']  = !empty($k['hasil_slik']) ? $k['hasil_slik'] : ($adaTunggakan ? 'Kolektibilitas 2-5' : 'Kol 1 (Lancar)');
-                } elseif (($k['status_slik'] ?? '') === 'Menunggu Pengecekan' || strtolower($k['status_pengajuan'] ?? '') !== 'draft') {
-                    $k['status_slik'] = 'Menunggu Pengecekan';
-                    $k['hasil_slik']  = 'Menunggu Pengecekan';
-                } else {
-                    $k['status_slik'] = 'Belum Terbit';
-                    $k['hasil_slik']  = 'Menunggu Pengecekan';
-                }
-            }
-            unset($k);
-
-            $statsRev = hitungStatistikStatusKredit($semuaKredit);
+            $komiteData = $this->buildKomiteDashboardDataset($kreditModel, $userModel);
+            $statsRev   = $komiteData['stats'];
 
             $data = [
                 'title'               => 'Workspace Reviewer & Komite Kredit | ' . ($pengaturanSistem['nama_aplikasi'] ?? 'Credit Engine'),
                 'nama_lengkap'        => session()->get('nama_lengkap'),
                 'jabatan'             => $jabatan,
-                'total_pengajuan'     => $totalPengajuan,
-                'total_plafon'        => $totalPlafon,
+                'total_pengajuan'     => $komiteData['total_pengajuan'],
+                'total_plafon'        => $komiteData['total_plafon'],
                 'total_menunggu'      => $statsRev['menunggu'],
                 'total_disetujui'     => $statsRev['disetujui'],
                 'total_bersyarat'     => $statsRev['bersyarat'],
                 'total_ditolak'       => $statsRev['ditolak'],
                 'total_revisi'        => $statsRev['revisi'],
                 'total_draft'         => $statsRev['draft'],
-                'daftar_pengajuan'    => $semuaKredit,
+                'daftar_pengajuan'    => $komiteData['semua_kredit'],
                 'pengaturan_sistem'   => $pengaturanSistem
             ];
 
             return view('reviewer/dashboard_review', $data);
 
         } elseif ($role === 'ceo' || $role === 'direktur' || $role === 'direksi' || strpos($role, 'ceo') !== false || strpos($role, 'direk') !== false) {
-            // Data untuk CEO / Direktur / Direksi Eksekutif (Draft tidak boleh masuk)
-            $semuaKredit  = $kreditModel->where('status_pengajuan !=', 'Draft')
-                                        ->where('status_pengajuan !=', 'draft')
-                                        ->orderBy('created_at', 'DESC')->findAll();
-            $slikModel    = new \App\Models\SlikModel();
-            $analisaModel = new \App\Models\KreditAnalisaModel();
-            $komiteModel  = new \App\Models\KomiteModel();
-            
-            $semuaAnalisa = $analisaModel->findAll();
-            $mapAnalisa   = [];
-            foreach ($semuaAnalisa as $a) {
-                $mapAnalisa[$a['kredit_id']] = $a;
-            }
-
-            // Ambil keputusan & catatan reviewer dari tabel komite
-            $semuaKomite  = $komiteModel->orderBy('komite_id', 'DESC')->findAll();
-            $mapKomite    = [];
-            foreach ($semuaKomite as $km) {
-                if (!isset($mapKomite[$km['kredit_id']]) && !empty($km['catatan_approval'])) {
-                    $mapKomite[$km['kredit_id']] = $km;
-                }
-            }
-            foreach ($semuaKomite as $km) {
-                if (!isset($mapKomite[$km['kredit_id']])) {
-                    $mapKomite[$km['kredit_id']] = $km;
-                }
-            }
-            
-            $totalPengajuan = count($semuaKredit);
-            $totalPlafon    = 0;
-
-            // Preload SLIK sekali untuk CEO (hilangkan N+1 query)
-            $slikByKreditCeo = [];
-            $ceoIds = !empty($semuaKredit) ? array_column($semuaKredit, 'kredit_id') : [];
-            if (!empty($ceoIds)) {
-                foreach ($slikModel->whereIn('kredit_id', $ceoIds)->findAll() as $sr) {
-                    $slikByKreditCeo[$sr['kredit_id']][] = $sr;
-                }
-            }
-
-            // Preload users untuk mendapatkan nama staf pengusul bagi CEO
-            $semuaUsers = $userModel->findAll();
-            $mapUsers   = [];
-            foreach ($semuaUsers as $u) {
-                $mapUsers[$u['id']] = $u;
-            }
-
-            foreach ($semuaKredit as &$k) {
-                $totalPlafon += (float)($k['plafon_pengajuan'] ?? 0);
-                
-                // Ambil nama pengusul (AO / Staf)
-                $uPembuat = $mapUsers[$k['user_id'] ?? 0] ?? null;
-                $k['nama_pengusul'] = !empty($uPembuat['nama_lengkap']) ? $uPembuat['nama_lengkap'] : (!empty($uPembuat['username']) ? $uPembuat['username'] : '-');
-                
-                $km = $mapKomite[$k['kredit_id']] ?? null;
-                $k['catatan_reviewer'] = !empty($km['catatan_approval']) ? $km['catatan_approval'] : '';
-                $k['status_komite']    = !empty($km['status_approval']) ? $km['status_approval'] : '';
-
-                if (empty($k['status_pengajuan']) && !empty($k['status_komite'])) {
-                    $k['status_pengajuan'] = $k['status_komite'];
-                }
-
-                $k['analisa'] = $mapAnalisa[$k['kredit_id']] ?? null;
-
-                $slikRows = $slikByKreditCeo[$k['kredit_id']] ?? [];
-                $totalBakiDebet = 0;
-                $adaTunggakan = false;
-                foreach ($slikRows as $sr) {
-                    $totalBakiDebet += (float)($sr['outstanding'] ?? 0);
-                    $kol = strtolower($sr['kelancaran'] ?? '');
-                    if ($kol !== 'lancar' && !empty($kol)) {
-                        $adaTunggakan = true;
-                    }
-                }
-                $k['total_slik_records']    = count($slikRows);
-                $k['total_baki_debet_slik'] = $totalBakiDebet;
-                $k['ada_tunggakan_slik']    = $adaTunggakan;
-                
-                $isTerbit = (($k['status_slik'] ?? '') === 'Terbit' || !empty($k['slik_verified_at']));
-                if ($isTerbit) {
-                    $k['status_slik'] = 'Terbit';
-                    $k['hasil_slik']  = !empty($k['hasil_slik']) ? $k['hasil_slik'] : ($adaTunggakan ? 'Kolektibilitas 2-5' : 'Kol 1 (Lancar)');
-                } elseif (($k['status_slik'] ?? '') === 'Menunggu Pengecekan' || strtolower($k['status_pengajuan'] ?? '') !== 'draft') {
-                    $k['status_slik'] = 'Menunggu Pengecekan';
-                    $k['hasil_slik']  = 'Menunggu Pengecekan';
-                } else {
-                    $k['status_slik'] = 'Belum Terbit';
-                    $k['hasil_slik']  = 'Menunggu Pengecekan';
-                }
-            }
-            unset($k);
+            $komiteData = $this->buildKomiteDashboardDataset($kreditModel, $userModel);
+            $statsCeo   = $komiteData['stats'];
 
             // Ambil riwayat log aktivitas terbaru
             $recentLogs = [];
@@ -527,21 +341,19 @@ class Dashboard extends BaseController
                 $recentLogs = [];
             }
 
-            $statsCeo = hitungStatistikStatusKredit($semuaKredit);
-
             $data = [
                 'title'               => 'Executive Command Dashboard | ' . ($pengaturanSistem['nama_aplikasi'] ?? 'Credit Engine'),
                 'nama_lengkap'        => session()->get('nama_lengkap'),
                 'jabatan'             => $jabatan,
-                'total_pengajuan'     => $totalPengajuan,
-                'total_plafon'        => $totalPlafon,
+                'total_pengajuan'     => $komiteData['total_pengajuan'],
+                'total_plafon'        => $komiteData['total_plafon'],
                 'total_menunggu'      => $statsCeo['menunggu'],
                 'total_disetujui'     => $statsCeo['disetujui'],
                 'total_bersyarat'     => $statsCeo['bersyarat'],
                 'total_ditolak'       => $statsCeo['ditolak'],
                 'total_revisi'        => $statsCeo['revisi'],
                 'total_draft'         => $statsCeo['draft'],
-                'daftar_pengajuan'    => $semuaKredit,
+                'daftar_pengajuan'    => $komiteData['semua_kredit'],
                 'recent_logs'         => $recentLogs,
                 'pengaturan_sistem'   => $pengaturanSistem
             ];
@@ -553,6 +365,196 @@ class Dashboard extends BaseController
             session()->setFlashdata('error', 'Sesi tidak valid.');
             return redirect()->to('/auth');
         }
+    }
+
+    /**
+     * Endpoint polling real-time daftar pengajuan untuk Dashboard Reviewer & CEO (tanpa refresh halaman).
+     */
+    public function komiteLive()
+    {
+        $this->response->setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+        $this->response->setHeader('Pragma', 'no-cache');
+
+        if (!session()->get('logged_in')) {
+            return $this->response->setStatusCode(401)->setJSON(['status' => false, 'message' => 'Unauthorized']);
+        }
+
+        $role = strtolower((string)(session()->get('jabatan') ?? ''));
+        $isAllowed = ($role === 'superadmin' || strpos($role, 'review') !== false || strpos($role, 'ceo') !== false || strpos($role, 'direk') !== false);
+        if (!$isAllowed) {
+            return $this->response->setStatusCode(403)->setJSON(['status' => false, 'message' => 'Akses khusus Reviewer / CEO.']);
+        }
+
+        helper('status');
+
+        $kreditModel = new KreditModel();
+        $userModel   = new UserModel();
+        $komiteData  = $this->buildKomiteDashboardDataset($kreditModel, $userModel);
+        $rawStats    = $komiteData['stats'];
+
+        $stats = [
+            'total_pengajuan' => (int)$komiteData['total_pengajuan'],
+            'total_plafon'    => (float)$komiteData['total_plafon'],
+            'total_menunggu'  => (int)$rawStats['menunggu'],
+            'total_disetujui' => (int)$rawStats['disetujui'],
+            'total_bersyarat' => (int)$rawStats['bersyarat'],
+            'total_ditolak'   => (int)$rawStats['ditolak'],
+            'total_revisi'    => (int)$rawStats['revisi'],
+            'total_draft'     => (int)$rawStats['draft'],
+        ];
+
+        $items = [];
+        foreach ($komiteData['semua_kredit'] as $row) {
+            $jdRaw   = (string)($row['jenis_debitur'] ?? '');
+            $isBadan = ($jdRaw !== '' && (stripos($jdRaw, 'badan') !== false || stripos($jdRaw, 'pt') !== false || stripos($jdRaw, 'cv') !== false));
+            $stMeta  = getStatusPengajuanMeta($row);
+            $createdTs = !empty($row['created_at']) ? strtotime((string)$row['created_at']) : false;
+
+            $items[] = [
+                'kredit_id'        => (int)$row['kredit_id'],
+                'created_at_date'  => $createdTs ? date('d M Y', $createdTs) : '-',
+                'created_at_time'  => $createdTs ? (date('H:i', $createdTs) . ' WIB') : '-',
+                'nomor_aplikasi'   => (string)($row['nomor_aplikasi'] ?? ''),
+                'tipe_aplikasi'    => (string)(!empty($row['tipe_aplikasi']) ? $row['tipe_aplikasi'] : 'Fasilitas Baru'),
+                'nama_debitur'     => (string)(!empty($row['nama_debitur']) ? $row['nama_debitur'] : '-'),
+                'nama_usaha_sub'   => (string)(!empty($row['nama_usaha']) ? $row['nama_usaha'] : (!empty($row['jenis_debitur']) ? $row['jenis_debitur'] : 'Individu')),
+                'nama_pengusul'    => (string)(!empty($row['nama_pengusul']) ? $row['nama_pengusul'] : '-'),
+                'is_badan'         => $isBadan,
+                'tipe_key'         => $isBadan ? 'badan_usaha' : 'perorangan',
+                'tipe_label'       => $isBadan ? 'Badan Usaha' : 'Perorangan',
+                'plafon_pengajuan' => (float)($row['plafon_pengajuan'] ?? 0),
+                'tenor_bulan'      => (int)(!empty($row['tenor_bulan']) ? $row['tenor_bulan'] : 12),
+                'skema_pembayaran' => (string)(!empty($row['skema_pembayaran']) ? $row['skema_pembayaran'] : 'Installment'),
+                'status_key'       => $stMeta['key'],
+                'status_badge'     => $stMeta['badge'],
+                'status_dot'       => $stMeta['dot'],
+                'status_label'     => $stMeta['label'],
+                'updated_at'       => (string)($row['updated_at'] ?? ''),
+            ];
+        }
+
+        $versionHash = md5(json_encode([$stats, $items]));
+        $knownHash   = trim((string)($this->request->getGet('v') ?? $this->request->getPost('v') ?? $this->request->getGet('known_hash') ?? $this->request->getPost('known_hash') ?? ''));
+        if ($knownHash !== '' && hash_equals($versionHash, $knownHash)) {
+            return $this->response->setJSON([
+                'status'       => true,
+                'changed'      => false,
+                'version_hash' => $versionHash,
+            ]);
+        }
+
+        return $this->response->setJSON([
+            'status'       => true,
+            'changed'      => true,
+            'version_hash' => $versionHash,
+            'stats'        => $stats,
+            'items'        => $items,
+        ]);
+    }
+
+    /**
+     * Helper terpadu menyusun data daftar pengajuan & statistik komite untuk Reviewer dan CEO.
+     */
+    private function buildKomiteDashboardDataset(KreditModel $kreditModel, UserModel $userModel): array
+    {
+        helper('status');
+
+        $semuaKredit = $kreditModel->where('status_pengajuan !=', 'Draft')
+                                   ->where('status_pengajuan !=', 'draft')
+                                   ->orderBy('created_at', 'DESC')
+                                   ->orderBy('kredit_id', 'DESC')
+                                   ->findAll();
+
+        $slikModel    = new \App\Models\SlikModel();
+        $analisaModel = new \App\Models\KreditAnalisaModel();
+        $komiteModel  = new \App\Models\KomiteModel();
+
+        $mapAnalisa = [];
+        foreach ($analisaModel->findAll() as $a) {
+            $mapAnalisa[$a['kredit_id']] = $a;
+        }
+
+        $semuaKomite = $komiteModel->orderBy('komite_id', 'DESC')->findAll();
+        $mapKomite   = [];
+        foreach ($semuaKomite as $km) {
+            if (!isset($mapKomite[$km['kredit_id']]) && !empty($km['catatan_approval'])) {
+                $mapKomite[$km['kredit_id']] = $km;
+            }
+        }
+        foreach ($semuaKomite as $km) {
+            if (!isset($mapKomite[$km['kredit_id']])) {
+                $mapKomite[$km['kredit_id']] = $km;
+            }
+        }
+
+        $slikByKredit = [];
+        $kreditIds    = !empty($semuaKredit) ? array_column($semuaKredit, 'kredit_id') : [];
+        if (!empty($kreditIds)) {
+            foreach ($slikModel->whereIn('kredit_id', $kreditIds)->findAll() as $sr) {
+                $slikByKredit[$sr['kredit_id']][] = $sr;
+            }
+        }
+
+        $mapUsers = [];
+        foreach ($userModel->findAll() as $u) {
+            $mapUsers[$u['id']] = $u;
+        }
+
+        $totalPengajuan = count($semuaKredit);
+        $totalPlafon    = 0.0;
+
+        foreach ($semuaKredit as &$k) {
+            $totalPlafon += (float)($k['plafon_pengajuan'] ?? 0);
+
+            $uPembuat = $mapUsers[$k['user_id'] ?? 0] ?? null;
+            $k['nama_pengusul'] = !empty($uPembuat['nama_lengkap'])
+                ? $uPembuat['nama_lengkap']
+                : (!empty($uPembuat['username']) ? $uPembuat['username'] : '-');
+
+            $km = $mapKomite[$k['kredit_id']] ?? null;
+            $k['catatan_reviewer'] = !empty($km['catatan_approval']) ? $km['catatan_approval'] : '';
+            $k['status_komite']    = !empty($km['status_approval']) ? $km['status_approval'] : '';
+
+            if (empty($k['status_pengajuan']) && !empty($k['status_komite'])) {
+                $k['status_pengajuan'] = $k['status_komite'];
+            }
+
+            $k['analisa'] = $mapAnalisa[$k['kredit_id']] ?? null;
+
+            $slikRows       = $slikByKredit[$k['kredit_id']] ?? [];
+            $totalBakiDebet = 0.0;
+            $adaTunggakan   = false;
+            foreach ($slikRows as $sr) {
+                $totalBakiDebet += (float)($sr['outstanding'] ?? 0);
+                $kol = strtolower($sr['kelancaran'] ?? '');
+                if ($kol !== 'lancar' && !empty($kol)) {
+                    $adaTunggakan = true;
+                }
+            }
+            $k['total_slik_records']    = count($slikRows);
+            $k['total_baki_debet_slik'] = $totalBakiDebet;
+            $k['ada_tunggakan_slik']    = $adaTunggakan;
+
+            $isTerbit = (($k['status_slik'] ?? '') === 'Terbit' || !empty($k['slik_verified_at']));
+            if ($isTerbit) {
+                $k['status_slik'] = 'Terbit';
+                $k['hasil_slik']  = !empty($k['hasil_slik']) ? $k['hasil_slik'] : ($adaTunggakan ? 'Kolektibilitas 2-5' : 'Kol 1 (Lancar)');
+            } elseif (($k['status_slik'] ?? '') === 'Menunggu Pengecekan' || strtolower($k['status_pengajuan'] ?? '') !== 'draft') {
+                $k['status_slik'] = 'Menunggu Pengecekan';
+                $k['hasil_slik']  = 'Menunggu Pengecekan';
+            } else {
+                $k['status_slik'] = 'Belum Terbit';
+                $k['hasil_slik']  = 'Menunggu Pengecekan';
+            }
+        }
+        unset($k);
+
+        return [
+            'semua_kredit'    => $semuaKredit,
+            'total_pengajuan' => $totalPengajuan,
+            'total_plafon'    => $totalPlafon,
+            'stats'           => hitungStatistikStatusKredit($semuaKredit),
+        ];
     }
 
     public function setujuiUser($id)

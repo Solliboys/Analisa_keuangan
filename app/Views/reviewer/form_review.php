@@ -975,6 +975,12 @@
                     .then(response => response.json())
                     .then(data => {
                         if (data.status) {
+                            try {
+                                localStorage.setItem('otw_slik_sync_ping', JSON.stringify({ action: 'komite_decision', ts: Date.now() }));
+                                if (typeof BroadcastChannel !== 'undefined') {
+                                    new BroadcastChannel('otw_slik_sync').postMessage({ action: 'komite_decision', ts: Date.now() });
+                                }
+                            } catch (e) {}
                             Swal.fire({
                                 icon: 'success',
                                 title: 'Berhasil Disimpan!',

@@ -24,6 +24,7 @@
     <script src="<?= base_url('libs/sweetalert2/sweetalert2.all.min.js') ?>"></script>
     <link rel="stylesheet" href="<?= base_url('fonts/plus-jakarta-sans/plus-jakarta-sans.css') ?>">
     <link rel="stylesheet" href="<?= base_url('css/otw-portal.css?v=' . (@filemtime(FCPATH . 'css/otw-portal.css') ?: 1)) ?>">
+    <script src="<?= rtrim((string)(parse_url(base_url(), PHP_URL_PATH) ?: ''), '/') ?>/js/otw-slik-sync.js?v=<?= @filemtime(FCPATH . 'js/otw-slik-sync.js') ?: 1 ?>"></script>
     <style>
         html { color-scheme: light !important; }
         body { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif; -webkit-font-smoothing: antialiased; }
@@ -150,7 +151,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                     </div>
                 </div>
-                <div class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2"><?= number_format($total_pengajuan ?? 0) ?></div>
+                <div id="revStatTotal" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2"><?= number_format($total_pengajuan ?? 0) ?></div>
                 <div class="text-xs text-slate-400 mt-1 flex items-center gap-1.5">
                     <span class="w-1.5 h-1.5 rounded-full bg-slate-300"></span>
                     <span>Total nasabah terdaftar</span>
@@ -169,7 +170,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                     </div>
                 </div>
-                <div class="text-2xl sm:text-3xl font-extrabold text-blue-700 mt-2"><?= number_format($total_menunggu ?? 0) ?></div>
+                <div id="revStatMenunggu" class="text-2xl sm:text-3xl font-extrabold text-blue-700 mt-2"><?= number_format($total_menunggu ?? 0) ?></div>
                 <div class="mt-1">
                     <span class="text-xs text-blue-700 font-semibold bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200/60 inline-flex items-center gap-1">Belum diputuskan</span>
                 </div>
@@ -187,7 +188,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                     </div>
                 </div>
-                <div class="text-2xl sm:text-3xl font-extrabold text-emerald-700 mt-2"><?= number_format($total_disetujui ?? 0) ?></div>
+                <div id="revStatDisetujui" class="text-2xl sm:text-3xl font-extrabold text-emerald-700 mt-2"><?= number_format($total_disetujui ?? 0) ?></div>
                 <div class="mt-1">
                     <span class="text-xs text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60 inline-flex items-center gap-1">Disetujui komite</span>
                 </div>
@@ -205,7 +206,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
                     </div>
                 </div>
-                <div class="text-2xl sm:text-3xl font-extrabold text-amber-700 mt-2"><?= number_format($total_bersyarat ?? 0) ?></div>
+                <div id="revStatBersyarat" class="text-2xl sm:text-3xl font-extrabold text-amber-700 mt-2"><?= number_format($total_bersyarat ?? 0) ?></div>
                 <div class="mt-1">
                     <span class="text-xs text-amber-700 font-semibold bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/60 inline-flex items-center gap-1">Disetujui bersyarat</span>
                 </div>
@@ -223,7 +224,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"></path></svg>
                     </div>
                 </div>
-                <div class="text-2xl sm:text-3xl font-extrabold text-rose-700 mt-2"><?= number_format($total_ditolak ?? 0) ?></div>
+                <div id="revStatDitolak" class="text-2xl sm:text-3xl font-extrabold text-rose-700 mt-2"><?= number_format($total_ditolak ?? 0) ?></div>
                 <div class="mt-1">
                     <span class="text-xs text-rose-700 font-semibold bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200/60 inline-flex items-center gap-1">Risiko tidak lolos</span>
                 </div>
@@ -273,7 +274,11 @@
                     </div>
                 </div>
 
-                <div class="flex items-center gap-4 justify-between sm:justify-end">
+                <div class="flex items-center gap-3 justify-between sm:justify-end">
+                    <span id="komiteSyncStatusPill" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+                        <span id="komiteSyncStatusDot" class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span id="komiteSyncStatusText">Sinkron Otomatis</span>
+                    </span>
                     <div class="text-xs text-slate-500">
                         Total <span id="countDisplay" class="font-semibold text-slate-900 tabular-nums"><?= count($daftar_pengajuan ?? []) ?></span> pengajuan
                     </div>
@@ -735,6 +740,7 @@
                     .then(res => res.json())
                     .then(data => {
                         if (data.status) {
+                            if (window.OtwSlikSync) window.OtwSlikSync.broadcastPing({ action: 'komite_decision', kredit_id: String(kreditId) });
                             Swal.fire({
                                 icon: 'success',
                                 title: 'Berhasil Disetujui!',
@@ -803,6 +809,7 @@
                     .then(res => res.json())
                     .then(data => {
                         if (data.status) {
+                            if (window.OtwSlikSync) window.OtwSlikSync.broadcastPing({ action: 'komite_decision', kredit_id: String(kreditId) });
                             Swal.fire({
                                 icon: 'success',
                                 title: 'Pengajuan Ditolak',
@@ -921,9 +928,31 @@
         }
 
         // ==========================================
-        // Modal Pop-up Laporan CAM AI
+        // Modal Pop-up Laporan CAM AI & Live Sync
         // ==========================================
-        const pengajuanDataStore = <?= json_encode($daftar_pengajuan ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+        let pengajuanDataStore = <?= json_encode($daftar_pengajuan ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+
+        if (window.OtwSlikSync && typeof window.OtwSlikSync.initKomiteLiveSync === 'function') {
+            window.OtwSlikSync.initKomiteLiveSync({
+                basePath: '<?= rtrim((string)(parse_url(base_url(), PHP_URL_PATH) ?: ''), '/') ?>',
+                endpoint: '/dashboard/komite-live',
+                intervalMs: 4000,
+                initialCount: <?= (int)count($daftar_pengajuan ?? []) ?>,
+                canDelete: false,
+                emptySubtitle: 'Daftar berkas nasabah yang diinput staf pengusul akan otomatis muncul di sini untuk ditinjau oleh Reviewer.',
+                statIds: {
+                    total: 'revStatTotal',
+                    menunggu: 'revStatMenunggu',
+                    disetujui: 'revStatDisetujui',
+                    bersyarat: 'revStatBersyarat',
+                    ditolak: 'revStatDitolak'
+                },
+                onItemsUpdated: function (items) {
+                    pengajuanDataStore = items;
+                },
+                renderPagination: renderPagination
+            });
+        }
 
         function bukaModalHasilAI(kreditId) {
             const item = (pengajuanDataStore || []).find(x => x.kredit_id == kreditId);

@@ -283,7 +283,11 @@
                     </div>
                 </div>
 
-                <div class="flex items-center gap-4 justify-between sm:justify-end">
+                <div class="flex items-center gap-3 justify-between sm:justify-end">
+                    <span id="komiteSyncStatusPill" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+                        <span id="komiteSyncStatusDot" class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span id="komiteSyncStatusText">Sinkron Otomatis</span>
+                    </span>
                     <div class="text-xs text-slate-500">
                         Total <span id="countDisplay" class="font-semibold text-slate-900 tabular-nums"><?= count($daftar_pengajuan ?? []) ?></span> pengajuan
                     </div>
@@ -720,7 +724,29 @@
         // ==========================================
         // Modal Pop-up Laporan CAM AI
         // ==========================================
-        const pengajuanDataStore = <?= json_encode($daftar_pengajuan ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+        let pengajuanDataStore = <?= json_encode($daftar_pengajuan ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+
+        if (window.OtwSlikSync && typeof window.OtwSlikSync.initKomiteLiveSync === 'function') {
+            window.OtwSlikSync.initKomiteLiveSync({
+                basePath: '<?= rtrim((string)(parse_url(base_url(), PHP_URL_PATH) ?: ''), '/') ?>',
+                endpoint: '/dashboard/komite-live',
+                intervalMs: 4000,
+                initialCount: <?= (int)count($daftar_pengajuan ?? []) ?>,
+                canDelete: true,
+                emptySubtitle: 'Daftar berkas nasabah yang diinput staf pengusul akan otomatis muncul di sini untuk ditinjau oleh Komite / Direksi.',
+                statIds: {
+                    total: 'ceoStatTotal',
+                    menunggu: 'ceoStatMenunggu',
+                    disetujui: 'ceoStatDisetujui',
+                    bersyarat: 'ceoStatBersyarat',
+                    ditolak: 'ceoStatDitolak'
+                },
+                onItemsUpdated: function (items) {
+                    pengajuanDataStore = items;
+                },
+                renderPagination: renderPagination
+            });
+        }
 
         function bukaModalHasilAI(kreditId) {
             const item = (pengajuanDataStore || []).find(x => x.kredit_id == kreditId);

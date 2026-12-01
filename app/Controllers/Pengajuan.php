@@ -777,12 +777,8 @@ class Pengajuan extends BaseController
         $rawJd = $kredit['jenis_debitur'] ?? 'Perorangan';
         $viewFolder = (stripos($rawJd, 'badan') !== false || stripos($rawJd, 'pt') !== false || stripos($rawJd, 'cv') !== false) ? 'badan_usaha' : 'perorangan';
 
-        // Pastikan kolom file_rekening tersedia di tabel kredit_rekening
-        try {
-            if (!$this->rekeningModel->db->fieldExists('file_rekening', 'kredit_rekening')) {
-                $this->rekeningModel->db->query("ALTER TABLE `kredit_rekening` ADD COLUMN `file_rekening` VARCHAR(255) NULL AFTER `rata_rata_debit`");
-            }
-        } catch (\Throwable $e) {}
+        // Pastikan skema tabel kredit_rekening lengkap
+        $this->ensureRekeningSchema($this->db);
 
         // Auto-link file_rekening jika kosong di kredit_rekening (hanya jika berkas rekening fisik benar-benar ada)
         $rekeningList = $this->rekeningModel->where('kredit_id', $id)->findAll();
@@ -1147,6 +1143,7 @@ class Pengajuan extends BaseController
 
             // Pastikan kolom detail SLIK tersedia sebelum transaksi (ALTER TABLE auto-commit)
             $this->ensureSlikSchema($this->db);
+            $this->ensureRekeningSchema($this->db);
 
             // Mulai Transaksi Database untuk menjamin ACID & integritas data multi-tabel
             $this->db->transBegin();
@@ -1545,23 +1542,23 @@ class Pengajuan extends BaseController
 
     private function simpanRekening($kreditId, $input)
     {
-        // Pastikan kolom file_rekening tersedia di tabel kredit_rekening
-        try {
-            if (!$this->rekeningModel->db->fieldExists('file_rekening', 'kredit_rekening')) {
-                $this->rekeningModel->db->query("ALTER TABLE `kredit_rekening` ADD COLUMN `file_rekening` VARCHAR(255) NULL AFTER `rata_rata_debit`");
-            }
-        } catch (\Throwable $e) {}
+        // Pastikan skema klasifikasi & rincian transaksi di tabel kredit_rekening tersedia
+        $this->ensureRekeningSchema($this->db);
 
         // Simpan peta file_rekening lama agar tidak hilang menjadi kosong saat Simpan Draft
         $existingRows = $this->rekeningModel->where('kredit_id', $kreditId)->findAll();
         $mapByKey = [];
         $mapByBank = [];
         $mapByIdx = [];
+        $mapTxByKey = [];
         foreach ($existingRows as $exIdx => $exRow) {
             $exFile = trim((string)($exRow['file_rekening'] ?? ''));
-            if ($exFile === '') continue;
             $norekKey = strtolower(trim((string)($exRow['nomor_rekening'] ?? '')));
             $bankKey  = strtolower(trim((string)($exRow['nama_bank'] ?? '')));
+            if ($norekKey !== '' && $bankKey !== '' && !empty($exRow['transaksi_json'])) {
+                $mapTxByKey[$norekKey . '|' . $bankKey] = $exRow;
+            }
+            if ($exFile === '') continue;
             if ($norekKey !== '' && $bankKey !== '') {
                 $mapByKey[$norekKey . '|' . $bankKey] = $exFile;
             }
@@ -1578,15 +1575,19 @@ class Pengajuan extends BaseController
             $rowIdx = 0;
             foreach ($input['rekening'] as $row) {
                 if (empty($row['nama_bank'])) continue;
-                $saldoAwal = $this->cleanNumber($row['saldo_awal'] ?? 0);
-                $credit    = $this->cleanNumber($row['total_mutasi_kredit'] ?? 0);
-                $debit     = $this->cleanNumber($row['total_mutasi_debit'] ?? 0);
-                $months    = max(1, (int)($row['jumlah_bulan'] ?? 6));
+                $saldoAwal  = $this->cleanNumber($row['saldo_awal'] ?? 0);
+                $credit     = $this->cleanNumber($row['total_mutasi_kredit'] ?? 0);
+                $debit      = $this->cleanNumber($row['total_mutasi_debit'] ?? 0);
+                $months     = max(1, (int)($row['jumlah_bulan'] ?? 6));
+                $saldoAkhir = isset($row['saldo_akhir']) && $row['saldo_akhir'] !== ''
+                    ? $this->cleanNumber($row['saldo_akhir'])
+                    : ($saldoAwal + $credit - $debit);
+
+                $norekKey = strtolower(trim((string)($row['nomor_rekening'] ?? '')));
+                $bankKey  = strtolower(trim((string)($row['nama_bank'] ?? '')));
 
                 $filePathRow = trim((string)($row['file_rekening'] ?? ''));
                 if ($filePathRow === '') {
-                    $norekKey = strtolower(trim((string)($row['nomor_rekening'] ?? '')));
-                    $bankKey  = strtolower(trim((string)($row['nama_bank'] ?? '')));
                     if ($norekKey !== '' && $bankKey !== '' && isset($mapByKey[$norekKey . '|' . $bankKey])) {
                         $filePathRow = $mapByKey[$norekKey . '|' . $bankKey];
                     } elseif ($bankKey !== '' && isset($mapByBank[$bankKey])) {
@@ -1599,6 +1600,56 @@ class Pengajuan extends BaseController
                     $lastValidFilePath = $filePathRow;
                 }
 
+                // Sinkronkan klasifikasi mutasi & transaksi_json secara konsisten
+                $txJsonRaw = trim((string)($row['transaksi_json'] ?? ''));
+                $pendDiakui = isset($row['pendapatan_diakui']) && $row['pendapatan_diakui'] !== ''
+                    ? $this->cleanNumber($row['pendapatan_diakui'])
+                    : null;
+                $bukanPend  = isset($row['bukan_pendapatan']) && $row['bukan_pendapatan'] !== ''
+                    ? $this->cleanNumber($row['bukan_pendapatan'])
+                    : 0.0;
+                $perluVerif = isset($row['perlu_verifikasi']) && $row['perlu_verifikasi'] !== ''
+                    ? $this->cleanNumber($row['perlu_verifikasi'])
+                    : 0.0;
+
+                if ($txJsonRaw !== '' && $txJsonRaw !== '[]') {
+                    $decTx = json_decode($txJsonRaw, true);
+                    if (is_array($decTx) && !empty($decTx)) {
+                        $sumP = 0.0;
+                        $sumB = 0.0;
+                        $sumV = 0.0;
+                        $hasCreditCat = false;
+                        foreach ($decTx as $txItem) {
+                            $tk = (float)($txItem['kredit'] ?? 0);
+                            if ($tk <= 0) continue;
+                            $cat = strtolower(trim((string)($txItem['kategori'] ?? '')));
+                            if ($cat === 'pendapatan') {
+                                $sumP += $tk;
+                                $hasCreditCat = true;
+                            } elseif ($cat === 'bukan_pendapatan') {
+                                $sumB += $tk;
+                                $hasCreditCat = true;
+                            } elseif ($cat !== '' && $cat !== 'debit') {
+                                $sumV += $tk;
+                                $hasCreditCat = true;
+                            }
+                        }
+                        if ($hasCreditCat) {
+                            $pendDiakui = $sumP;
+                            $bukanPend  = $sumB;
+                            $perluVerif = $sumV;
+                        }
+                    }
+                } elseif (isset($mapTxByKey[$norekKey . '|' . $bankKey])) {
+                    $prevRow = $mapTxByKey[$norekKey . '|' . $bankKey];
+                    $txJsonRaw = (string)($prevRow['transaksi_json'] ?? '[]');
+                    if ($pendDiakui === null && isset($prevRow['pendapatan_diakui'])) {
+                        $pendDiakui = (float)$prevRow['pendapatan_diakui'];
+                        $bukanPend  = (float)($prevRow['bukan_pendapatan'] ?? 0);
+                        $perluVerif = (float)($prevRow['perlu_verifikasi'] ?? 0);
+                    }
+                }
+
                 $dataRek = [
                     'kredit_id'           => $kreditId,
                     'nama_bank'           => $row['nama_bank'] ?? '',
@@ -1608,9 +1659,14 @@ class Pengajuan extends BaseController
                     'saldo_awal'          => $saldoAwal,
                     'total_mutasi_kredit' => $credit,
                     'total_mutasi_debit'  => $debit,
+                    'saldo_akhir'         => $saldoAkhir,
                     'jumlah_bulan'        => $months,
                     'rata_rata_kredit'    => round($credit / $months, 2),
                     'rata_rata_debit'     => round($debit / $months, 2),
+                    'pendapatan_diakui'   => $pendDiakui,
+                    'bukan_pendapatan'    => $bukanPend,
+                    'perlu_verifikasi'    => $perluVerif,
+                    'transaksi_json'      => ($txJsonRaw !== '' ? $txJsonRaw : '[]'),
                     'file_rekening'       => $filePathRow
                 ];
                 if (!empty($rekCols)) {
@@ -3509,9 +3565,36 @@ class Pengajuan extends BaseController
                 }
             }
 
-            // Panggil AI Service untuk mengekstrak data (mendukung teks & canvas gambar PDF.js untuk PDF scan/100+ halaman/terenkripsi)
+            // Kumpulkan konteks debitur & daftar rekening yang sudah diunggah (untuk deteksi transfer sendiri & profil karyawan)
+            $kreditRowOcr = $auth['kredit'] ?? [];
+            $existingRekOcr = [];
+            if ($kreditId) {
+                $existingRekOcr = $this->rekeningModel->where('kredit_id', $kreditId)->findAll();
+            }
+            $clientRekJson = trim((string)($this->request->getPost('existing_rekenings') ?? ''));
+            if ($clientRekJson !== '') {
+                $decClientRek = json_decode($clientRekJson, true);
+                if (is_array($decClientRek)) {
+                    $existingRekOcr = array_merge($existingRekOcr, $decClientRek);
+                }
+            }
+            $rawJdOcr = strtolower((string)($this->request->getPost('jenis_debitur') ?? ($kreditRowOcr['jenis_debitur'] ?? 'Perorangan')));
+            $isBuOcr = (strpos($rawJdOcr, 'badan') !== false || strpos($rawJdOcr, 'pt') !== false || strpos($rawJdOcr, 'cv') !== false);
+            $usahaOcr = $kreditId ? $this->usahaModel->where('kredit_id', $kreditId)->findAll() : [];
+            $postJenisPekerjaan = trim((string)($this->request->getPost('jenis_pekerjaan') ?? ''));
+            if ($postJenisPekerjaan !== '') {
+                $usahaOcr = [['jenis_pekerjaan' => $postJenisPekerjaan, 'status_pekerjaan' => trim((string)($this->request->getPost('status_pekerjaan') ?? ''))]];
+            }
+            $ocrContext = [
+                'is_perorangan'      => !$isBuOcr,
+                'is_karyawan'        => !$isBuOcr && \App\Models\KreditRekeningModel::isPeroranganKaryawan($kreditRowOcr, $usahaOcr),
+                'nama_debitur'       => trim((string)($this->request->getPost('nama_debitur') ?? ($kreditRowOcr['nama_debitur'] ?? ''))),
+                'existing_rekenings' => $existingRekOcr,
+            ];
+
+            // Panggil AI Service untuk mengekstrak & mengklasifikasikan transaksi
             $aiService = new \App\Services\GeminiAiService();
-            $res = $aiService->ekstrakRekeningKoran($fullPath, $clientMime, $preExtractedText, $preExtractedImages);
+            $res = $aiService->ekstrakRekeningKoran($fullPath, $clientMime, $preExtractedText, $preExtractedImages, $ocrContext);
 
             $streamFileUrl = '';
             if ($filePath !== '') {
@@ -5446,16 +5529,15 @@ class Pengajuan extends BaseController
             'daftar_karyawan' => $kredit['daftar_karyawan'] ?? '[]',
         ]);
 
-        // Jika pendapatan & HPP di laba rugi kosong, ambil dari mutasi rekening koran (Tahap 7 / 8)
-        $totMutasiKredit = 0;
-        $totMutasiDebit  = 0;
-        foreach ($dataRekening as $r) {
-            $m = max(1, (int)($r['jumlah_bulan'] ?? 6));
-            $k = (float)($r['total_mutasi_kredit'] ?? 0);
-            $d = (float)($r['total_mutasi_debit'] ?? 0);
-            $totMutasiKredit += round($k / $m);
-            $totMutasiDebit  += round($d / $m);
-        }
+        // Jika pendapatan di laba rugi kosong, tarik dari mutasi terklasifikasi sesuai profil debitur
+        $aggRekening = \App\Models\KreditRekeningModel::hitungAgregatRekening($dataRekening);
+        $totMutasiKredit = ($tipePemohon === 'badan_usaha')
+            ? (float)$aggRekening['total_avg_kredit_kotor']
+            : (float)$aggRekening['total_avg_pendapatan_diakui'];
+        $totMutasiDebit  = (float)$aggRekening['total_avg_debit'];
+
+        $usahaRowsLap = !empty($id) ? $this->usahaModel->where('kredit_id', $id)->findAll() : [];
+        $isKaryawanPR = ($tipePemohon !== 'badan_usaha') && \App\Models\KreditRekeningModel::isPeroranganKaryawan($kredit, $usahaRowsLap);
 
         if (empty($calcInput['pendapatan']) && empty($calcInput['pendapatan_rk'])) {
             if ($totMutasiKredit > 0) {

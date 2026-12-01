@@ -262,6 +262,7 @@
         window.IS_BADAN_USAHA = true;
         window.IS_NEW_PENGAJUAN = <?= empty($kredit_id) ? 'true' : 'false' ?>;
     </script>
+    <script src="<?= rtrim((string)(parse_url(base_url(), PHP_URL_PATH) ?: ''), '/') ?>/js/otw-slik-sync.js?v=<?= @filemtime(FCPATH . 'js/otw-slik-sync.js') ?: 1 ?>"></script>
     <script src="<?= base_url('js/pengajuan-form.js?v=' . (@filemtime(FCPATH . 'js/pengajuan-form.js') ?: 1)) ?>"></script>
 
     <!-- Modal Interaktif: Penelusuran Perkara Mahkamah Agung RI -->

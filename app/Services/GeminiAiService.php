@@ -658,9 +658,19 @@ class GeminiAiService
             }
         }
         if ($omzet <= 0 && !empty($rekening)) {
-            foreach ($rekening as $rk) {
-                $blnRk = max(1, (int)($rk['jumlah_bulan'] ?? 6));
-                $omzet += round((float)($rk['total_mutasi_kredit'] ?? 0) / $blnRk);
+            $rawJdCtx = strtolower((string)($kredit['jenis_debitur'] ?? 'Perorangan'));
+            $isBuCtx = (strpos($rawJdCtx, 'badan') !== false || strpos($rawJdCtx, 'pt') !== false || strpos($rawJdCtx, 'cv') !== false);
+            if ($isBuCtx) {
+                foreach ($rekening as $rk) {
+                    $blnRk = max(1, (int)($rk['jumlah_bulan'] ?? 6));
+                    $omzet += round((float)($rk['total_mutasi_kredit'] ?? 0) / $blnRk);
+                }
+            } else {
+                $usahaRowsCtx = !empty($usahaRow) ? [$usahaRow] : [];
+                if (!\App\Models\KreditRekeningModel::isPeroranganKaryawan($kredit, $usahaRowsCtx)) {
+                    $aggRek = \App\Models\KreditRekeningModel::hitungAgregatRekening($rekening);
+                    $omzet += (float)($aggRek['total_avg_pendapatan_diakui'] ?? 0);
+                }
             }
         }
 
@@ -2208,7 +2218,7 @@ class GeminiAiService
     /**
      * Ekstraksi cerdas dokumen Rekening Koran (PDF / Gambar) menggunakan provider AI terpusat
      */
-    public function ekstrakRekeningKoran(string $filePath, string $clientMime = '', string $preExtractedText = '', array $preExtractedImages = []): array
+    public function ekstrakRekeningKoran(string $filePath, string $clientMime = '', string $preExtractedText = '', array $preExtractedImages = [], array $context = []): array
     {
         try {
             $cleanPreText = trim($preExtractedText);
@@ -2286,6 +2296,28 @@ class GeminiAiService
                 }
             }
 
+            $konteksInfo = '';
+            $namaDebCtx = trim((string)($context['nama_debitur'] ?? ''));
+            $isPeroranganCtx = !empty($context['is_perorangan']);
+            $isKaryawanCtx = !empty($context['is_karyawan']);
+            $existingAccountsCtx = is_array($context['existing_rekenings'] ?? null) ? $context['existing_rekenings'] : [];
+            if ($namaDebCtx !== '' || !empty($existingAccountsCtx)) {
+                $accStr = [];
+                foreach ($existingAccountsCtx as $exAcc) {
+                    if (!is_array($exAcc)) continue;
+                    $nr = trim((string)($exAcc['nomor_rekening'] ?? ''));
+                    $bk = trim((string)($exAcc['nama_bank'] ?? ''));
+                    $an = trim((string)($exAcc['atas_nama'] ?? ''));
+                    if ($nr !== '' || $an !== '') {
+                        $accStr[] = trim("$bk $nr a.n $an");
+                    }
+                }
+                $konteksInfo = "\nKONTEKS DEBITUR UNTUK KLASIFIKASI:"
+                    . ($namaDebCtx !== '' ? "\n- Nama Pemohon: {$namaDebCtx}" : '')
+                    . ($isKaryawanCtx ? "\n- Profil Pekerjaan: Karyawan / Gaji Tetap (prioritaskan deteksi transaksi gaji/payroll dari perusahaan sebagai pendapatan)" : ($isPeroranganCtx ? "\n- Profil Pekerjaan: Wiraswasta / Usaha" : ''))
+                    . (!empty($accStr) ? "\n- Rekening lain milik debitur yang sudah diunggah: " . implode('; ', $accStr) . ' (transfer masuk dari rekening-rekening tersebut = bukan_pendapatan)' : '');
+            }
+
             $prompt = "Anda adalah Senior Bank Statement / Rekening Koran Parser dan Financial Analyst yang sangat presisi.
 Tugas Anda adalah membaca dokumen mutasi bank / rekening koran yang dilampirkan PERSIS sesuai isi dokumen asli (JANGAN mengarang atau mengasumsikan angka yang tidak ada di dokumen) dan mengekstraknya ke format JSON berikut:
 {
@@ -2304,18 +2336,25 @@ Tugas Anda adalah membaca dokumen mutasi bank / rekening koran yang dilampirkan 
       \"keterangan\": \"Deskripsi persis dari mutasi\",
       \"kredit\": 20000000,
       \"debit\": 0,
-      \"saldo\": 20000000
+      \"saldo\": 20000000,
+      \"kategori\": \"pendapatan\",
+      \"alasan\": \"Pembayaran pelanggan / gaji payroll\"
     }
   ]
 }
+{$konteksInfo}
 
-PANDUAN EKSTRAKSI WAJIB:
+PANDUAN EKSTRAKSI & KLASIFIKASI WAJIB:
 1. BACA PERSIS DARI DOKUMEN: Nama bank, nomor rekening, atas nama pemilik rekening, periode mutasi, saldo awal, saldo akhir, dan nominal transaksi harus 100% sesuai yang tertulis di PDF/gambar.
 2. FORMAT ANGKA RUPIAH: Perhatikan pemisah ribuan dan desimal pada rekening koran Indonesia (contoh: '1.500.000,00' atau '1,500,000.00' berarti 1500000 rupiah, JANGAN ikutkan 2 digit sen di belakang desimal sebagai ribuan!). Semua field angka (saldo_awal, total_mutasi_kredit, total_mutasi_debit, saldo_akhir, kredit, debit, saldo) WAJIB berupa ANGKA INTEGER MURNI tanpa titik, koma, atau 'Rp'.
 3. TOTAL MUTASI: Jika dokumen menampilkan baris ringkasan resmi (Total Mutasi Kredit / CR, Total Mutasi Debit / DB, Saldo Awal, Saldo Akhir), WAJIB gunakan angka ringkasan resmi tersebut. Jika tidak ada baris ringkasan, hitung penjumlahan eksak seluruh transaksi kredit (uang masuk) dan seluruh transaksi debit (uang keluar) di seluruh halaman dokumen.
 4. JUMLAH BULAN: Hitung jumlah bulan berdasarkan rentang periode mutasi pada dokumen (misal 1 bulan = 1, Jan-Mar = 3). Minimal 1.
-5. DAFTAR TRANSAKSI: Hitung total_mutasi_kredit dan total_mutasi_debit dari SELURUH transaksi di dokumen, dan masukkan maksimal 15 transaksi utama ke array 'transaksi' agar respon cepat dan JSON tidak terpotong.
-6. Kembalikan HANYA JSON murni tanpa markdown, tanpa ```json, tanpa penjelasan apapun.";
+5. KLASIFIKASI MUTASI KREDIT WAJIB (field \"kategori\" pada setiap item kredit > 0):
+   - \"pendapatan\": Hanya jika jelas berasal dari gaji/payroll, pembayaran pelanggan/invoice, penjualan, QRIS/EDC/merchant/marketplace.
+   - \"bukan_pendapatan\": Transfer rekening sendiri/pemilik/pasangan, pindah buku/overbooking, pencairan pinjaman/kredit/pinjol, setoran modal, refund/koreksi, bunga bank.
+   - \"perlu_verifikasi\": Jika sumber dana TIDAK JELAS / ambigu (misal setor tunai tanpa berita, transfer tanpa keterangan usaha/gaji). JANGAN langsung masukkan transaksi tidak jelas ke \"pendapatan\"!
+6. DAFTAR TRANSAKSI: Hitung total_mutasi_kredit dan total_mutasi_debit dari SELURUH transaksi di dokumen, dan ekstrak sebanyak mungkin transaksi kredit & utama (hingga 80 transaksi) ke array 'transaksi' agar klasifikasi akurat dan JSON tidak terpotong.
+7. Kembalikan HANYA JSON murni tanpa markdown, tanpa ```json, tanpa penjelasan apapun.";
 
             $configuredModel = trim((string)($settings['model_ai'] ?? ''));
             $configuredEndpoint = trim((string)($settings['api_endpoint'] ?? ''));
@@ -2379,7 +2418,7 @@ PANDUAN EKSTRAKSI WAJIB:
                 $oaPayload = [
                     'model' => ($configuredModel && $configuredModel !== 'custom') ? $configuredModel : 'gpt-4o-mini',
                     'response_format' => ['type' => 'json_object'],
-                    'max_tokens' => 3072,
+                    'max_tokens' => 8192,
                     'temperature' => 0.0,
                     'messages' => [
                         [
@@ -2487,7 +2526,7 @@ PANDUAN EKSTRAKSI WAJIB:
                     'generationConfig' => [
                         'temperature'      => 0.0,
                         'responseMimeType' => 'application/json',
-                        'maxOutputTokens'  => 3072
+                        'maxOutputTokens'  => 8192
                     ]
                 ];
 
@@ -2564,81 +2603,12 @@ PANDUAN EKSTRAKSI WAJIB:
                 ];
             }
 
-            $parseAngka = static function ($val): float {
-                if (is_int($val) || is_float($val)) {
-                    return round((float)$val);
-                }
-                $s = trim((string)$val);
-                if ($s === '') return 0.0;
-                $s = preg_replace('/[^0-9.,-]/', '', $s);
-                // Hapus bagian desimal 2 digit di akhir (mis. .00 atau ,00)
-                if (preg_match('/[.,]\d{2}$/', $s)) {
-                    $s = substr($s, 0, -3);
-                }
-                $s = str_replace(['.', ','], '', $s);
-                return (float)$s;
-            };
-
-            // Normalisasi transaksi
-            $transaksiClean = [];
-            $sumKreditTrans = 0.0;
-            $sumDebitTrans  = 0.0;
-            $lastSaldoTrans = 0.0;
-            if (!empty($extractedData['transaksi']) && is_array($extractedData['transaksi'])) {
-                foreach ($extractedData['transaksi'] as $tr) {
-                    if (!is_array($tr)) continue;
-                    $kVal = max(0.0, $parseAngka($tr['kredit'] ?? 0));
-                    $dVal = max(0.0, $parseAngka($tr['debit'] ?? 0));
-                    $sVal = $parseAngka($tr['saldo'] ?? 0);
-                    $sumKreditTrans += $kVal;
-                    $sumDebitTrans  += $dVal;
-                    if ($sVal > 0) $lastSaldoTrans = $sVal;
-                    $transaksiClean[] = [
-                        'tanggal'    => trim((string)($tr['tanggal'] ?? '-')),
-                        'keterangan' => trim((string)($tr['keterangan'] ?? '-')),
-                        'kredit'     => $kVal,
-                        'debit'      => $dVal,
-                        'saldo'      => $sVal,
-                    ];
-                }
-            }
-
-            $saldoAwal   = $parseAngka($extractedData['saldo_awal'] ?? 0);
-            $totalKredit = $parseAngka($extractedData['total_mutasi_kredit'] ?? 0);
-            $totalDebit  = $parseAngka($extractedData['total_mutasi_debit'] ?? 0);
-            $saldoAkhir  = $parseAngka($extractedData['saldo_akhir'] ?? 0);
-
-            if ($totalKredit <= 0 && $sumKreditTrans > 0) {
-                $totalKredit = $sumKreditTrans;
-            }
-            if ($totalDebit <= 0 && $sumDebitTrans > 0) {
-                $totalDebit = $sumDebitTrans;
-            }
-            if ($saldoAkhir <= 0 && $lastSaldoTrans > 0) {
-                $saldoAkhir = $lastSaldoTrans;
-            }
-
-            $jumlahBulan = max(1, (int)($extractedData['jumlah_bulan'] ?? 1));
-            $avgKredit   = round($totalKredit / $jumlahBulan);
-            $avgDebit    = round($totalDebit / $jumlahBulan);
+            $resultData = self::klasifikasiDanRekonsiliasiRekening($extractedData, $context);
 
             return [
                 'status'  => true,
-                'message' => 'Ekstraksi rekening koran berhasil' . ($usedModel ? " (Gemini AI: $usedModel)" : ''),
-                'data'    => [
-                    'nama_bank'           => trim((string)($extractedData['nama_bank'] ?? '')) ?: 'Bank Operasional Usaha',
-                    'nomor_rekening'      => trim((string)($extractedData['nomor_rekening'] ?? '')),
-                    'atas_nama'           => trim((string)($extractedData['atas_nama'] ?? '')),
-                    'periode'             => trim((string)($extractedData['periode'] ?? '')) ?: date('F Y'),
-                    'jumlah_bulan'        => $jumlahBulan,
-                    'saldo_awal'          => $saldoAwal,
-                    'total_mutasi_kredit' => $totalKredit,
-                    'total_mutasi_debit'  => $totalDebit,
-                    'saldo_akhir'         => $saldoAkhir,
-                    'rata_rata_kredit'    => $avgKredit,
-                    'rata_rata_debit'     => $avgDebit,
-                    'transaksi'           => $transaksiClean
-                ]
+                'message' => 'Ekstraksi & klasifikasi rekening koran berhasil' . ($usedModel ? " (Gemini AI: $usedModel)" : ''),
+                'data'    => $resultData
             ];
         } catch (\Throwable $e) {
             return [
@@ -2646,6 +2616,276 @@ PANDUAN EKSTRAKSI WAJIB:
                 'message' => 'Gagal memproses dokumen rekening koran: ' . $e->getMessage()
             ];
         }
+    }
+
+    /**
+     * Normalisasi, klasifikasi 3 kategori (pendapatan, bukan_pendapatan, perlu_verifikasi),
+     * dan rekonsiliasi angka mutasi rekening koran agar tidak menganggap semua kredit sebagai pendapatan.
+     */
+    public static function klasifikasiDanRekonsiliasiRekening(array $extractedData, array $context = []): array
+    {
+        $parseAngka = static function ($val): float {
+            if (is_int($val) || is_float($val)) {
+                return round((float)$val);
+            }
+            $s = trim((string)$val);
+            if ($s === '') return 0.0;
+            $s = preg_replace('/[^0-9.,-]/', '', $s);
+            if (preg_match('/[.,]\d{2}$/', $s)) {
+                $s = substr($s, 0, -3);
+            }
+            $s = str_replace(['.', ','], '', $s);
+            return (float)$s;
+        };
+
+        $namaBank   = trim((string)($extractedData['nama_bank'] ?? '')) ?: 'Bank Operasional Usaha';
+        $noRek      = trim((string)($extractedData['nomor_rekening'] ?? ''));
+        $atasNama   = trim((string)($extractedData['atas_nama'] ?? ''));
+        $periode    = trim((string)($extractedData['periode'] ?? '')) ?: date('F Y');
+        $jumlahBulan = max(1, (int)($extractedData['jumlah_bulan'] ?? 1));
+
+        // Kumpulkan nama & nomor rekening sendiri untuk deteksi transfer antar rekening sendiri (1 atau 3+ rekening)
+        $selfNames = [];
+        $namaDebCtx = trim((string)($context['nama_debitur'] ?? ''));
+        foreach ([$atasNama, $namaDebCtx] as $nm) {
+            $nmLow = strtolower(trim(preg_replace('/\s+/', ' ', $nm)));
+            if (strlen($nmLow) >= 4) {
+                $selfNames[] = $nmLow;
+            }
+        }
+        $selfAccountDigits = [];
+        $ownDigits = preg_replace('/[^0-9]/', '', $noRek);
+        if (strlen($ownDigits) >= 5) {
+            $selfAccountDigits[] = $ownDigits;
+            $selfAccountDigits[] = substr($ownDigits, -5);
+        }
+        if (!empty($context['existing_rekenings']) && is_array($context['existing_rekenings'])) {
+            foreach ($context['existing_rekenings'] as $exAcc) {
+                if (!is_array($exAcc)) continue;
+                $exNm = strtolower(trim(preg_replace('/\s+/', ' ', (string)($exAcc['atas_nama'] ?? ''))));
+                if (strlen($exNm) >= 4) {
+                    $selfNames[] = $exNm;
+                }
+                $exDigits = preg_replace('/[^0-9]/', '', (string)($exAcc['nomor_rekening'] ?? ''));
+                if (strlen($exDigits) >= 5) {
+                    $selfAccountDigits[] = $exDigits;
+                    $selfAccountDigits[] = substr($exDigits, -5);
+                }
+            }
+        }
+        $selfNames = array_values(array_unique($selfNames));
+        $selfAccountDigits = array_values(array_unique($selfAccountDigits));
+
+        $classifyCredit = static function (string $ket, string $aiCat, string $aiAlasan, bool $isVerifiedManual) use ($selfNames, $selfAccountDigits, $context): array {
+            $validCats = ['pendapatan', 'bukan_pendapatan', 'perlu_verifikasi'];
+            $normAiCat = strtolower(trim($aiCat));
+            if ($isVerifiedManual && in_array($normAiCat, $validCats, true)) {
+                return [$normAiCat, $aiAlasan !== '' ? $aiAlasan : 'Diverifikasi manual'];
+            }
+
+            $ketLow = strtolower(trim(preg_replace('/\s+/', ' ', $ket)));
+            $ketDigits = preg_replace('/[^0-9]/', '', $ket);
+
+            // 1. Aturan mutlak Bukan Pendapatan: pinjaman, modal, refund, bunga bank, pindah buku / rekening sendiri
+            $nonRevenueRules = [
+                'pencairan pinjaman / kredit' => ['pencairan', 'cair kredit', 'disbursement', 'dropping', 'droping', 'top up pinjaman', 'pinjaman', 'kredit modal', 'pinjol', 'kpr ', 'kur '],
+                'setoran modal pemilik' => ['setoran modal', 'setor modal', 'tambah modal', 'suntikan modal', 'modal pemilik'],
+                'transfer antar rekening sendiri' => ['rekening sendiri', 'rek sendiri', 'overbooking', 'pindah buku', 'antar rek', 'sesama rek', 'ob masuk', 'pemindahan antar rekening'],
+                'refund / koreksi / bunga bank' => ['refund', 'retur', 'koreksi', 'reversal', 'dana titipan', 'titipan dana', 'bunga tabungan', 'bunga bank', 'jasa giro', 'cashback'],
+            ];
+            foreach ($nonRevenueRules as $reasonLabel => $keywords) {
+                foreach ($keywords as $kw) {
+                    if (strpos($ketLow, $kw) !== false) {
+                        return ['bukan_pendapatan', $reasonLabel];
+                    }
+                }
+            }
+
+            // Cek pencocokan nomor rekening sendiri/lain (mis. dari 3 rekening koran yang diunggah)
+            if ($ketDigits !== '') {
+                foreach ($selfAccountDigits as $digits) {
+                    if (strlen($digits) >= 5 && strpos($ketDigits, $digits) !== false) {
+                        return ['bukan_pendapatan', 'Transfer antar rekening sendiri (' . $digits . ')'];
+                    }
+                }
+            }
+
+            // Cek jika keterangan menyebut nama pemohon/pemilik rekening sendiri tanpa kata kunci pembayaran/gaji
+            $revenueKeywords = ['gaji', 'payroll', 'salary', 'tunjangan', 'honor', 'insentif', 'bonus', 'thr', 'qris', 'edc', 'merchant', 'settlement', 'invoice', 'pembayaran', 'pelunasan', 'penjualan', 'omzet', 'bayar', 'order', 'dp ', 'shopee', 'tokopedia', 'tiktok', 'gofood', 'grabfood'];
+            $hasRevenueWord = false;
+            foreach ($revenueKeywords as $rk) {
+                if (strpos($ketLow, $rk) !== false) {
+                    $hasRevenueWord = true;
+                    break;
+                }
+            }
+            if (!$hasRevenueWord) {
+                foreach ($selfNames as $sName) {
+                    if ($sName !== '' && strpos($ketLow, $sName) !== false) {
+                        return ['bukan_pendapatan', 'Transfer atas nama pemilik sendiri (' . $sName . ')'];
+                    }
+                }
+            }
+
+            // 2. Kata kunci jelas Pendapatan (gaji/payroll atau transaksi penjualan pelanggan)
+            $salaryKeywords = ['gaji', 'payroll', 'salary', 'tunjangan', 'upah', 'honor', 'thr', 'insentif'];
+            foreach ($salaryKeywords as $sk) {
+                if (strpos($ketLow, $sk) !== false) {
+                    return ['pendapatan', 'Gaji / payroll'];
+                }
+            }
+            $salesKeywords = ['qris', 'edc', 'merchant', 'settlement', 'invoice', 'pembayaran pelanggan', 'bayar pelanggan', 'pelunasan', 'penjualan', 'omzet', 'shopee', 'tokopedia', 'tiktok', 'gofood', 'grabfood', 'pembelian'];
+            foreach ($salesKeywords as $slk) {
+                if (strpos($ketLow, $slk) !== false) {
+                    return ['pendapatan', 'Pendapatan usaha / pembayaran pelanggan'];
+                }
+            }
+
+            // Jika AI eksplisit menandai bukan_pendapatan atau perlu_verifikasi, pertahankan (pruden)
+            if ($normAiCat === 'bukan_pendapatan' || $normAiCat === 'perlu_verifikasi') {
+                return [$normAiCat, $aiAlasan !== '' ? $aiAlasan : ($normAiCat === 'bukan_pendapatan' ? 'Terdeteksi bukan pendapatan' : 'Sumber dana perlu diverifikasi')];
+            }
+
+            // Kata kunci sumber tidak jelas -> JANGAN langsung diakui pendapatan
+            $ambiguousKeywords = ['setor tunai', 'cdm', 'bi-fast', 'bifast', 'kr otomatis', 'kredit otomatis', 'transfer masuk', 'trf masuk', 'trf ', 'pemindahan', 'mutasi belum terurai'];
+            foreach ($ambiguousKeywords as $ak) {
+                if (strpos($ketLow, $ak) !== false && !$hasRevenueWord) {
+                    return ['perlu_verifikasi', 'Sumber dana tidak jelas — perlu konfirmasi'];
+                }
+            }
+
+            // Jika profil Karyawan tapi bukan kata kunci gaji dan tidak punya konteks usaha, tahan di perlu_verifikasi
+            if (!empty($context['is_karyawan']) && !$hasRevenueWord) {
+                return ['perlu_verifikasi', 'Non-payroll karyawan — perlu verifikasi'];
+            }
+
+            if ($normAiCat === 'pendapatan' && $hasRevenueWord) {
+                return ['pendapatan', $aiAlasan !== '' ? $aiAlasan : 'Pendapatan usaha teridentifikasi'];
+            }
+
+            return ['perlu_verifikasi', $aiAlasan !== '' ? $aiAlasan : 'Sumber dana belum jelas — perlu verifikasi'];
+        };
+
+        $transaksiClean = [];
+        $sumKreditTrans = 0.0;
+        $sumDebitTrans  = 0.0;
+        $lastSaldoTrans = 0.0;
+
+        if (!empty($extractedData['transaksi']) && is_array($extractedData['transaksi'])) {
+            foreach ($extractedData['transaksi'] as $tr) {
+                if (!is_array($tr)) continue;
+                $kVal = max(0.0, $parseAngka($tr['kredit'] ?? 0));
+                $dVal = max(0.0, $parseAngka($tr['debit'] ?? 0));
+                $sVal = $parseAngka($tr['saldo'] ?? 0);
+                $ket  = trim((string)($tr['keterangan'] ?? '-'));
+                $sumKreditTrans += $kVal;
+                $sumDebitTrans  += $dVal;
+                if ($sVal > 0) $lastSaldoTrans = $sVal;
+
+                $cat = '';
+                $alasan = trim((string)($tr['alasan'] ?? ''));
+                $isManual = !empty($tr['is_verified_manual']);
+                if ($kVal > 0) {
+                    [$cat, $alasan] = $classifyCredit($ket, (string)($tr['kategori'] ?? ''), $alasan, $isManual);
+                }
+
+                $transaksiClean[] = [
+                    'tanggal'            => trim((string)($tr['tanggal'] ?? '-')),
+                    'keterangan'         => $ket,
+                    'kredit'             => $kVal,
+                    'debit'              => $dVal,
+                    'saldo'              => $sVal,
+                    'kategori'           => $kVal > 0 ? $cat : 'debit',
+                    'alasan'             => $alasan,
+                    'catatan_verifikasi' => trim((string)($tr['catatan_verifikasi'] ?? '')),
+                    'is_verified_manual' => $isManual,
+                ];
+            }
+        }
+
+        $saldoAwal   = $parseAngka($extractedData['saldo_awal'] ?? 0);
+        $totalKredit = $parseAngka($extractedData['total_mutasi_kredit'] ?? 0);
+        $totalDebit  = $parseAngka($extractedData['total_mutasi_debit'] ?? 0);
+        $saldoAkhir  = $parseAngka($extractedData['saldo_akhir'] ?? 0);
+
+        if ($totalKredit <= 0 && $sumKreditTrans > 0) {
+            $totalKredit = $sumKreditTrans;
+        }
+        if ($totalDebit <= 0 && $sumDebitTrans > 0) {
+            $totalDebit = $sumDebitTrans;
+        }
+        if ($saldoAkhir <= 0 && $lastSaldoTrans > 0) {
+            $saldoAkhir = $lastSaldoTrans;
+        }
+
+        // Rekonsiliasi selisih mutasi kredit yang tidak terurai menjadi item 'perlu_verifikasi'
+        // agar tidak pernah lolos otomatis sebagai pendapatan
+        $gapKredit = $totalKredit - $sumKreditTrans;
+        if ($totalKredit > 0 && $gapKredit > 100) {
+            $transaksiClean[] = [
+                'tanggal'            => $periode !== '' ? $periode : '-',
+                'keterangan'         => $sumKreditTrans > 0 ? 'Mutasi kredit lainnya yang belum terurai per baris' : 'Total mutasi kredit belum terurai per transaksi',
+                'kredit'             => round($gapKredit),
+                'debit'              => 0,
+                'saldo'              => 0,
+                'kategori'           => 'perlu_verifikasi',
+                'alasan'             => 'Belum ada rincian sumber transaksi — perlu verifikasi sebelum diakui pendapatan',
+                'catatan_verifikasi' => '',
+                'is_verified_manual' => false,
+            ];
+        }
+
+        $pendapatanDiakui = 0.0;
+        $bukanPendapatan  = 0.0;
+        $perluVerifikasi  = 0.0;
+        $countVerif       = 0;
+        $gajiTerdeteksi   = 0.0;
+        $payrollCount     = 0;
+
+        foreach ($transaksiClean as $rowTx) {
+            $kv = (float)($rowTx['kredit'] ?? 0);
+            if ($kv <= 0) continue;
+            $c = $rowTx['kategori'] ?? 'perlu_verifikasi';
+            if ($c === 'pendapatan') {
+                $pendapatanDiakui += $kv;
+                $ketLowTx = strtolower((string)($rowTx['keterangan'] ?? ''));
+                if (strpos($ketLowTx, 'gaji') !== false || strpos($ketLowTx, 'payroll') !== false || strpos($ketLowTx, 'salary') !== false || strpos($ketLowTx, 'tunjangan') !== false) {
+                    $gajiTerdeteksi += $kv;
+                    $payrollCount++;
+                }
+            } elseif ($c === 'bukan_pendapatan') {
+                $bukanPendapatan += $kv;
+            } else {
+                $perluVerifikasi += $kv;
+                $countVerif++;
+            }
+        }
+
+        $saldoAkhirTerhitung = $saldoAwal + $totalKredit - $totalDebit;
+        $selisihSaldo = ($saldoAkhir > 0) ? round($saldoAkhir - $saldoAkhirTerhitung) : 0;
+
+        return [
+            'nama_bank'              => $namaBank,
+            'nomor_rekening'         => $noRek,
+            'atas_nama'              => $atasNama,
+            'periode'                => $periode,
+            'jumlah_bulan'           => $jumlahBulan,
+            'saldo_awal'             => $saldoAwal,
+            'total_mutasi_kredit'    => $totalKredit,
+            'total_mutasi_debit'     => $totalDebit,
+            'saldo_akhir'            => $saldoAkhir,
+            'selisih_saldo'          => $selisihSaldo,
+            'rata_rata_kredit'       => round($totalKredit / $jumlahBulan),
+            'rata_rata_debit'        => round($totalDebit / $jumlahBulan),
+            'pendapatan_diakui'      => $pendapatanDiakui,
+            'rata_pendapatan_diakui' => round($pendapatanDiakui / $jumlahBulan),
+            'bukan_pendapatan'       => $bukanPendapatan,
+            'perlu_verifikasi'       => $perluVerifikasi,
+            'jumlah_perlu_verifikasi'=> $countVerif,
+            'gaji_terdeteksi_total'  => $gajiTerdeteksi,
+            'gaji_terdeteksi_bulan'  => $payrollCount > 0 ? round($gajiTerdeteksi / $jumlahBulan) : 0,
+            'transaksi'              => $transaksiClean,
+        ];
     }
 
     /**
