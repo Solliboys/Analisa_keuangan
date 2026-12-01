@@ -668,10 +668,17 @@ class LaporanKeuanganPdf
 
         $asetLancarVal = (float)($nr['total_aset_lancar'] ?? 0);
         $utangLancarVal= (float)($nr['utang_usaha'] ?? 0) + (float)($nr['utang_bank_pendek'] ?? 0);
-        $cr            = ($utangLancarVal > 0) ? round(($asetLancarVal / $utangLancarVal) * 100, 1) : 0;
-
         $totLiabVal    = (float)($nr['total_liabilitas'] ?? 0);
         $totEkuitasVal = (float)($nr['total_ekuitas'] ?? 0);
+        if ($utangLancarVal > 0) {
+            $cr = round(($asetLancarVal / $utangLancarVal) * 100, 1);
+        } elseif ($totLiabVal > 0) {
+            $cr = round(($asetLancarVal / $totLiabVal) * 100, 1);
+        } elseif ($asetLancarVal > 0) {
+            $cr = 100.0;
+        } else {
+            $cr = 0.0;
+        }
         $der           = ($totEkuitasVal > 0) ? round($totLiabVal / $totEkuitasVal, 2) : 0;
 
         $cardW = 58;

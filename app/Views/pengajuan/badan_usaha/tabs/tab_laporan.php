@@ -1571,10 +1571,19 @@ function isiDataLaporanBU(data) {
     window._currentDetailBebanLain = Array.isArray(listBeban) ? listBeban : [];
 
     const totBebanDinamis = window._currentDetailBebanLain.reduce((acc, it) => acc + (parseFloat(it.nominal) || 0), 0);
-    const nominalBebanOpTampil = totBebanDinamis > 0 ? totBebanDinamis : (lr.beban_operasional || lr.beban_lainnya || 0);
+    const bebanGajiServer = parseFloat(lr.beban_gaji || 0);
+    const totalBebanOpServer = (lr.total_beban_op !== undefined && lr.total_beban_op !== null)
+        ? parseFloat(lr.total_beban_op)
+        : (totBebanDinamis > 0 ? (totBebanDinamis + bebanGajiServer) : (parseFloat(lr.beban_operasional || 0) + parseFloat(lr.beban_lainnya || 0) + bebanGajiServer));
+    const nominalBebanOpTampil = totalBebanOpServer;
     setT('bu_lr_beban_op', rpFmtParen(nominalBebanOpTampil));
 
-    renderDetailBarisLaporanBU('containerBebanLainLaporan', window._currentDetailBebanLain, {
+    const detailBebanRender = [...window._currentDetailBebanLain];
+    if (bebanGajiServer > 0 && !detailBebanRender.some(b => (b.nama || '').toLowerCase().includes('gaji'))) {
+        detailBebanRender.unshift({ nama: 'Beban Gaji Karyawan', nominal: bebanGajiServer });
+    }
+
+    renderDetailBarisLaporanBU('containerBebanLainLaporan', detailBebanRender, {
         borderBgClass: 'border-slate-400 bg-slate-50/70',
         fallbackNama: 'Pengeluaran Usaha',
         formatFn: rpFmtParen
@@ -1764,9 +1773,17 @@ function isiDataLaporanBU(data) {
 
     const asetLancarBU = parseFloat(nr.total_aset_lancar || 0);
     const utangLancarBU = parseFloat(nr.utang_usaha || 0) + parseFloat(nr.utang_bank_pendek || 0);
-    const crBU = utangLancarBU > 0 ? ((asetLancarBU / utangLancarBU) * 100).toFixed(1) : '0.0';
-
     const totalLiabBU = parseFloat(nr.total_liabilitas || 0);
+    let crBUVal = 0;
+    if (utangLancarBU > 0) {
+        crBUVal = (asetLancarBU / utangLancarBU) * 100;
+    } else if (totalLiabBU > 0) {
+        crBUVal = (asetLancarBU / totalLiabBU) * 100;
+    } else if (asetLancarBU > 0) {
+        crBUVal = 100.0;
+    }
+    const crBU = crBUVal.toFixed(1);
+
     const totalEkuitasBU = parseFloat(nr.total_ekuitas || 0);
     const derBU = totalEkuitasBU > 0 ? (totalLiabBU / totalEkuitasBU).toFixed(2) : '0.00';
 
@@ -1914,9 +1931,30 @@ function generateLaporanKeuangan(isSilent = false) {
         payload.append(csrfNameMeta?.content || 'csrf_test_name', csrfMeta.content);
     }
 
+    // Pastikan seluruh data dinamis Tab 9 tersinkron ke hidden input sebelum dikirim
+    if (Array.isArray(window.daftarPendapatan)) {
+        const elP = document.getElementById('detail_pendapatan_rk');
+        if (elP) elP.value = JSON.stringify(window.daftarPendapatan);
+    }
+    if (Array.isArray(window.daftarHpp)) {
+        const elH = document.getElementById('detail_hpp_rk');
+        if (elH) elH.value = JSON.stringify(window.daftarHpp);
+    }
+    if (Array.isArray(window.daftarBebanLain)) {
+        const elB = document.getElementById('detail_beban_lainnya_rk');
+        if (elB) elB.value = JSON.stringify(window.daftarBebanLain);
+    }
+    if (Array.isArray(window.daftarUtang)) {
+        const elU = document.getElementById('detail_utang_json');
+        if (elU) elU.value = JSON.stringify(window.daftarUtang);
+    }
+
     // Jalankan hitungLabaRugi terlebih dahulu agar semua nominal di form ter-update sinkron
     if (typeof hitungLabaRugi === 'function') {
         hitungLabaRugi();
+    }
+    if (!isSilent && typeof window.sinkronkanLaporanKeuangan === 'function') {
+        window.sinkronkanLaporanKeuangan();
     }
 
     // Ambil data dari Tahap 8/9 yang sedang ada di form
@@ -1992,13 +2030,15 @@ function generateLaporanKeuangan(isSilent = false) {
         payload.append('input_piutang_akhir', window.PIUTANG_ASET);
     }
 
-    // Ambil data neraca di collapsible Tahap 9 jika ada
+    // Ambil data neraca di collapsible Tahap 9 jika ada (jangan timpa field yang sudah diisi dari SLIK/Aset)
     ['neraca_awal_kas','input_piutang_akhir','input_persediaan_akhir','neraca_awal_piutang','neraca_awal_persediaan',
      'neraca_aset_tetap_bruto','neraca_akumulasi_penyusutan','input_capex','beban_depresiasi','neraca_awal_aset_tetap',
      'input_utang_usaha_akhir','neraca_utang_bank_lancar','neraca_utang_bank_panjang','input_pembayaran_pokok','neraca_awal_utang_usaha',
      'neraca_modal_disetor','neraca_awal_laba_ditahan','input_prive_dividen','input_beban_bunga','input_beban_pajak'].forEach(name => {
-        const el = document.querySelector('[name="' + name + '"]');
-        if (el && el.value) payload.append(name, el.value.replace(/\./g, '').replace(',', '.'));
+        if (!payload.has(name)) {
+            const el = document.querySelector('[name="' + name + '"]');
+            if (el && el.value) payload.append(name, el.value.replace(/\./g, '').replace(',', '.'));
+        }
     });
 
     // Ambil total saldo awal rekening koran langsung dari input Tahap 7 jika tersedia di form
@@ -2225,7 +2265,7 @@ function hitungDataLaporanDariDOM() {
     // Auto-balance jika belum ada input manual untuk Aset Tetap / Modal Disetor
     let finalAsetTetapNeto = asetTetapNeto;
     let finalTotalAset = totalAset;
-    if (totalLiabEkuitas > finalTotalAset && asetTetapBrutoInput === 0) {
+    if (totalLiabEkuitas > finalTotalAset && asetTetapBrutoInput === 0 && saldoAwalAsetTetap === 0 && pembelianAsetTetap === 0 && detailAsetDOM.length === 0) {
         const diff = totalLiabEkuitas - finalTotalAset;
         finalAsetTetapNeto += diff;
         finalTotalAset += diff;

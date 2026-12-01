@@ -265,12 +265,20 @@ echo "\xEF\xBB\xBF"; // UTF-8 BOM
     $lb   = (float)($lr['laba_bersih'] ?? 0);
     $npm  = ($pend > 0) ? round(($lb / $pend) * 100, 2) : 0;
 
-    $al   = (float)($nr['total_aset_lancar'] ?? 0);
-    $ul   = (float)($nr['utang_usaha'] ?? 1);
-    $cr   = ($ul > 0) ? round(($al / $ul) * 100, 1) : 0;
-
+    $al    = (float)($nr['total_aset_lancar'] ?? 0);
+    $ul    = (float)($nr['utang_usaha'] ?? 0) + (float)($nr['utang_bank_pendek'] ?? 0);
     $tLiab = (float)($nr['total_liabilitas'] ?? 0);
-    $tEk   = (float)($nr['total_ekuitas'] ?? 1);
+    if ($ul > 0) {
+        $cr = round(($al / $ul) * 100, 1);
+    } elseif ($tLiab > 0) {
+        $cr = round(($al / $tLiab) * 100, 1);
+    } elseif ($al > 0) {
+        $cr = 100.0;
+    } else {
+        $cr = 0.0;
+    }
+
+    $tEk   = (float)($nr['total_ekuitas'] ?? 0);
     $der   = ($tEk > 0) ? round($tLiab / $tEk, 2) : 0;
     ?>
     <table>

@@ -6726,6 +6726,8 @@ async function ubahKategoriDokumen(docId, kategoriBaru) {
 // =========================================================================
 let autoSaveTimer = null;
 let isAutoSaving = false;
+let isSavingInProgress = false;
+let pendingSaveAfterCurrent = false;
 
 let inFlightSavePromise = null;
 let isFinalSubmitting = false;
@@ -6974,13 +6976,17 @@ async function simpanForm(isComplete = false, showNotification = true, isManualD
 
         const slikSeqAtStart = window._slikMutationSeq || 0;
         let saveSucceededAndRedirecting = false;
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timeoutId = controller ? setTimeout(() => controller.abort(), 20000) : null;
 
         try {
             const res = await fetch(getBaseUrl() + '/pengajuan/simpan', {
                 method: 'POST',
                 headers: { 'X-Requested-With': 'XMLHttpRequest' },
-                body: formData
+                body: formData,
+                signal: controller ? controller.signal : undefined
             });
+            if (timeoutId) clearTimeout(timeoutId);
             const data = await res.json();
 
             if (data.status) {

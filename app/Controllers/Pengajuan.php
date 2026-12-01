@@ -5368,18 +5368,6 @@ class Pengajuan extends BaseController
             }
         }
 
-        // Cek tujuan pembiayaan di Tahap 1: Jika Investasi, otomatis diisi dari alokasi plafon pinjaman / nilai penambahan aset
-        $tujuanPembiayaan = $kredit['tujuan_pembiayaan'] ?? '';
-        $isInvestasi      = (stripos($tujuanPembiayaan, 'investasi') !== false);
-        if ($isInvestasi) {
-            if (empty($mergedInput['input_capex']) || (float)$mergedInput['input_capex'] <= 0) {
-                $plafonInvestasi = (float)($kredit['plafon_pengajuan'] ?? 0);
-                if ($plafonInvestasi > 0) {
-                    $mergedInput['input_capex'] = $plafonInvestasi;
-                }
-            }
-        }
-
         // Hapus penarikan uang pribadi / prive / dividen dan pajak usaha badan usaha
         $mergedInput['input_prive_dividen'] = 0;
         $mergedInput['prive_dividen']       = 0;
