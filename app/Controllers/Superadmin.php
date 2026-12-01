@@ -90,7 +90,13 @@ class Superadmin extends BaseController
         }
 
         $nomorAplikasi = $kredit['nomor_aplikasi'] ?? ('ID #' . $id);
-        $kreditModel->delete($id);
+        if (!$kreditModel->hapusDenganRelasi((int)$id)) {
+            $msg = 'Gagal menghapus berkas pengajuan beserta data SLIK terkait.';
+            if ($isAjax) {
+                return $this->response->setStatusCode(500)->setJSON(['status' => 'error', 'message' => $msg]);
+            }
+            return redirect()->to('/superadmin/simulasi')->with('error', $msg);
+        }
 
         // Catat Audit Trail Log
         LogAktivitasModel::catat(

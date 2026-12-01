@@ -2284,15 +2284,26 @@ function markSlikSubjectsDirty(dirty = true) {
 }
 window.markSlikSubjectsDirty = markSlikSubjectsDirty;
 
-function broadcastSlikSyncPing(kreditId) {
+function broadcastSlikSyncPing(kreditId, action = 'update') {
+    const payload = {
+        kredit_id: String(kreditId || ''),
+        action: action,
+        ts: Date.now(),
+        nonce: Math.random()
+    };
     try {
-        localStorage.setItem('otw_slik_sync_ping', JSON.stringify({
-            kredit_id: String(kreditId || ''),
-            ts: Date.now(),
-            nonce: Math.random()
-        }));
+        localStorage.setItem('otw_slik_sync_ping', JSON.stringify(payload));
     } catch (e) {
         // Abaikan jika storage diblokir browser
+    }
+    try {
+        if (typeof BroadcastChannel !== 'undefined') {
+            const ch = new BroadcastChannel('otw_slik_sync');
+            ch.postMessage(payload);
+            ch.close();
+        }
+    } catch (e) {
+        // Abaikan jika BroadcastChannel tidak tersedia
     }
 }
 window.broadcastSlikSyncPing = broadcastSlikSyncPing;
@@ -2756,20 +2767,49 @@ function flushPendingLiveSlikUpdate() {
 }
 window.flushPendingLiveSlikUpdate = flushPendingLiveSlikUpdate;
 
+let _liveSlikDeletedHandled = false;
+
 async function pollLiveStatusSlik(force = false, opts = {}) {
     const kid = parseInt(document.getElementById('kredit_id')?.value || window.KREDIT_ID_VAL || '0', 10);
-    if (!kid || kid <= 0 || _isPollingLiveSlik) return;
+    if (!kid || kid <= 0 || _isPollingLiveSlik || _liveSlikDeletedHandled) return;
     if (window._slikSubjectsDirty && !force) return;
 
     _isPollingLiveSlik = true;
     try {
-        const baseUrl = ((typeof getBaseUrl === 'function') ? getBaseUrl() : (window.BASE_URL || '')).replace(/\/+$/, '');
-        const qs = (!force && _lastLiveSlikHash) ? ('?v=' + encodeURIComponent(_lastLiveSlikHash)) : '';
+        const rawBase = ((typeof getBaseUrl === 'function') ? getBaseUrl() : (window.BASE_URL || '')).replace(/\/+$/, '');
+        let baseUrl = rawBase;
+        if (/^https?:\/\//i.test(rawBase)) {
+            try {
+                const parsedPath = new URL(rawBase).pathname.replace(/\/+$/, '');
+                baseUrl = window.location.origin + (parsedPath === '/' ? '' : parsedPath);
+            } catch (e) {}
+        } else if (window.location && window.location.origin) {
+            baseUrl = window.location.origin + rawBase;
+        }
+        const qs = (!force && _lastLiveSlikHash)
+            ? ('?v=' + encodeURIComponent(_lastLiveSlikHash) + '&_t=' + Date.now())
+            : ('?_t=' + Date.now());
         const res = await fetch(baseUrl + '/pengajuan/slik-live-status/' + kid + qs, {
             method: 'GET',
             headers: { 'X-Requested-With': 'XMLHttpRequest' },
             cache: 'no-store'
         });
+        if (res.status === 404) {
+            const errJson = await res.json().catch(() => null);
+            if (errJson && errJson.status === false && !_liveSlikDeletedHandled) {
+                _liveSlikDeletedHandled = true;
+                if (typeof Swal !== 'undefined') {
+                    await Swal.fire({
+                        icon: 'warning',
+                        title: 'Pengajuan Dihapus',
+                        text: 'Berkas pengajuan ini telah dihapus sehingga data SLIK ikut dihapus.',
+                        confirmButtonText: 'Kembali ke Dashboard'
+                    });
+                }
+                window.location.href = baseUrl + '/dashboard';
+            }
+            return;
+        }
         if (!res.ok) return;
         const payload = await res.json();
         if (!payload || !payload.status) return;
@@ -2815,18 +2855,32 @@ window.pollLiveStatusSlik = pollLiveStatusSlik;
         window.addEventListener('focus', function() {
             pollLiveStatusSlik(false, { suppressToast: false });
         });
+        const handleSyncPing = function(msg) {
+            if (!msg || typeof msg !== 'object') {
+                pollLiveStatusSlik(false, { suppressToast: false });
+                return;
+            }
+            const myKid = String(document.getElementById('kredit_id')?.value || window.KREDIT_ID_VAL || '');
+            if (!msg.kredit_id || !myKid || String(msg.kredit_id) === myKid) {
+                pollLiveStatusSlik(msg.action === 'delete', { suppressToast: false });
+            }
+        };
         window.addEventListener('storage', function(e) {
             if (!e || e.key !== 'otw_slik_sync_ping' || !e.newValue) return;
             try {
-                const msg = JSON.parse(e.newValue);
-                const myKid = String(document.getElementById('kredit_id')?.value || window.KREDIT_ID_VAL || '');
-                if (!msg.kredit_id || !myKid || String(msg.kredit_id) === myKid) {
-                    pollLiveStatusSlik(false, { suppressToast: false });
-                }
+                handleSyncPing(JSON.parse(e.newValue));
             } catch (errPing) {
                 pollLiveStatusSlik(false, { suppressToast: false });
             }
         });
+        try {
+            if (typeof BroadcastChannel !== 'undefined') {
+                const ch = new BroadcastChannel('otw_slik_sync');
+                ch.addEventListener('message', function(e) {
+                    handleSyncPing((e && e.data) || {});
+                });
+            }
+        } catch (errBc) {}
     };
 
     if (document.readyState === 'loading') {

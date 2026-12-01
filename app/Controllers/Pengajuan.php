@@ -2440,7 +2440,13 @@ class Pengajuan extends BaseController
         }
 
         $nomorAplikasi = $kredit['nomor_aplikasi'] ?? ('ID #' . $id);
-        $this->kreditModel->delete($id);
+        if (!$this->kreditModel->hapusDenganRelasi((int)$id)) {
+            $msg = 'Gagal menghapus berkas pengajuan beserta data SLIK terkait.';
+            if ($isAjax) {
+                return $this->response->setStatusCode(500)->setJSON(['status' => 'error', 'message' => $msg]);
+            }
+            return redirect()->back()->with('error', $msg);
+        }
 
         try {
             LogAktivitasModel::catat(
@@ -4211,6 +4217,9 @@ class Pengajuan extends BaseController
      */
     public function slikLiveStatus($kreditId = null)
     {
+        $this->response->setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+        $this->response->setHeader('Pragma', 'no-cache');
+
         $kid = (int)$kreditId;
         if ($kid <= 0) {
             $kid = (int)($this->request->getGet('kredit_id') ?? $this->request->getPost('kredit_id') ?? 0);

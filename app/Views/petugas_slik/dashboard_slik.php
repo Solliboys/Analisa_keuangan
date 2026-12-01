@@ -27,6 +27,7 @@
     <script src="<?= base_url('libs/sweetalert2/sweetalert2.all.min.js') ?>"></script>
     <link rel="stylesheet" href="<?= base_url('fonts/plus-jakarta-sans/plus-jakarta-sans.css') ?>">
     <link rel="stylesheet" href="<?= base_url('css/otw-portal.css?v=' . (@filemtime(FCPATH . 'css/otw-portal.css') ?: 1)) ?>">
+    <script src="<?= rtrim((string)(parse_url(base_url(), PHP_URL_PATH) ?: ''), '/') ?>/js/otw-slik-sync.js?v=<?= @filemtime(FCPATH . 'js/otw-slik-sync.js') ?: 1 ?>"></script>
     <style>
         html { color-scheme: light !important; }
         body { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif; -webkit-font-smoothing: antialiased; }
@@ -266,9 +267,9 @@
                 </div>
 
                 <div class="flex items-center gap-3 justify-between sm:justify-end">
-                    <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
-                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                        <span>Sinkron Otomatis</span>
+                    <span id="slikSyncStatusPill" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+                        <span id="slikSyncStatusDot" class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span id="slikSyncStatusText">Sinkron Otomatis</span>
                     </span>
                     <div class="text-xs text-slate-500">
                         Total <span id="countDisplay" class="font-semibold text-slate-900 tabular-nums"><?= count($daftar_pengajuan ?? []) ?></span> pengajuan
@@ -690,21 +691,49 @@
         // AUTO-UPDATE ANTREAN SLIK TANPA REFRESH HALAMAN
         // ============================================================
         (function initLiveAntreanSlik() {
-            const BASE_URL = '<?= rtrim(base_url(), '/') ?>';
+            const APP_BASE_PATH = '<?= rtrim((string)(parse_url(base_url(), PHP_URL_PATH) ?: ''), '/') ?>';
+            const BASE_URL = window.OtwSlikSync
+                ? window.OtwSlikSync.resolveBaseUrl(APP_BASE_PATH)
+                : (window.location.origin + APP_BASE_PATH);
             let lastAntreanHash = '';
+            let lastKnownCount = <?= (int)count($daftar_pengajuan ?? []) ?>;
             let isFetchingAntrean = false;
+            let pendingAntreanPoll = false;
+            let pendingForcePoll = false;
 
             function escHtml(v) {
-                return String(v === null || v === undefined ? '' : v)
-                    .replace(/&/g, '&amp;')
-                    .replace(/</g, '&lt;')
-                    .replace(/>/g, '&gt;')
-                    .replace(/"/g, '&quot;')
-                    .replace(/'/g, '&#039;');
+                return window.OtwSlikSync
+                    ? window.OtwSlikSync.escapeHtml(v)
+                    : String(v === null || v === undefined ? '' : v)
+                        .replace(/&/g, '&amp;')
+                        .replace(/</g, '&lt;')
+                        .replace(/>/g, '&gt;')
+                        .replace(/"/g, '&quot;')
+                        .replace(/'/g, '&#039;');
             }
 
             function fmtRp(num) {
                 return 'Rp ' + new Intl.NumberFormat('id-ID').format(Math.round(parseFloat(num || 0)));
+            }
+
+            function setSyncStatus(mode) {
+                const pill = document.getElementById('slikSyncStatusPill');
+                const dot = document.getElementById('slikSyncStatusDot');
+                const text = document.getElementById('slikSyncStatusText');
+                if (!pill || !dot || !text) return;
+
+                if (mode === 'auth_error') {
+                    pill.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap cursor-pointer';
+                    dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-500';
+                    text.textContent = 'Sesi berubah — Muat ulang';
+                    pill.onclick = function() { window.location.reload(); };
+                    return;
+                }
+
+                pill.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap';
+                dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse';
+                text.textContent = 'Sinkron Otomatis';
+                pill.onclick = null;
             }
 
             function renderAntreanLive(stats, items) {
@@ -786,16 +815,28 @@
             }
 
             async function pollAntreanLive(force = false, silent = false) {
-                if (isFetchingAntrean) return;
+                if (isFetchingAntrean) {
+                    pendingAntreanPoll = true;
+                    if (force) pendingForcePoll = true;
+                    return;
+                }
                 isFetchingAntrean = true;
                 try {
-                    const url = BASE_URL + '/slik/antrean-live' + (!force && lastAntreanHash ? ('?v=' + encodeURIComponent(lastAntreanHash)) : '');
+                    const params = new URLSearchParams();
+                    if (!force && lastAntreanHash) params.set('v', lastAntreanHash);
+                    params.set('_t', String(Date.now()));
+                    const url = BASE_URL + '/slik/antrean-live?' + params.toString();
                     const res = await fetch(url, {
                         method: 'GET',
                         headers: { 'X-Requested-With': 'XMLHttpRequest' },
                         cache: 'no-store'
                     });
+                    if (res.status === 401 || res.status === 403) {
+                        setSyncStatus('auth_error');
+                        return;
+                    }
                     if (!res.ok) return;
+                    setSyncStatus('live');
                     const payload = await res.json();
                     if (!payload || !payload.status) return;
 
@@ -805,15 +846,21 @@
                     }
 
                     const wasInitialized = (lastAntreanHash !== '');
+                    const prevCount = lastKnownCount;
+                    const newItems = Array.isArray(payload.items) ? payload.items : [];
                     lastAntreanHash = payload.version_hash || '';
-                    renderAntreanLive(payload.stats || {}, payload.items || []);
+                    lastKnownCount = newItems.length;
+                    renderAntreanLive(payload.stats || {}, newItems);
 
                     if (wasInitialized && !silent && typeof Swal !== 'undefined') {
+                        const msg = newItems.length < prevCount
+                            ? 'Pengajuan dihapus — antrean SLIK diperbarui'
+                            : 'Antrean SLIK diperbarui otomatis';
                         Swal.fire({
                             toast: true,
                             position: 'top-end',
                             icon: 'info',
-                            title: 'Antrean SLIK diperbarui otomatis',
+                            title: msg,
                             showConfirmButton: false,
                             timer: 2000
                         });
@@ -822,6 +869,12 @@
                     // Abaikan gangguan sementara saat polling background
                 } finally {
                     isFetchingAntrean = false;
+                    if (pendingAntreanPoll) {
+                        const nextForce = pendingForcePoll;
+                        pendingAntreanPoll = false;
+                        pendingForcePoll = false;
+                        pollAntreanLive(nextForce, false);
+                    }
                 }
             }
 
@@ -835,11 +888,17 @@
                 if (document.visibilityState === 'visible') pollAntreanLive(false, false);
             });
             window.addEventListener('focus', function() { pollAntreanLive(false, false); });
-            window.addEventListener('storage', function(e) {
-                if (e && e.key === 'otw_slik_sync_ping') {
-                    pollAntreanLive(false, false);
-                }
-            });
+            if (window.OtwSlikSync) {
+                window.OtwSlikSync.subscribePing(function() {
+                    pollAntreanLive(true, false);
+                });
+            } else {
+                window.addEventListener('storage', function(e) {
+                    if (e && e.key === 'otw_slik_sync_ping') {
+                        pollAntreanLive(true, false);
+                    }
+                });
+            }
         })();
     </script>
 </body>

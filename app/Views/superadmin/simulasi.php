@@ -18,6 +18,7 @@
     </style>
     <link rel="shortcut icon" type="image/png" href="<?= base_url('img/logo-oap.png?v=2') ?>">
     <link rel="stylesheet" href="<?= base_url('css/otw-portal.css?v=' . (@filemtime(FCPATH . 'css/otw-portal.css') ?: 1)) ?>">
+    <script src="<?= rtrim((string)(parse_url(base_url(), PHP_URL_PATH) ?: ''), '/') ?>/js/otw-slik-sync.js?v=<?= @filemtime(FCPATH . 'js/otw-slik-sync.js') ?: 1 ?>"></script>
 </head>
 <body class="bg-slate-50 text-slate-800 antialiased min-h-screen">
 
@@ -797,50 +798,18 @@
         }
 
         function hapusSimulasi(id, nomor) {
-            Swal.fire({
-                title: 'Hapus Berkas Pengajuan?',
-                html: `Apakah Anda yakin ingin menghapus berkas nomor <b>${nomor}</b>?<br><small class="text-slate-400">Data yang dihapus tidak dapat dipulihkan kembali.</small>`,
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#e11d48',
-                cancelButtonColor: '#64748b',
-                confirmButtonText: 'Ya, Hapus Sekarang',
-                cancelButtonText: 'Batal'
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    fetch(`<?= base_url('superadmin/hapus-simulasi') ?>/${id}`, {
-                        method: 'POST',
-                        headers: {
-                            'X-Requested-With': 'XMLHttpRequest'
-                        }
-                    })
-                    .then(response => response.json())
-                    .then(data => {
-                        if (data.status === 'success') {
-                            const tr = document.getElementById(`row-kredit-${id}`);
-                            if (tr) {
-                                tr.style.transition = 'all 0.3s ease';
-                                tr.style.opacity = '0';
-                                tr.style.transform = 'scale(0.95)';
-                                setTimeout(() => {
-                                    tr.remove();
-                                    updateRowCount();
-                                }, 300);
-                            }
-                            Swal.fire({
-                                icon: 'success',
-                                title: 'Berhasil Dihapus',
-                                text: data.message,
-                                timer: 2000,
-                                showConfirmButton: false
-                            });
-                        } else {
-                            Swal.fire('Gagal!', data.message || 'Terjadi kesalahan saat menghapus data.', 'error');
-                        }
-                    })
-                    .catch(() => {
-                        Swal.fire('Error!', 'Gagal menghubungi server atau sesi telah berakhir.', 'error');
-                    });
+            const tr = document.getElementById(`row-kredit-${id}`);
+            window.OtwSlikSync.confirmDeletePengajuan({
+                id: id,
+                nomor: nomor,
+                basePath: '<?= rtrim((string)(parse_url(base_url(), PHP_URL_PATH) ?: ''), '/') ?>',
+                endpointPath: '/superadmin/hapus-simulasi/' + id,
+                trElement: tr,
+                onSuccess: function () {
+                    if (tr) {
+                        tr.remove();
+                    }
+                    updateRowCount();
                 }
             });
         }

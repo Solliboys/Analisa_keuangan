@@ -13,6 +13,7 @@
     </style>
     <link rel="shortcut icon" type="image/png" href="<?= base_url('img/logo-oap.png?v=2') ?>">
     <link rel="stylesheet" href="<?= base_url('css/otw-portal.css?v=' . (@filemtime(FCPATH . 'css/otw-portal.css') ?: 1)) ?>">
+    <script src="<?= rtrim((string)(parse_url(base_url(), PHP_URL_PATH) ?: ''), '/') ?>/js/otw-slik-sync.js?v=<?= @filemtime(FCPATH . 'js/otw-slik-sync.js') ?: 1 ?>"></script>
 </head>
 <body class="bg-slate-100 text-slate-800 antialiased min-h-screen flex flex-col">
 
@@ -1041,71 +1042,30 @@
                 tutupModalSuratKeputusanPengusul();
             }
         });
-                menu.classList.add('hidden');
-            }
-
-            const mAi = document.getElementById('modalHasilAI');
-            if (mAi && e.target === mAi) {
-                tutupModalHasilAI();
-            }
-            const mRev = document.getElementById('modalHasilReview');
-            if (mRev && e.target === mRev) {
-                tutupModalHasilReview();
-            }
-        });
 
         function hapusPengajuan(id, nomor) {
-            Swal.fire({
-                title: 'Hapus Berkas Pengajuan?',
-                html: `Apakah Anda yakin ingin menghapus berkas nomor <b>${nomor}</b>?<br><small class="text-slate-400">Data yang dihapus tidak dapat dipulihkan kembali.</small>`,
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#e11d48',
-                cancelButtonColor: '#64748b',
-                confirmButtonText: 'Ya, Hapus Sekarang',
-                cancelButtonText: 'Batal'
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    const tr = document.getElementById(`row-kredit-${id}`);
-                    if (tr) tr.style.opacity = '0.5';
-
-                    fetch(`<?= base_url('pengajuan/hapus') ?>/${id}`, {
-                        method: 'POST',
-                        headers: {
-                            'X-Requested-With': 'XMLHttpRequest'
-                        }
-                    })
-                    .then(response => response.json())
-                    .then(data => {
-                        if (data.status === 'success') {
-                            if (tr) {
-                                tr.style.transition = 'all 0.3s ease';
-                                tr.style.opacity = '0';
-                                tr.style.transform = 'scale(0.95)';
-                                setTimeout(() => {
-                                    tr.remove();
-                                    const tbody = document.querySelector('#tabelPengajuan tbody') || document.querySelector('table tbody');
-                                    if (tbody && tbody.querySelectorAll('tr[id^="row-kredit-"]').length === 0) {
-                                        tbody.innerHTML = `<tr><td colspan="8" class="text-center py-12 text-slate-400"><p class="font-medium text-slate-600">Belum ada pengajuan kredit yang diinput.</p></td></tr>`;
-                                    }
-                                }, 300);
-                            }
-                            Swal.fire({
-                                title: 'Berhasil Dihapus',
-                                text: data.message,
-                                icon: 'success',
-                                timer: 1500,
-                                showConfirmButton: false
-                            });
-                        } else {
-                            if (tr) tr.style.opacity = '1';
-                            Swal.fire('Gagal!', data.message || 'Terjadi kesalahan saat menghapus.', 'error');
-                        }
-                    })
-                    .catch(err => {
-                        if (tr) tr.style.opacity = '1';
-                        Swal.fire('Error!', 'Koneksi terputus atau terjadi kesalahan.', 'error');
-                    });
+            const tr = document.getElementById(`row-kredit-${id}`);
+            window.OtwSlikSync.confirmDeletePengajuan({
+                id: id,
+                nomor: nomor,
+                basePath: '<?= rtrim((string)(parse_url(base_url(), PHP_URL_PATH) ?: ''), '/') ?>',
+                endpointPath: '/pengajuan/hapus/' + id,
+                trElement: tr,
+                onSuccess: function () {
+                    const idx = Array.isArray(pengajuanDataStore)
+                        ? pengajuanDataStore.findIndex(x => String(x.kredit_id) === String(id))
+                        : -1;
+                    if (idx !== -1) {
+                        pengajuanDataStore.splice(idx, 1);
+                    }
+                    if (tr) {
+                        tr.remove();
+                    }
+                    filterTabelPengajuan();
+                    const tbody = document.querySelector('#tabelPengajuan tbody') || document.querySelector('table tbody');
+                    if (tbody && tbody.querySelectorAll('tr[id^="row-kredit-"]').length === 0) {
+                        tbody.innerHTML = `<tr><td colspan="9" class="text-center py-12 text-slate-400"><p class="font-medium text-slate-600">Belum ada pengajuan kredit yang diinput.</p></td></tr>`;
+                    }
                 }
             });
         }

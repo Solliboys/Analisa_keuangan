@@ -78,4 +78,45 @@ class KreditModel extends Model
     protected $createdField  = 'created_at';
     protected $updatedField  = 'updated_at';
     protected $deletedField  = 'deleted_at';
+
+    /**
+     * Soft-delete pengajuan kredit beserta seluruh relasi SLIK, agunan, dan komite
+     * dalam satu transaksi agar data terkait tidak tertinggal aktif saat dihapus.
+     */
+    public function hapusDenganRelasi(int $kreditId): bool
+    {
+        if ($kreditId <= 0) {
+            return false;
+        }
+
+        $this->db->transBegin();
+        try {
+            $childModels = [
+                SlikModel::class,
+                AgunanModel::class,
+                KomiteModel::class,
+            ];
+
+            foreach ($childModels as $modelClass) {
+                $child = new $modelClass($this->db);
+                if ($this->db->tableExists($child->getTable())) {
+                    $child->where('kredit_id', $kreditId)->delete();
+                }
+            }
+
+            $this->delete($kreditId);
+
+            if ($this->db->transStatus() === false) {
+                $this->db->transRollback();
+                return false;
+            }
+
+            $this->db->transCommit();
+            return true;
+        } catch (\Throwable $e) {
+            $this->db->transRollback();
+            log_message('error', 'KreditModel::hapusDenganRelasi error: ' . $e->getMessage());
+            return false;
+        }
+    }
 }

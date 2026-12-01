@@ -21,6 +21,7 @@
     <link rel="stylesheet" href="<?= base_url('libs/sweetalert2/sweetalert2.min.css') ?>">
     <script src="<?= base_url('libs/sweetalert2/sweetalert2.all.min.js') ?>"></script>
     <link rel="stylesheet" href="<?= base_url('fonts/plus-jakarta-sans/plus-jakarta-sans.css') ?>">
+    <script src="<?= rtrim((string)(parse_url(base_url(), PHP_URL_PATH) ?: ''), '/') ?>/js/otw-slik-sync.js?v=<?= @filemtime(FCPATH . 'js/otw-slik-sync.js') ?: 1 ?>"></script>
     <style>
         html { color-scheme: light; }
         body { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif; -webkit-font-smoothing: antialiased; }
@@ -163,7 +164,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                     </div>
                 </div>
-                <div class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2"><?= number_format($total_pengajuan) ?></div>
+                <div id="pengusulStatTotal" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2"><?= number_format($total_pengajuan) ?></div>
                 <div class="text-xs text-slate-400 mt-1 flex items-center gap-1.5">
                     <span class="w-1.5 h-1.5 rounded-full bg-slate-300"></span>
                     <span>Total berkas diinput</span>
@@ -178,7 +179,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                     </div>
                 </div>
-                <div class="text-xl sm:text-2xl font-extrabold text-blue-700 mt-2 truncate">Rp <?= number_format($total_plafon, 0, ',', '.') ?></div>
+                <div id="pengusulStatPlafon" class="text-xl sm:text-2xl font-extrabold text-blue-700 mt-2 truncate">Rp <?= number_format($total_plafon, 0, ',', '.') ?></div>
                 <div class="text-xs text-blue-600/80 font-medium mt-1 flex items-center gap-1.5">
                     <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
                     <span>Akumulasi nilai permohonan</span>
@@ -196,7 +197,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
                     </div>
                 </div>
-                <div class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2"><?= number_format($total_draft) ?></div>
+                <div id="pengusulStatDraft" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2"><?= number_format($total_draft) ?></div>
                 <div class="mt-1">
                     <span class="text-xs text-amber-700 font-semibold bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/60 inline-flex items-center gap-1">Perlu dilengkapi</span>
                 </div>
@@ -213,7 +214,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                     </div>
                 </div>
-                <div class="text-2xl sm:text-3xl font-extrabold text-emerald-700 mt-2"><?= number_format($total_disetujui) ?></div>
+                <div id="pengusulStatDisetujui" class="text-2xl sm:text-3xl font-extrabold text-emerald-700 mt-2"><?= number_format($total_disetujui) ?></div>
                 <div class="mt-1">
                     <span class="text-xs text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60 inline-flex items-center gap-1">Siap akad &amp; pencairan</span>
                 </div>
@@ -1112,53 +1113,74 @@
             if (m) m.classList.add('hidden');
         }
 
-        function hapusPengajuan(id, nomor) {
-            Swal.fire({
-                title: 'Hapus Berkas Pengajuan?',
-                html: `Apakah Anda yakin ingin menghapus berkas nomor <b>${nomor}</b>?<br><small class="text-slate-400">Data yang dihapus tidak dapat dipulihkan kembali.</small>`,
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#e11d48',
-                cancelButtonColor: '#64748b',
-                confirmButtonText: 'Ya, Hapus Sekarang',
-                cancelButtonText: 'Batal'
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    const tr = document.getElementById(`row-kredit-${id}`);
-                    const card = document.getElementById(`card-kredit-${id}`);
-                    if (tr) tr.style.opacity = '0.5';
-                    if (card) card.style.opacity = '0.5';
+        function perbaruiRingkasanDashboardPengusul() {
+            const list = Array.isArray(pengajuanDataStore) ? pengajuanDataStore : [];
+            let totalPlafon = 0;
+            let totalDraft = 0;
+            let totalDisetujui = 0;
 
-                    fetch(`<?= base_url('pengajuan/hapus') ?>/${id}`, {
-                        method: 'POST',
-                        headers: {
-                            'X-Requested-With': 'XMLHttpRequest'
-                        }
-                    })
-                    .then(response => response.json())
-                    .then(data => {
-                        if (data.status === 'success') {
-                            if (tr) tr.remove();
-                            if (card) card.remove();
-                            renderPagination();
-                            Swal.fire({
-                                title: 'Berhasil Dihapus',
-                                text: data.message,
-                                icon: 'success',
-                                timer: 1500,
-                                showConfirmButton: false
-                            });
-                        } else {
-                            if (tr) tr.style.opacity = '1';
-                            if (card) card.style.opacity = '1';
-                            Swal.fire('Gagal!', data.message || 'Terjadi kesalahan saat menghapus.', 'error');
-                        }
-                    })
-                    .catch(err => {
-                        if (tr) tr.style.opacity = '1';
-                        if (card) card.style.opacity = '1';
-                        Swal.fire('Error!', 'Koneksi terputus atau terjadi kesalahan.', 'error');
-                    });
+            list.forEach(function (item) {
+                totalPlafon += parseFloat(item.plafon_pengajuan || 0) || 0;
+                const st = String(item.status_pengajuan || item.status_komite || 'Draft').trim().toLowerCase();
+                if (st.includes('bersyarat') || st === 'disetujui' || st.includes('setuju')) {
+                    totalDisetujui++;
+                } else if (
+                    !st.includes('tolak') &&
+                    !st.includes('revisi') &&
+                    !st.includes('ceo') &&
+                    !st.includes('direk') &&
+                    !st.includes('menunggu keputusan') &&
+                    st !== 'diajukan' &&
+                    !st.includes('tinjau') &&
+                    !st.includes('menunggu review') &&
+                    st !== 'pending'
+                ) {
+                    totalDraft++;
+                }
+            });
+
+            const fmt = new Intl.NumberFormat('id-ID');
+            const elTotal = document.getElementById('pengusulStatTotal');
+            const elPlafon = document.getElementById('pengusulStatPlafon');
+            const elDraft = document.getElementById('pengusulStatDraft');
+            const elSetuju = document.getElementById('pengusulStatDisetujui');
+            if (elTotal) elTotal.textContent = fmt.format(list.length);
+            if (elPlafon) elPlafon.textContent = 'Rp ' + fmt.format(Math.round(totalPlafon));
+            if (elDraft) elDraft.textContent = fmt.format(totalDraft);
+            if (elSetuju) elSetuju.textContent = fmt.format(totalDisetujui);
+        }
+
+        function hapusPengajuan(id, nomor) {
+            const tr = document.getElementById(`row-kredit-${id}`);
+            const card = document.getElementById(`card-kredit-${id}`);
+            window.OtwSlikSync.confirmDeletePengajuan({
+                id: id,
+                nomor: nomor,
+                basePath: '<?= rtrim((string)(parse_url(base_url(), PHP_URL_PATH) ?: ''), '/') ?>',
+                endpointPath: '/pengajuan/hapus/' + id,
+                trElement: tr,
+                cardElement: card,
+                onSuccess: function () {
+                    const idx = Array.isArray(pengajuanDataStore)
+                        ? pengajuanDataStore.findIndex(x => String(x.kredit_id) === String(id))
+                        : -1;
+                    if (idx !== -1) {
+                        pengajuanDataStore.splice(idx, 1);
+                    }
+                    if (tr) tr.remove();
+                    if (card) card.remove();
+
+                    const tbody = document.querySelector('#tabelPengajuan tbody');
+                    if (tbody && tbody.querySelectorAll('tr[id^="row-kredit-"]').length === 0) {
+                        tbody.innerHTML = `<tr id="emptyTableRow"><td colspan="9" class="text-center py-12 text-slate-400"><p class="font-semibold text-slate-700 text-xs">Belum ada berkas pengajuan kredit.</p><p class="text-[11px] text-slate-400 mt-1">Klik tombol "Tambah Pengajuan" di atas untuk mulai menginput berkas.</p></td></tr>`;
+                    }
+                    const mobileBox = document.getElementById('mobileCardsContainer');
+                    if (mobileBox && mobileBox.querySelectorAll('div[id^="card-kredit-"]').length === 0) {
+                        mobileBox.innerHTML = `<div class="p-6 text-center text-slate-400" id="mobileEmptyState"><p class="font-semibold text-slate-700 text-xs">Belum ada berkas pengajuan kredit.</p><p class="text-[11px] text-slate-400 mt-1">Klik tombol "Tambah Pengajuan" di atas untuk mulai menginput berkas.</p></div>`;
+                    }
+
+                    perbaruiRingkasanDashboardPengusul();
+                    renderPagination();
                 }
             });
         }

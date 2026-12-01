@@ -615,6 +615,9 @@ class Slik extends BaseController
      */
     public function antreanLive()
     {
+        $this->response->setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+        $this->response->setHeader('Pragma', 'no-cache');
+
         if (!session()->get('logged_in')) {
             return $this->response->setStatusCode(401)->setJSON(['status' => false, 'message' => 'Unauthorized']);
         }
