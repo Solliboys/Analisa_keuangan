@@ -4852,6 +4852,11 @@ function initDaftarUtang() {
 window.initDaftarUtang = initDaftarUtang;
 
 function renderListUtang() {
+    if (Array.isArray(window.daftarUtang) && window.daftarUtang !== daftarUtang) {
+        daftarUtang = window.daftarUtang;
+    }
+    window.daftarUtang = daftarUtang;
+
     const container = document.getElementById('containerUtangDinamis');
     if (!container) return;
 
@@ -6283,6 +6288,15 @@ async function simpanForm(isComplete = false, showNotification = true, isManualD
                 }
 
                 sessionStorage.setItem('active_pengajuan_tab_' + data.kredit_id, currentTab);
+            }
+            const slikDirtyInp = document.getElementById('slik_subjects_dirty');
+            if (slikDirtyInp) slikDirtyInp.value = '0';
+            window._slikSubjectsDirty = false;
+            if (typeof window.broadcastSlikSyncPing === 'function') {
+                window.broadcastSlikSyncPing(data.kredit_id || document.getElementById('kredit_id')?.value || '');
+            }
+            if (typeof window.pollLiveStatusSlik === 'function') {
+                window.pollLiveStatusSlik(true, { suppressToast: true });
             }
             if (ind) ind.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span> Otomatis tersimpan';
 

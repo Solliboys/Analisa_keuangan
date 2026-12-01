@@ -83,12 +83,34 @@ foreach ($daftarPermohonanSlik as &$normRow) {
     $nextSlikIdx++;
 }
 unset($normRow);
+$buildPengusulSlikStreamUrl = static function (?string $relPath) use ($kreditIdVal): string {
+    $p = trim((string)$relPath);
+    if ($p === '') return '';
+    if (preg_match('#^(https?://|blob:)#i', $p)) return $p;
+    $qs = http_build_query(array_filter([
+        'file'      => ltrim($p, '/'),
+        'kredit_id' => ((int)$kreditIdVal > 0) ? (int)$kreditIdVal : null,
+    ], static fn($v) => $v !== null));
+    return base_url('pengajuan/stream-berkas?' . $qs);
+};
 foreach ($daftarPermohonanSlik as $rowSlik) {
     $rIdx = $rowSlik['index'];
+    $idDoc = $rowSlik['file_identitas'] ?? null;
+    if (is_array($idDoc) && !empty($idDoc['path'])) {
+        $idDoc['url'] = $buildPengusulSlikStreamUrl($idDoc['path']);
+    } elseif (is_string($idDoc) && $idDoc !== '') {
+        $idDoc = ['name' => basename($idDoc), 'path' => $idDoc, 'url' => $buildPengusulSlikStreamUrl($idDoc), 'size' => ''];
+    }
+    $permDoc = $rowSlik['file_permohonan'] ?? null;
+    if (is_array($permDoc) && !empty($permDoc['path'])) {
+        $permDoc['url'] = $buildPengusulSlikStreamUrl($permDoc['path']);
+    } elseif (is_string($permDoc) && $permDoc !== '') {
+        $permDoc = ['name' => basename($permDoc), 'path' => $permDoc, 'url' => $buildPengusulSlikStreamUrl($permDoc), 'size' => ''];
+    }
     $daftarPermohonanSlikDocs[$rIdx] = [
         'nama' => $rowSlik['nama'] ?? '',
-        'identitas' => $rowSlik['file_identitas'] ?? null,
-        'permohonan' => $rowSlik['file_permohonan'] ?? null
+        'identitas' => $idDoc,
+        'permohonan' => $permDoc
     ];
 }
 
@@ -175,9 +197,27 @@ $isPetugasSlikRole = (strpos(strtolower(session()->get('jabatan') ?? ''), 'slik'
 $petugasSlikAktif = (int)($pengaturan_sistem['petugas_slik_aktif'] ?? (($pengaturan_sistem['ijin_pengusul_isi_slik'] ?? 1) == 0 ? 1 : 0));
 $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
 ?>
+<style>
+    .slik-aksi-group,
+    .slik-dok-group {
+        display: inline-flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: center;
+        gap: 0.375rem !important;
+        white-space: nowrap !important;
+    }
+    .slik-aksi-group > *,
+    .slik-dok-group > * {
+        flex-shrink: 0 !important;
+        white-space: nowrap !important;
+    }
+</style>
 <div id="tab-6" class="tab-panel bg-white rounded-lg border border-slate-200 p-4 sm:p-7">
     <!-- Hidden sync inputs for form submission -->
     <input type="hidden" name="daftar_permohonan_slik" id="hidden_daftar_permohonan_slik" value="<?= esc(json_encode($daftarPermohonanSlik)) ?>">
+    <input type="hidden" name="slik_subjects_dirty" id="slik_subjects_dirty" value="0">
     <input type="hidden" name="status_slik" id="hidden_status_slik" value="<?= esc($statusSlikVal) ?>">
     <input type="hidden" name="hasil_slik" id="hidden_hasil_slik" value="<?= esc($hasilSlikVal) ?>">
     <input type="hidden" name="ringkasan_slik" id="ringkasan_slik" value="<?= esc($ringkasanSlikVal) ?>">
@@ -192,17 +232,23 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
                 <?= (!empty($view_folder) && $view_folder === 'badan_usaha') ? '5' : '6' ?>
             </div>
             <div class="min-w-0">
-                <h3 class="text-xs sm:text-sm font-bold text-slate-900 tracking-wide uppercase leading-snug">Informasi Debitur (SLIK OJK / iDeb)</h3>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="text-xs sm:text-sm font-bold text-slate-900 tracking-wide uppercase leading-snug">Informasi Debitur (SLIK OJK / iDeb)</h3>
+                    <span id="slikLiveIndicator" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap shrink-0">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span>Sinkron Otomatis</span>
+                    </span>
+                </div>
                 <p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed">Pemeriksaan dan hasil verifikasi data fasilitas kredit nasabah dari SLIK OJK.</p>
             </div>
         </div>
         <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
-            <button type="button" onclick="bukaModalTambahPermohonanSlik()" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap" title="Tambah permohonan SLIK untuk pasangan, penjamin, atau pengurus">
+            <button type="button" onclick="bukaModalTambahPermohonanSlik()" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-8 px-3.5 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0" title="Tambah permohonan SLIK untuk pasangan, penjamin, atau pengurus">
                 <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4v16m8-8H4"></path></svg>
                 <span>Tambah SLIK</span>
             </button>
             <?php if ($canEditSlik): ?>
-                <button type="button" onclick="exportTxtPermohonanSlik()" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap" title="Export Berkas TXT Permohonan SLIK OJK (Otomatis dari data terpilih)">
+                <button type="button" onclick="exportTxtPermohonanSlik()" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-8 px-3.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0" title="Export Berkas TXT Permohonan SLIK OJK (Otomatis dari data terpilih)">
                     <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
                     <span>Export TXT</span>
                 </button>
@@ -212,30 +258,54 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
 
     <!-- Alert Status Alur Petugas SLIK vs Pengusul -->
     <?php if ($petugasSlikAktif === 1 && !$isPetugasSlikRole): ?>
-        <div class="mb-5 p-3.5 sm:p-4 rounded-lg bg-amber-50/90 border border-amber-200 text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3" id="bannerAlurPetugasSlik">
+        <?php
+            $isBannerTerbit = (strtolower($statusSlikVal) === 'terbit' || strtolower($statusSlikVal) === 'telah terbit');
+            $isBannerMenunggu = ($statusSlikVal === 'Menunggu Pengecekan');
+            $bannerClasses = $isBannerTerbit
+                ? 'mb-5 p-3.5 sm:p-4 rounded-lg bg-emerald-50/90 border border-emerald-200 text-emerald-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3'
+                : 'mb-5 p-3.5 sm:p-4 rounded-lg bg-amber-50/90 border border-amber-200 text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3';
+            $bannerIconClasses = $isBannerTerbit
+                ? 'w-8 h-8 rounded-md bg-emerald-100 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0'
+                : 'w-8 h-8 rounded-md bg-amber-100 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0';
+            $badgeBannerClasses = $isBannerTerbit
+                ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                : ($isBannerMenunggu ? 'bg-blue-100 text-blue-800' : 'bg-amber-200/80 text-amber-900');
+            $badgeBannerLabel = $isBannerTerbit
+                ? 'SLIK Terbit'
+                : ($isBannerMenunggu ? 'Antrean Petugas SLIK' : 'Petugas SLIK Aktif (Upload Hasil Terkunci)');
+            $descBannerClasses = $isBannerTerbit ? 'text-[11px] text-emerald-800 mt-1 leading-relaxed' : 'text-[11px] text-amber-800 mt-1 leading-relaxed';
+        ?>
+        <div class="<?= $bannerClasses ?>" id="bannerAlurPetugasSlik">
             <div class="flex items-start gap-3 min-w-0">
-                <div class="w-8 h-8 rounded-md bg-amber-100 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                <div class="<?= $bannerIconClasses ?>" id="iconBannerPetugasSlik">
+                    <?php if ($isBannerTerbit): ?>
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M5 13l4 4L19 7"></path></svg>
+                    <?php else: ?>
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                    <?php endif; ?>
                 </div>
                 <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-1.5">
-                        <h4 class="font-bold text-xs uppercase tracking-wide text-amber-900">Alur Verifikasi: Petugas SLIK OJK Aktif</h4>
-                        <span id="badgeAlertSlik" class="text-[10px] font-semibold px-2 py-0.5 rounded whitespace-nowrap shrink-0 <?= ($statusSlikVal === 'Menunggu Pengecekan') ? 'bg-blue-100 text-blue-800' : 'bg-amber-200/80 text-amber-900' ?>">
-                            <?= ($statusSlikVal === 'Menunggu Pengecekan') ? 'Antrean Petugas SLIK' : 'Petugas SLIK Aktif (Upload Hasil Terkunci)' ?>
+                        <h4 class="font-bold text-xs uppercase tracking-wide <?= $isBannerTerbit ? 'text-emerald-900' : 'text-amber-900' ?>" id="titleBannerPetugasSlik">Alur Verifikasi: Petugas SLIK OJK Aktif</h4>
+                        <span id="badgeAlertSlik" class="text-[10px] font-semibold px-2 py-0.5 rounded whitespace-nowrap shrink-0 <?= $badgeBannerClasses ?>">
+                            <?= esc($badgeBannerLabel) ?>
                         </span>
                     </div>
-                    <p id="deskripsiAlertSlik" class="text-[11px] text-amber-800 mt-1 leading-relaxed">
-                        <?= ($statusSlikVal === 'Menunggu Pengecekan')
-                            ? 'Permohonan SLIK debitur telah berhasil dikirimkan ke <strong>Petugas Verifikator SLIK OJK</strong>. Penguploadan hasil PDF/TXT dilakukan langsung oleh Petugas SLIK.'
-                            : 'Pemeriksaan dan penguploadan hasil SLIK ditangani oleh <strong>Petugas SLIK OJK</strong>. Silakan periksa data permohonan di bawah lalu klik <strong>Ajukan ke Petugas SLIK</strong>.'
-                        ?>
+                    <p id="deskripsiAlertSlik" class="<?= $descBannerClasses ?>">
+                        <?php if ($isBannerTerbit): ?>
+                            Hasil verifikasi SLIK telah diterbitkan oleh <strong>Petugas SLIK OJK</strong> (<strong><?= esc($hasilSlikVal) ?></strong>). Anda dapat melihat ringkasan fasilitas dan PDF hasil pada tabel di bawah.
+                        <?php elseif ($isBannerMenunggu): ?>
+                            Permohonan SLIK debitur telah berhasil dikirimkan ke <strong>Petugas Verifikator SLIK OJK</strong>. Penguploadan hasil PDF/TXT dilakukan langsung oleh Petugas SLIK.
+                        <?php else: ?>
+                            Pemeriksaan dan penguploadan hasil SLIK ditangani oleh <strong>Petugas SLIK OJK</strong>. Silakan periksa data permohonan di bawah lalu klik <strong>Ajukan ke Petugas SLIK</strong>.
+                        <?php endif; ?>
                     </p>
                 </div>
             </div>
             <div class="shrink-0 flex items-center gap-2">
-                <button type="button" onclick="konfirmasiKirimPengajuanKePetugasSlik()" class="w-full sm:w-auto px-3.5 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-md text-xs font-semibold transition cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap shadow-xs">
+                <button type="button" onclick="konfirmasiKirimPengajuanKePetugasSlik()" class="w-full sm:w-auto h-8 px-3.5 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap shadow-xs">
                     <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>
-                    <span id="btnAksiBannerSlik"><?= ($statusSlikVal === 'Menunggu Pengecekan') ? 'Kirim Ulang ke Petugas' : 'Ajukan ke Petugas SLIK' ?></span>
+                    <span id="btnAksiBannerSlik"><?= $isBannerTerbit ? 'Ajukan Cek Ulang' : ($isBannerMenunggu ? 'Kirim Ulang ke Petugas' : 'Ajukan ke Petugas SLIK') ?></span>
                 </button>
             </div>
         </div>
@@ -262,7 +332,7 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
 
     <!-- Tabel SLIK iDeb (Full Width - Tanpa Geser) -->
     <div class="w-full overflow-x-auto border-t border-b border-slate-100 my-2">
-        <table class="w-full text-left border-collapse text-[11px] table-auto" id="tabelSlikIdeb">
+        <table class="w-full min-w-[980px] text-left border-collapse text-[11px] table-auto" id="tabelSlikIdeb">
             <thead>
                 <tr class="text-[10px] font-bold text-slate-400 tracking-wider uppercase border-b border-slate-100 bg-slate-50/50">
                     <th class="py-2.5 px-2 text-center whitespace-nowrap w-8">
@@ -270,9 +340,9 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
                             <input type="checkbox" id="checkAllSlik" onchange="toggleSelectAllSlik(this)" class="w-3.5 h-3.5 rounded text-blue-600 border-slate-300 focus:ring-blue-500 cursor-pointer" checked title="Pilih Semua">
                         </div>
                     </th>
-                    <th class="py-2.5 px-2 whitespace-nowrap hidden">STATUS</th>
-                    <th class="py-2.5 px-2 whitespace-nowrap">NO REFF SLIK</th>
                     <th class="py-2.5 px-2 whitespace-nowrap">TANGGAL</th>
+                    <th class="py-2.5 px-2 whitespace-nowrap">NO REFF SLIK</th>
+                    <th class="py-2.5 px-2 whitespace-nowrap">STATUS</th>
                     <th class="py-2.5 px-2 whitespace-nowrap">NO ID</th>
                     <th class="py-2.5 px-2 whitespace-nowrap">NAMA</th>
                     <th class="py-2.5 px-2 whitespace-nowrap text-center">HASIL</th>
@@ -302,12 +372,13 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
                         $rowPengusul = $row['pengusul'] ?? ($pengusulVal ?: 'Staff Pengusul Kredit');
                     ?>
                     <?php 
-                        $isTerbit = (strtolower($rowStatus) === "telah terbit");
-                        $colorHasil = "border-slate-300 text-slate-500 bg-slate-50/50";
-                        if (strtolower($rowHasil) === "lancar") {
-                            $colorHasil = "border-[#00a859] text-[#00a859] bg-emerald-50/30";
-                        } elseif (in_array(strtolower($rowHasil), ["dpk", "kurang lancar", "diragukan", "macet"])) {
-                            $colorHasil = "border-amber-500 text-amber-600 bg-amber-50/30";
+                        $isTerbit = (strtolower($rowStatus) === 'telah terbit' || strtolower($rowStatus) === 'terbit');
+                        $hasilLower = strtolower($rowHasil);
+                        $colorHasil = 'border-slate-300 text-slate-500 bg-slate-50/50';
+                        if (strpos($hasilLower, 'lancar') !== false && strpos($hasilLower, 'kurang') === false) {
+                            $colorHasil = 'border-[#00a859] text-[#00a859] bg-emerald-50/30';
+                        } elseif (in_array($hasilLower, ['dpk', 'kurang lancar', 'diragukan', 'macet'], true) || strpos($hasilLower, 'tunggakan') !== false || strpos($hasilLower, 'kol 2') !== false) {
+                            $colorHasil = 'border-amber-500 text-amber-600 bg-amber-50/30';
                         }
                     ?>
                     <tr class="hover:bg-slate-50/70 transition slik-row-item" data-index="<?= $idx ?>" id="slik-row-<?= $idx ?>">
@@ -316,16 +387,26 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
                                 <input type="checkbox" class="slik-select-item w-3.5 h-3.5 rounded text-blue-600 border-slate-300 focus:ring-blue-500 cursor-pointer" data-index="<?= $idx ?>" value="<?= $idx ?>" checked>
                             </div>
                         </td>
-                        <td class="py-2.5 px-2 whitespace-nowrap hidden" id="status-badge-cell-<?= $idx ?>">
-                            <span class="inline-block <?= $isTerbit ? "bg-[#00a859]" : "bg-[#f59e0b]" ?> text-white font-bold text-[10px] px-2 py-0.5 rounded shadow-2xs">
-                                <?= esc($rowStatus) ?>
-                            </span>
+                        <td class="py-2.5 px-2 whitespace-nowrap text-[11px] text-slate-600" id="cell-tgl-<?= $idx ?>">
+                            <?= esc($rowTgl) ?>
                         </td>
                         <td class="py-2.5 px-2 text-[11px] font-semibold text-slate-700 max-w-[130px] truncate" id="cell-reff-<?= $idx ?>" title="<?= esc($rowNoReff) ?>">
                             <?= esc($rowNoReff) ?>
                         </td>
-                        <td class="py-2.5 px-2 whitespace-nowrap text-[11px] text-slate-600" id="cell-tgl-<?= $idx ?>">
-                            <?= esc($rowTgl) ?>
+                        <td class="py-2.5 px-2 whitespace-nowrap" id="status-badge-cell-<?= $idx ?>">
+                            <?php if ($isTerbit): ?>
+                                <span class="inline-block bg-[#00a859] text-white font-bold text-[10px] px-2.5 py-0.5 rounded shadow-2xs">
+                                    Telah Terbit
+                                </span>
+                            <?php elseif (stripos(strtolower($rowStatus), 'menunggu') !== false): ?>
+                                <span class="inline-block bg-blue-600 text-white font-bold text-[10px] px-2.5 py-0.5 rounded shadow-2xs">
+                                    <?= esc($rowStatus) ?>
+                                </span>
+                            <?php else: ?>
+                                <span class="inline-block bg-[#f59e0b] text-white font-bold text-[10px] px-2.5 py-0.5 rounded shadow-2xs">
+                                    <?= esc($rowStatus) ?>
+                                </span>
+                            <?php endif; ?>
                         </td>
                         <td class="py-2.5 px-2 whitespace-nowrap text-[11px] font-semibold text-slate-800" id="cell-noid-<?= $idx ?>">
                             <?= esc($rowNoId) ?>
@@ -343,15 +424,15 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
                         </td>
                         <td class="py-2.5 px-2 text-center whitespace-nowrap">
                             <button type="button" onclick="bukaModalRingkasanSlik(<?= $idx ?>)" 
-                                    class="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-[#4834d4] hover:bg-indigo-50 text-[#4834d4] rounded-md text-[11px] font-semibold transition cursor-pointer shadow-2xs">
-                                <svg class="w-3.5 h-3.5 text-[#4834d4]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                                    class="inline-flex items-center justify-center gap-1 h-7 px-2.5 bg-white border border-[#4834d4] hover:bg-indigo-50 text-[#4834d4] rounded-lg text-[11px] font-semibold transition cursor-pointer shadow-2xs whitespace-nowrap shrink-0">
+                                <svg class="w-3.5 h-3.5 text-[#4834d4] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
                                 <span>Lihat</span>
                             </button>
                         </td>
                         <td class="py-2.5 px-2 text-center whitespace-nowrap">
                             <button type="button" onclick="bukaModalPdfSlik(<?= $idx ?>)" 
-                                    class="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-[#4834d4] hover:bg-indigo-50 text-[#4834d4] rounded-md text-[11px] font-semibold transition cursor-pointer shadow-2xs">
-                                <svg class="w-3.5 h-3.5 text-[#4834d4]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                                    class="inline-flex items-center justify-center gap-1 h-7 px-2.5 bg-white border border-[#4834d4] hover:bg-indigo-50 text-[#4834d4] rounded-lg text-[11px] font-semibold transition cursor-pointer shadow-2xs whitespace-nowrap shrink-0">
+                                <svg class="w-3.5 h-3.5 text-[#4834d4] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
                                 <span>Lihat</span>
                             </button>
                         </td>
@@ -359,20 +440,20 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
                             <?= esc($rowPengusul) ?>
                         </td>
                         <td class="py-2.5 px-2 text-center whitespace-nowrap">
-                            <div class="inline-flex items-center gap-1 justify-center">
+                            <div class="slik-aksi-group inline-flex flex-nowrap items-center gap-1.5 justify-center whitespace-nowrap" style="display:inline-flex;flex-wrap:nowrap;align-items:center;gap:6px;white-space:nowrap;">
                                 <button type="button" onclick="bukaModalLihatDokumenSlik(<?= $idx ?>)" 
-                                        class="p-1 text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 rounded-md transition cursor-pointer border border-blue-200 shadow-2xs" 
+                                        class="inline-flex items-center justify-center w-7 h-7 text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 rounded-lg transition cursor-pointer border border-blue-200 shadow-2xs shrink-0" 
                                         title="Lihat Dokumen yang Diunggah (Identitas & Permohonan)">
                                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                                 </button>
                                 <button type="button" onclick="toggleDropdownProsesSlik(event,<?= $idx ?>)"
-                                        class="inline-flex items-center gap-1 px-2.5 py-1 bg-[#0a0082] hover:bg-[#07005e] text-white rounded-md text-[11px] font-bold transition shadow-xs cursor-pointer"
+                                        class="inline-flex items-center justify-center gap-1 h-7 px-2.5 bg-[#0a0082] hover:bg-[#07005e] text-white rounded-lg text-[11px] font-bold transition shadow-xs cursor-pointer whitespace-nowrap shrink-0"
                                         data-proses-idx="<?= $idx ?>">
                                     <span>Proses</span>
-                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"></path></svg>
+                                    <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"></path></svg>
                                 </button>
                                 <button type="button" onclick="hapusBarisPermohonanSlik(<?= $idx ?>)" 
-                                        class="p-1 text-rose-500 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-md transition cursor-pointer border border-rose-200" title="Hapus permohonan ini">
+                                        class="inline-flex items-center justify-center w-7 h-7 text-rose-500 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg transition cursor-pointer border border-rose-200 shrink-0" title="Hapus permohonan ini">
                                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                                 </button>
                             </div>
@@ -919,15 +1000,15 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
 </div>
 
 <script>
-    window.slikDokumenUploaded = <?= json_encode(!empty($daftarPermohonanSlikDocs) ? (object)$daftarPermohonanSlikDocs : new stdClass()) ?>;
-    window.slikFasilitasArray = <?= json_encode(!empty($slik) ? $slik : []) ?>;
+    window.slikDokumenUploaded = <?= json_encode(!empty($daftarPermohonanSlikDocs) ? (object)$daftarPermohonanSlikDocs : new stdClass(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    window.slikFasilitasArray = <?= json_encode(!empty($slik) ? $slik : [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     window.BERKAS_SLIK_PDF_VAL = '<?= esc($berkasSlikPdfVal) ?>';
     window.BERKAS_SLIK_TXT_VAL = '<?= esc($berkasSlikTxtVal) ?>';
-    window.daftarPermohonanSlikArray = <?= json_encode($daftarPermohonanSlik) ?>;
+    window.daftarPermohonanSlikArray = <?= json_encode($daftarPermohonanSlik, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     window.CAN_EDIT_SLIK = <?= $canEditSlik ? 'true' : 'false' ?>;
     window.PETUGAS_SLIK_AKTIF = <?= $petugasSlikAktif ?>;
     window.USER_ROLE = '<?= esc(strtolower(session()->get('jabatan') ?? 'pengusul')) ?>';
-    window.KREDIT_ID_VAL = '<?= $kreditIdVal ?>';
+    window.KREDIT_ID_VAL = '<?= (int)$kreditIdVal > 0 && !empty($kredit['kredit_id']) ? (int)$kredit['kredit_id'] : '' ?>';
     window.TGL_TAHUN_VAL = '<?= date("Y", $tglTimestamp) ?>';
     window.NAMA_DEBITUR_VAL = '<?= esc($namaDebiturVal) ?>';
     window.NO_ID_VAL = '<?= esc($noIdVal) ?>';

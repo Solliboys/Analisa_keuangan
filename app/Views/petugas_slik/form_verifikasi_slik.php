@@ -18,7 +18,34 @@
         input::placeholder, textarea::placeholder {
             color: #94a3b8 !important;
         }
-        /* Tata letak kartu responsif untuk tabel subjek SLIK pada layar ponsel */
+        /* Tata letak kartu responsif & kunci tombol aksi selalu sejajar 1 baris */
+        .slik-aksi-group,
+        .slik-dok-group {
+            display: inline-flex !important;
+            flex-direction: row !important;
+            flex-wrap: nowrap !important;
+            align-items: center !important;
+            justify-content: center;
+            gap: 0.375rem !important;
+            white-space: nowrap !important;
+        }
+        .slik-aksi-group > *,
+        .slik-dok-group > * {
+            flex-shrink: 0 !important;
+            white-space: nowrap !important;
+        }
+        @media (min-width: 768px) {
+            .slik-aksi-group,
+            .slik-dok-group {
+                justify-content: center !important;
+            }
+        }
+        @media (max-width: 767px) {
+            .slik-aksi-group,
+            .slik-dok-group {
+                justify-content: flex-end !important;
+            }
+        }
         @media (max-width: 767px) {
             #tabelSlikIdeb,
             #tabelSlikIdeb tbody,
@@ -46,9 +73,13 @@
                 gap: 0.75rem;
                 width: 100%;
                 max-width: 100%;
-                padding: 0.4rem 0;
+                padding: 0.45rem 0;
                 text-align: right;
                 white-space: normal;
+            }
+            #tabelSlikIdeb tbody tr.slik-row-item > td[data-label="Aksi"],
+            #tabelSlikIdeb tbody tr.slik-row-item > td[data-label="Dokumen"] {
+                white-space: nowrap;
             }
             #tabelSlikIdeb tbody tr.slik-row-item > td + td {
                 border-top: 1px dashed #f1f5f9;
@@ -151,13 +182,35 @@
             'permohonan' => $rowSlik['file_permohonan'] ?? null
         ];
     }
-    if (isset($daftarPermohonanSlikDocs[0]) && empty($daftarPermohonanSlikDocs[0]['identitas']) && !empty($ktp_dokumen) && !empty($ktp_dokumen['file_path'])) {
-        $daftarPermohonanSlikDocs[0]['identitas'] = [
-            'name' => $ktp_dokumen['nama_dokumen'] ?? 'KTP Debitur',
-            'url'  => base_url($ktp_dokumen['file_path']),
-            'size' => ''
-        ];
+    $buildVerifStreamUrl = static function (?string $relPath) use ($kredit_id): string {
+        $p = trim((string)$relPath);
+        if ($p === '') return '';
+        if (preg_match('#^(https?://|blob:)#i', $p)) return $p;
+        return base_url('pengajuan/stream-berkas?' . http_build_query([
+            'file'      => ltrim($p, '/'),
+            'kredit_id' => (int)($kredit_id ?? 0),
+        ]));
+    };
+
+    if (isset($daftarPermohonanSlikDocs[0]) && empty($daftarPermohonanSlikDocs[0]['identitas']) && !empty($ktp_dokumen)) {
+        $ktpDocPath = !empty($ktp_dokumen['path_file']) ? $ktp_dokumen['path_file'] : ($ktp_dokumen['file_path'] ?? '');
+        if ($ktpDocPath !== '') {
+            $daftarPermohonanSlikDocs[0]['identitas'] = [
+                'name' => $ktp_dokumen['nama_file_asli'] ?? ($ktp_dokumen['nama_dokumen'] ?? 'KTP Debitur'),
+                'path' => $ktpDocPath,
+                'url'  => $buildVerifStreamUrl($ktpDocPath),
+                'size' => ''
+            ];
+        }
     }
+    foreach ($daftarPermohonanSlikDocs as $rIdxKey => &$docEntryRef) {
+        foreach (['identitas', 'permohonan'] as $docSideKey) {
+            if (!empty($docEntryRef[$docSideKey]) && is_array($docEntryRef[$docSideKey]) && !empty($docEntryRef[$docSideKey]['path'])) {
+                $docEntryRef[$docSideKey]['url'] = $buildVerifStreamUrl($docEntryRef[$docSideKey]['path']);
+            }
+        }
+    }
+    unset($docEntryRef);
 
     // Kalkulasi ringkasan awal jika ada fasilitas
     $totalPlafonSlik = 0;
@@ -295,7 +348,7 @@
                     </div>
                     <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-2">
-                            <h1 class="text-lg sm:text-2xl font-extrabold text-slate-900 tracking-tight break-words">
+                            <h1 id="verifNamaDebitur" class="text-lg sm:text-2xl font-extrabold text-slate-900 tracking-tight break-words">
                                 <?= esc($namaDebiturVal) ?>
                             </h1>
                             <span class="px-2.5 py-0.5 sm:py-1 rounded-lg text-[11px] sm:text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200 whitespace-nowrap">
@@ -318,11 +371,11 @@
                         <div class="mt-2.5 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 sm:gap-x-4 sm:gap-y-1 text-xs text-slate-500">
                             <div class="flex items-baseline gap-1.5 min-w-0">
                                 <span class="text-slate-400 shrink-0">Usaha:</span>
-                                <strong class="text-slate-700 truncate"><?= esc($usahaDisplay) ?></strong>
+                                <strong id="verifUsahaDebitur" class="text-slate-700 truncate"><?= esc($usahaDisplay) ?></strong>
                             </div>
                             <div class="flex items-baseline gap-1.5">
                                 <span class="text-slate-400 shrink-0">Plafon:</span>
-                                <strong class="text-blue-700 whitespace-nowrap tabular-nums">Rp <?= number_format((float)($kredit['plafon_pengajuan'] ?? 0), 0, ',', '.') ?></strong>
+                                <strong id="verifPlafonDebitur" class="text-blue-700 whitespace-nowrap tabular-nums">Rp <?= number_format((float)($kredit['plafon_pengajuan'] ?? 0), 0, ',', '.') ?></strong>
                             </div>
                             <div class="flex items-baseline gap-1.5">
                                 <span class="text-slate-400 shrink-0">Masuk:</span>
@@ -351,8 +404,12 @@
                             <h3 class="text-xs sm:text-sm font-bold text-slate-800 tracking-wide uppercase">
                                 Subjek SLIK / iDeb
                             </h3>
-                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 whitespace-nowrap shrink-0">
+                            <span id="badgeJumlahSubjekSlik" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 whitespace-nowrap shrink-0">
                                 <?= count($daftarPermohonanSlik) ?> Subjek
+                            </span>
+                            <span id="slikLiveIndicator" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap shrink-0">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                <span>Sinkron Otomatis</span>
                             </span>
                         </div>
                         <p class="text-[11px] text-slate-500 mt-0.5">Pilih subjek untuk ekspor TXT atau verifikasi hasil.</p>
@@ -361,18 +418,18 @@
 
                 <div class="w-full overflow-hidden md:overflow-x-auto border border-slate-200 rounded-2xl bg-white shadow-2xs">
                     <?php if (!empty($daftarPermohonanSlik)): ?>
-                    <div class="md:hidden flex items-center justify-between px-3.5 py-2.5 bg-slate-50 border-b border-slate-200">
+                    <div class="md:hidden flex items-center justify-between px-3.5 py-2.5 bg-slate-50 border-b border-slate-200" id="mobileSlikToolbar">
                         <label class="inline-flex items-center gap-2 text-[11px] font-bold text-slate-600 cursor-pointer">
                             <input type="checkbox" id="checkAllSlikMobile"
                                    onchange="const m=document.getElementById('checkAllSlik'); if(m) m.checked=this.checked; toggleSelectAllSlik(this);"
                                    class="w-3.5 h-3.5 rounded text-blue-600 border-slate-300 focus:ring-blue-500 cursor-pointer" checked>
                             <span>Pilih Semua</span>
                         </label>
-                        <span class="text-[10px] font-semibold text-slate-400 whitespace-nowrap"><?= count($daftarPermohonanSlik) ?> Subjek</span>
+                        <span id="badgeJumlahSubjekSlikMobile" class="text-[10px] font-semibold text-slate-400 whitespace-nowrap"><?= count($daftarPermohonanSlik) ?> Subjek</span>
                     </div>
                     <?php endif; ?>
 
-                    <table class="w-full text-left border-collapse text-[11px] table-auto" id="tabelSlikIdeb">
+                    <table class="w-full md:min-w-[1140px] text-left border-collapse text-[11px] table-auto" id="tabelSlikIdeb">
                         <thead>
                             <tr class="text-[10px] font-bold text-slate-500 tracking-wider uppercase border-b border-slate-200 bg-slate-50">
                                 <th class="py-3 px-2 text-center whitespace-nowrap w-8">
@@ -380,9 +437,9 @@
                                         <input type="checkbox" id="checkAllSlik" onchange="const mb=document.getElementById('checkAllSlikMobile'); if(mb) mb.checked=this.checked; toggleSelectAllSlik(this);" class="w-3.5 h-3.5 rounded text-blue-600 border-slate-300 focus:ring-blue-500 cursor-pointer" checked title="Pilih Semua">
                                     </div>
                                 </th>
-                                <th class="py-3 px-2.5 whitespace-nowrap">STATUS</th>
-                                <th class="py-3 px-2.5 whitespace-nowrap">NO REFF SLIK</th>
                                 <th class="py-3 px-2.5 whitespace-nowrap">TANGGAL</th>
+                                <th class="py-3 px-2.5 whitespace-nowrap">NO REFF SLIK</th>
+                                <th class="py-3 px-2.5 whitespace-nowrap">STATUS</th>
                                 <th class="py-3 px-2.5 whitespace-nowrap">NO ID</th>
                                 <th class="py-3 px-2.5 whitespace-nowrap">NAMA</th>
                                 <th class="py-3 px-2.5 whitespace-nowrap text-center">HASIL</th>
@@ -419,17 +476,18 @@
                                 if (!empty($row['file_identitas'])) {
                                     if (is_array($row['file_identitas'])) {
                                         $fileIdPath = $row['file_identitas']['path'] ?? '';
-                                        $fileIdUrl = !empty($fileIdPath) ? base_url($fileIdPath) : ($row['file_identitas']['url'] ?? '');
+                                        $fileIdUrl = !empty($fileIdPath) ? $buildVerifStreamUrl($fileIdPath) : ($row['file_identitas']['url'] ?? '');
                                         $fileIdName = $row['file_identitas']['name'] ?? 'Berkas Identitas';
                                     } else {
-                                        $fileIdUrl = base_url($row['file_identitas']);
+                                        $fileIdUrl = $buildVerifStreamUrl($row['file_identitas']);
                                         $fileIdName = basename($row['file_identitas']);
                                     }
-                                } elseif ($rowPos === 0 && !empty($ktp_dokumen) && !empty($ktp_dokumen['file_path'])) {
-                                    $fileIdUrl = base_url($ktp_dokumen['file_path']);
-                                    $fileIdName = $ktp_dokumen['nama_dokumen'] ?? 'Berkas KTP';
+                                } elseif ($rowPos === 0 && !empty($ktp_dokumen) && (!empty($ktp_dokumen['path_file']) || !empty($ktp_dokumen['file_path']))) {
+                                    $ktpPathRow = !empty($ktp_dokumen['path_file']) ? $ktp_dokumen['path_file'] : $ktp_dokumen['file_path'];
+                                    $fileIdUrl = $buildVerifStreamUrl($ktpPathRow);
+                                    $fileIdName = $ktp_dokumen['nama_file_asli'] ?? ($ktp_dokumen['nama_dokumen'] ?? 'Berkas KTP');
                                 } elseif ($rowPos === 0 && !empty($kredit['slik_ktp_file'])) {
-                                    $fileIdUrl = base_url($kredit['slik_ktp_file']);
+                                    $fileIdUrl = $buildVerifStreamUrl($kredit['slik_ktp_file']);
                                     $fileIdName = basename($kredit['slik_ktp_file']);
                                 }
 
@@ -439,14 +497,14 @@
                                 if (!empty($row['file_permohonan'])) {
                                     if (is_array($row['file_permohonan'])) {
                                         $filePermPath = $row['file_permohonan']['path'] ?? '';
-                                        $filePermUrl = !empty($filePermPath) ? base_url($filePermPath) : ($row['file_permohonan']['url'] ?? '');
+                                        $filePermUrl = !empty($filePermPath) ? $buildVerifStreamUrl($filePermPath) : ($row['file_permohonan']['url'] ?? '');
                                         $filePermName = $row['file_permohonan']['name'] ?? 'Berkas Permohonan';
                                     } else {
-                                        $filePermUrl = base_url($row['file_permohonan']);
+                                        $filePermUrl = $buildVerifStreamUrl($row['file_permohonan']);
                                         $filePermName = basename($row['file_permohonan']);
                                     }
                                 } elseif ($rowPos === 0 && !empty($kredit['slik_surat_kuasa_file'])) {
-                                    $filePermUrl = base_url($kredit['slik_surat_kuasa_file']);
+                                    $filePermUrl = $buildVerifStreamUrl($kredit['slik_surat_kuasa_file']);
                                     $filePermName = basename($kredit['slik_surat_kuasa_file']);
                                 }
                                 
@@ -464,6 +522,17 @@
                                         <input type="checkbox" class="slik-select-item slik-subjek-item w-3.5 h-3.5 rounded text-blue-600 border-slate-300 focus:ring-blue-500 cursor-pointer" data-index="<?= $idx ?>" value="<?= esc($rNoReff) ?>" checked>
                                     </div>
                                 </td>
+                                <td class="py-2.5 px-2.5 whitespace-nowrap text-[11px] text-slate-600" id="cell-tgl-<?= $idx ?>" data-label="Tanggal">
+                                    <?= esc($rTgl) ?>
+                                </td>
+                                <td class="py-2.5 px-2.5 text-[11px] font-semibold text-slate-700 md:max-w-[140px] truncate" id="cell-reff-<?= $idx ?>" title="<?= esc($rNoReff) ?>" data-label="No. Reff">
+                                    <div class="flex items-center justify-end md:justify-start gap-1.5 min-w-0">
+                                        <span class="font-mono font-bold text-blue-900 text-[11px] truncate"><?= esc($rNoReff) ?></span>
+                                        <button type="button" onclick="salinTeks('<?= esc($rNoReff) ?>', 'No. Reff SLIK')" class="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition cursor-pointer shrink-0" title="Salin No Reff">
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                                        </button>
+                                    </div>
+                                </td>
                                 <td class="py-2.5 px-2.5 whitespace-nowrap" id="status-badge-cell-<?= $idx ?>" data-label="Status">
                                     <?php if ($isTerbit): ?>
                                         <span class="inline-block bg-[#00a859] text-white font-bold text-[10px] px-2.5 py-0.5 rounded shadow-2xs">
@@ -478,17 +547,6 @@
                                             <?= esc($rStatus) ?>
                                         </span>
                                     <?php endif; ?>
-                                </td>
-                                <td class="py-2.5 px-2.5 text-[11px] font-semibold text-slate-700 md:max-w-[140px] truncate" id="cell-reff-<?= $idx ?>" title="<?= esc($rNoReff) ?>" data-label="No. Reff">
-                                    <div class="flex items-center justify-end md:justify-start gap-1.5 min-w-0">
-                                        <span class="font-mono font-bold text-blue-900 text-[11px] truncate"><?= esc($rNoReff) ?></span>
-                                        <button type="button" onclick="salinTeks('<?= esc($rNoReff) ?>', 'No. Reff SLIK')" class="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition cursor-pointer shrink-0" title="Salin No Reff">
-                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
-                                        </button>
-                                    </div>
-                                </td>
-                                <td class="py-2.5 px-2.5 whitespace-nowrap text-[11px] text-slate-600" id="cell-tgl-<?= $idx ?>" data-label="Tanggal">
-                                    <?= esc($rTgl) ?>
                                 </td>
                                 <td class="py-2.5 px-2.5 whitespace-nowrap text-[11px] font-semibold text-slate-800" id="cell-noid-<?= $idx ?>" data-label="No. ID">
                                     <div class="flex items-center justify-end md:justify-start gap-1.5 min-w-0">
@@ -511,23 +569,23 @@
                                 </td>
                                 <td class="py-2.5 px-2.5 text-center whitespace-nowrap" data-label="Ringkasan">
                                     <button type="button" onclick="bukaModalRingkasanSlik(<?= $idx ?>)" 
-                                            class="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-[#4834d4] hover:bg-indigo-50 text-[#4834d4] rounded-md text-[11px] font-semibold transition cursor-pointer shadow-2xs">
-                                        <svg class="w-3.5 h-3.5 text-[#4834d4]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                                            class="inline-flex items-center justify-center gap-1 h-7 px-2.5 bg-white border border-[#4834d4] hover:bg-indigo-50 text-[#4834d4] rounded-lg text-[11px] font-semibold transition cursor-pointer shadow-2xs whitespace-nowrap shrink-0">
+                                        <svg class="w-3.5 h-3.5 text-[#4834d4] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
                                         <span>Lihat</span>
                                     </button>
                                 </td>
                                 <td class="py-2.5 px-2.5 text-center whitespace-nowrap" data-label="Hasil PDF">
                                     <button type="button" onclick="bukaModalPdfSlik(<?= $idx ?>)" 
-                                            class="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-[#4834d4] hover:bg-indigo-50 text-[#4834d4] rounded-md text-[11px] font-semibold transition cursor-pointer shadow-2xs">
-                                        <svg class="w-3.5 h-3.5 text-[#4834d4]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                                            class="inline-flex items-center justify-center gap-1 h-7 px-2.5 bg-white border border-[#4834d4] hover:bg-indigo-50 text-[#4834d4] rounded-lg text-[11px] font-semibold transition cursor-pointer shadow-2xs whitespace-nowrap shrink-0">
+                                        <svg class="w-3.5 h-3.5 text-[#4834d4] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
                                         <span>Lihat</span>
                                     </button>
                                 </td>
                                 <td class="py-2.5 px-2.5 text-center whitespace-nowrap" data-label="Dokumen">
-                                    <div class="inline-flex flex-wrap items-center justify-end md:justify-center gap-1.5">
+                                    <div class="slik-dok-group inline-flex flex-nowrap items-center justify-end md:justify-center gap-1.5 whitespace-nowrap" style="display:inline-flex;flex-wrap:nowrap;align-items:center;gap:6px;white-space:nowrap;">
                                         <?php if (!empty($fileIdUrl)): ?>
                                             <button type="button" onclick="bukaPratinjauDokumenSlik('<?= esc($fileIdUrl) ?>', '<?= esc($fileIdName) ?>', 'Dokumen Identitas')" 
-                                                    class="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-md text-[10px] font-bold transition cursor-pointer shadow-2xs" 
+                                                    class="inline-flex items-center justify-center gap-1 h-7 px-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-[10px] font-bold transition cursor-pointer shadow-2xs whitespace-nowrap shrink-0" 
                                                     title="Lihat Identitas: <?= esc($fileIdName) ?>">
                                                 <svg class="w-3.5 h-3.5 text-blue-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2M15 11h3m-3 4h2"></path></svg>
                                                 <span>Identitas</span>
@@ -535,7 +593,7 @@
                                         <?php endif; ?>
                                         <?php if (!empty($filePermUrl)): ?>
                                             <button type="button" onclick="bukaPratinjauDokumenSlik('<?= esc($filePermUrl) ?>', '<?= esc($filePermName) ?>', 'Dokumen Permohonan')" 
-                                                    class="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-md text-[10px] font-bold transition cursor-pointer shadow-2xs" 
+                                                    class="inline-flex items-center justify-center gap-1 h-7 px-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-[10px] font-bold transition cursor-pointer shadow-2xs whitespace-nowrap shrink-0" 
                                                     title="Lihat Permohonan: <?= esc($filePermName) ?>">
                                                 <svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                                                 <span>Permohonan</span>
@@ -547,18 +605,18 @@
                                     </div>
                                 </td>
                                 <td class="py-2.5 px-2.5 text-center whitespace-nowrap" data-label="Aksi">
-                                    <div class="inline-flex flex-wrap items-center justify-end md:justify-center gap-1.5">
+                                    <div class="slik-aksi-group inline-flex flex-nowrap items-center justify-end md:justify-center gap-1.5 whitespace-nowrap" style="display:inline-flex;flex-wrap:nowrap;align-items:center;gap:6px;white-space:nowrap;">
                                         <?php if (!$isTerbit): ?>
                                             <button type="button" id="btnProsesSlikRow-<?= $idx ?>" onclick="bukaModalUploadHasilSlik(<?= $idx ?>)" 
-                                                    class="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white rounded-md text-[10px] font-bold shadow-xs transition cursor-pointer"
+                                                    class="inline-flex items-center justify-center gap-1.5 h-7 px-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white rounded-lg text-[11px] font-semibold shadow-2xs transition cursor-pointer whitespace-nowrap shrink-0"
                                                     title="Proses / Upload Hasil SLIK">
-                                                <svg class="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                                                <svg class="w-3.5 h-3.5 text-white shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
                                                 <span>Proses</span>
                                             </button>
                                         <?php endif; ?>
                                         <!-- Tombol Edit SLIK (Icon Pensil) -->
                                         <button type="button" onclick="editHasilSlik(<?= $idx ?>)" 
-                                                class="inline-flex items-center justify-center w-7 h-7 text-amber-600 hover:text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg shadow-2xs transition cursor-pointer" 
+                                                class="inline-flex items-center justify-center w-7 h-7 text-amber-600 hover:text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg shadow-2xs transition cursor-pointer shrink-0" 
                                                 title="Edit Hasil SLIK">
                                             <svg class="w-3.5 h-3.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/>
@@ -566,7 +624,7 @@
                                         </button>
                                         <!-- Tombol Hapus SLIK (Icon Tempat Sampah) -->
                                         <button type="button" onclick="hapusHasilSlik(<?= $idx ?>)" 
-                                                class="inline-flex items-center justify-center w-7 h-7 text-rose-600 hover:text-rose-800 bg-rose-50 hover:bg-rose-100 border border-rose-300 rounded-lg shadow-2xs transition cursor-pointer" 
+                                                class="inline-flex items-center justify-center w-7 h-7 text-rose-600 hover:text-rose-800 bg-rose-50 hover:bg-rose-100 border border-rose-300 rounded-lg shadow-2xs transition cursor-pointer shrink-0" 
                                                 title="Hapus Subjek SLIK">
                                             <svg class="w-3.5 h-3.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
@@ -1014,9 +1072,10 @@
         window.CAN_EDIT_SLIK = true;
         window.PETUGAS_SLIK_AKTIF = 1;
         window.USER_ROLE = 'petugas_slik';
-        window.daftarPermohonanSlikArray = <?= json_encode($daftarPermohonanSlik) ?>;
-        window.slikFasilitasArray = <?= json_encode(!empty($slik) ? $slik : []) ?>;
-        window.slikDokumenUploaded = <?= json_encode(!empty($daftarPermohonanSlikDocs) ? (object)$daftarPermohonanSlikDocs : new stdClass()) ?>;
+        window.SLIK_VERIFIKASI_PAGE = true;
+        window.daftarPermohonanSlikArray = <?= json_encode($daftarPermohonanSlik, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+        window.slikFasilitasArray = <?= json_encode(!empty($slik) ? $slik : [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+        window.slikDokumenUploaded = <?= json_encode(!empty($daftarPermohonanSlikDocs) ? (object)$daftarPermohonanSlikDocs : new stdClass(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
         function bukaPratinjauDokumenSlik(url, name, tipe) {
             if (!url) {
@@ -1044,7 +1103,13 @@
             if (previewSub) previewSub.textContent = name || '';
 
             const cleanBase = (window.BASE_URL || '').replace(/\/+$/, '');
-            const fullUrl = url.startsWith('http') ? url : (cleanBase + '/' + url.replace(/^\/+/, ''));
+            let fullUrl = String(url).trim();
+            if (!/^https?:\/\//i.test(fullUrl) && !fullUrl.startsWith('blob:')) {
+                fullUrl = cleanBase + '/' + fullUrl.replace(/^\/+/, '');
+            }
+            if (/^(javascript:|data:text\/html|data:image\/svg)/i.test(fullUrl)) {
+                fullUrl = '#';
+            }
 
             if (previewDownloadBtn) {
                 previewDownloadBtn.href = fullUrl;
@@ -1052,12 +1117,53 @@
                 previewDownloadBtn.classList.add('inline-flex');
             }
 
-            const ext = fullUrl.split('.').pop().toLowerCase().split('?')[0];
+            let hintUrl = '';
+            try {
+                const uObj = new URL(fullUrl, window.location.origin);
+                hintUrl = uObj.searchParams.get('file') || uObj.pathname || '';
+            } catch (errUrl) {
+                hintUrl = fullUrl.split('?')[0];
+            }
+            const ext = ((String(name || '') + '|' + hintUrl).split('|').pop().split('.').pop() || '').toLowerCase();
+            const extName = (String(name || '').split('.').pop() || '').toLowerCase();
+            const finalExt = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'pdf', 'txt', 'csv'].includes(extName) ? extName : ext;
 
-            if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg'].includes(ext)) {
-                container.innerHTML = `<div class="p-2 flex items-center justify-center w-full"><img src="${fullUrl}" alt="${name || 'Dokumen'}" class="max-h-[70vh] max-w-full object-contain rounded-lg shadow-sm" onerror="this.onerror=null; this.parentElement.innerHTML='<div class=\\'text-center p-6 text-slate-500 text-xs\\'><p class=\\'font-semibold mb-1 text-slate-700\\'>Gagal memuat gambar</p><p class=\\'text-slate-400 mb-3\\'>Berkas tidak dapat ditampilkan langsung atau format tidak terbaca.</p><a href=\\'${fullUrl}\\' target=\\'_blank\\' class=\\'px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700 inline-block\\'>Buka di Tab Baru ↗</a></div>';"></div>`;
+            container.innerHTML = '';
+            if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'].includes(finalExt)) {
+                const wrap = document.createElement('div');
+                wrap.className = 'p-2 flex items-center justify-center w-full';
+                const img = document.createElement('img');
+                img.src = fullUrl;
+                img.alt = name || 'Dokumen';
+                img.className = 'max-h-[70vh] max-w-full object-contain rounded-lg shadow-sm';
+                img.onerror = function() {
+                    wrap.innerHTML = '';
+                    const errDiv = document.createElement('div');
+                    errDiv.className = 'text-center p-6 text-slate-500 text-xs';
+                    const p1 = document.createElement('p');
+                    p1.className = 'font-semibold mb-1 text-slate-700';
+                    p1.textContent = 'Gagal memuat gambar';
+                    const p2 = document.createElement('p');
+                    p2.className = 'text-slate-400 mb-3';
+                    p2.textContent = 'Berkas tidak dapat ditampilkan langsung atau format tidak terbaca.';
+                    const a = document.createElement('a');
+                    a.href = fullUrl;
+                    a.target = '_blank';
+                    a.rel = 'noopener noreferrer';
+                    a.className = 'px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700 inline-block';
+                    a.textContent = 'Buka di Tab Baru ↗';
+                    errDiv.appendChild(p1);
+                    errDiv.appendChild(p2);
+                    errDiv.appendChild(a);
+                    wrap.appendChild(errDiv);
+                };
+                wrap.appendChild(img);
+                container.appendChild(wrap);
             } else {
-                container.innerHTML = `<iframe src="${fullUrl}" class="w-full h-[70vh] border border-slate-200 rounded-lg shadow-inner"></iframe>`;
+                const iframe = document.createElement('iframe');
+                iframe.src = fullUrl;
+                iframe.className = 'w-full h-[70vh] border border-slate-200 rounded-lg shadow-inner';
+                container.appendChild(iframe);
             }
 
             previewModal.classList.remove('hidden');
@@ -1148,6 +1254,12 @@
                 .then(res => res.json())
                 .then(data => {
                     if (data.status) {
+                        if (typeof window.broadcastSlikSyncPing === 'function') {
+                            window.broadcastSlikSyncPing(kid);
+                        }
+                        if (typeof window.pollLiveStatusSlik === 'function') {
+                            window.pollLiveStatusSlik(true, { suppressToast: true });
+                        }
                         if (typeof Swal !== 'undefined') {
                             Swal.fire({
                                 icon: 'success',
@@ -1155,12 +1267,9 @@
                                 text: data.message || 'Subjek SLIK dihapus.',
                                 timer: 1400,
                                 showConfirmButton: false
-                            }).then(() => {
-                                window.location.reload();
                             });
                         } else {
                             alert(data.message || 'Subjek SLIK dihapus.');
-                            window.location.reload();
                         }
                     } else {
                         if (typeof Swal !== 'undefined') {

@@ -149,7 +149,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                     </div>
                 </div>
-                <div class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2"><?= number_format($total_pengajuan ?? 0) ?></div>
+                <div id="slikStatTotalPengajuan" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2"><?= number_format($total_pengajuan ?? 0) ?></div>
                 <div class="text-xs text-slate-400 mt-1 flex items-center gap-1.5">
                     <span class="w-1.5 h-1.5 rounded-full bg-slate-300"></span>
                     <span>Total nasabah terdaftar</span>
@@ -167,7 +167,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                     </div>
                 </div>
-                <div class="text-2xl sm:text-3xl font-extrabold text-blue-700 mt-2"><?= number_format($total_menunggu_slik ?? max(0, ($total_pengajuan ?? 0) - ($total_slik_checked ?? 0))) ?></div>
+                <div id="slikStatMenunggu" class="text-2xl sm:text-3xl font-extrabold text-blue-700 mt-2"><?= number_format($total_menunggu_slik ?? max(0, ($total_pengajuan ?? 0) - ($total_slik_checked ?? 0))) ?></div>
                 <div class="mt-1">
                     <span class="text-xs text-blue-700 font-semibold bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200/60 inline-flex items-center gap-1">Perlu verifikasi iDeb</span>
                 </div>
@@ -184,7 +184,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                     </div>
                 </div>
-                <div class="text-2xl sm:text-3xl font-extrabold text-emerald-700 mt-2"><?= number_format($total_slik_checked ?? 0) ?></div>
+                <div id="slikStatTerbit" class="text-2xl sm:text-3xl font-extrabold text-emerald-700 mt-2"><?= number_format($total_slik_checked ?? 0) ?></div>
                 <div class="mt-1">
                     <span class="text-xs text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60 inline-flex items-center gap-1">Selesai diverifikasi</span>
                 </div>
@@ -201,7 +201,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
                     </div>
                 </div>
-                <div class="text-2xl sm:text-3xl font-extrabold text-emerald-700 mt-2"><?= number_format($total_slik_lancar ?? 0) ?></div>
+                <div id="slikStatLancar" class="text-2xl sm:text-3xl font-extrabold text-emerald-700 mt-2"><?= number_format($total_slik_lancar ?? 0) ?></div>
                 <div class="mt-1">
                     <span class="text-xs text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60 inline-flex items-center gap-1">Bebas tunggakan</span>
                 </div>
@@ -218,7 +218,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
                     </div>
                 </div>
-                <div class="text-2xl sm:text-3xl font-extrabold text-rose-700 mt-2"><?= number_format($total_slik_tunggakan ?? 0) ?></div>
+                <div id="slikStatTunggakan" class="text-2xl sm:text-3xl font-extrabold text-rose-700 mt-2"><?= number_format($total_slik_tunggakan ?? 0) ?></div>
                 <div class="mt-1">
                     <span class="text-xs text-rose-700 font-semibold bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200/60 inline-flex items-center gap-1">Kol 2 &minus; 5 bermasalah</span>
                 </div>
@@ -265,7 +265,11 @@
                     </div>
                 </div>
 
-                <div class="flex items-center gap-4 justify-between sm:justify-end">
+                <div class="flex items-center gap-3 justify-between sm:justify-end">
+                    <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span>Sinkron Otomatis</span>
+                    </span>
                     <div class="text-xs text-slate-500">
                         Total <span id="countDisplay" class="font-semibold text-slate-900 tabular-nums"><?= count($daftar_pengajuan ?? []) ?></span> pengajuan
                     </div>
@@ -681,6 +685,162 @@
                 menu.classList.add('hidden');
             }
         });
+
+        // ============================================================
+        // AUTO-UPDATE ANTREAN SLIK TANPA REFRESH HALAMAN
+        // ============================================================
+        (function initLiveAntreanSlik() {
+            const BASE_URL = '<?= rtrim(base_url(), '/') ?>';
+            let lastAntreanHash = '';
+            let isFetchingAntrean = false;
+
+            function escHtml(v) {
+                return String(v === null || v === undefined ? '' : v)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#039;');
+            }
+
+            function fmtRp(num) {
+                return 'Rp ' + new Intl.NumberFormat('id-ID').format(Math.round(parseFloat(num || 0)));
+            }
+
+            function renderAntreanLive(stats, items) {
+                const mapStat = {
+                    slikStatTotalPengajuan: stats.total_pengajuan || 0,
+                    slikStatMenunggu: stats.total_menunggu_slik || 0,
+                    slikStatTerbit: stats.total_slik_checked || 0,
+                    slikStatLancar: stats.total_slik_lancar || 0,
+                    slikStatTunggakan: stats.total_slik_tunggakan || 0
+                };
+                Object.keys(mapStat).forEach(function(id) {
+                    const el = document.getElementById(id);
+                    if (el) el.textContent = new Intl.NumberFormat('id-ID').format(mapStat[id]);
+                });
+
+                const tbody = document.querySelector('#tabelPengajuan tbody');
+                const mobileBox = document.getElementById('mobileCardsContainer');
+                const active = parseInt(stats.petugas_slik_aktif || 0, 10) === 1;
+
+                if (tbody) {
+                    if (!Array.isArray(items) || items.length === 0) {
+                        tbody.innerHTML = `<tr id="emptyTableRow"><td colspan="8" class="text-center py-12 text-slate-400">
+                            ${!active
+                                ? '<p class="font-semibold text-slate-700 text-xs">Petugas SLIK Sedang Dinonaktifkan</p><p class="text-[11px] text-slate-400 mt-1 max-w-md mx-auto">Sistem berjalan dalam Mode Fleksibel, sehingga berkas pengajuan kredit dan verifikasi SLIK ditangani langsung secara mandiri oleh Pengusul.</p>'
+                                : '<p class="font-semibold text-slate-700 text-xs">Belum ada berkas pengajuan kredit yang masuk.</p><p class="text-[11px] text-slate-400 mt-1">Daftar berkas nasabah yang diinput staf pengusul akan otomatis muncul di sini untuk verifikasi riwayat SLIK OJK.</p>'
+                            }</td></tr>`;
+                    } else {
+                        tbody.innerHTML = items.map(function(row) {
+                            const href = BASE_URL + '/slik/verifikasi/' + parseInt(row.kredit_id, 10);
+                            return `<tr class="hover:bg-blue-50/30 transition-colors" id="row-kredit-${parseInt(row.kredit_id, 10)}" data-jenis-debitur="${escHtml(row.tipe_key)}" data-status-slik="${escHtml(row.slik_key)}">
+                                <td class="py-3 px-4 text-[11px] text-slate-500 whitespace-nowrap">${escHtml(row.created_at_fmt)}</td>
+                                <td class="py-3 px-4 font-semibold text-slate-950 whitespace-nowrap">${escHtml(row.nomor_aplikasi)}<span class="block text-[11px] font-normal text-slate-400">${escHtml(row.tipe_aplikasi)}</span></td>
+                                <td class="py-3 px-4"><div class="font-semibold text-slate-900">${escHtml(row.nama_debitur)}</div><div class="text-[11px] text-slate-500">${escHtml(row.nama_usaha_sub)}</div></td>
+                                <td class="py-3 px-4 whitespace-nowrap text-slate-700 font-medium">${escHtml(row.tipe_label)}</td>
+                                <td class="py-3 px-4 text-right whitespace-nowrap"><div class="font-semibold text-blue-700">${fmtRp(row.plafon_pengajuan)}</div><div class="text-[11px] text-slate-500">${parseInt(row.tenor_bulan || 12, 10)} bln &middot; ${escHtml(row.skema_pembayaran)}</div></td>
+                                <td class="py-3 px-4 text-center whitespace-nowrap"><span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold border ${escHtml(row.slik_class)}">${escHtml(row.slik_text)}</span></td>
+                                <td class="py-3 px-4 text-center whitespace-nowrap"><span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-semibold border ${escHtml(row.status_badge)}"><span class="w-1.5 h-1.5 rounded-full ${escHtml(row.status_dot)}"></span><span>${escHtml(row.status_label)}</span></span></td>
+                                <td class="py-3 px-4 text-center whitespace-nowrap"><div class="inline-flex items-center gap-1.5"><a href="${href}" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-[11px] font-semibold rounded-md transition shadow-xs inline-flex items-center gap-1 whitespace-nowrap" title="Buka Form Verifikasi SLIK OJK"><svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg><span>Verifikasi SLIK</span></a></div></td>
+                            </tr>`;
+                        }).join('');
+                    }
+                }
+
+                if (mobileBox) {
+                    if (!Array.isArray(items) || items.length === 0) {
+                        mobileBox.innerHTML = `<div class="p-6 text-center text-slate-400" id="mobileEmptyState">
+                            ${!active
+                                ? '<p class="font-semibold text-slate-700 text-xs">Petugas SLIK Sedang Dinonaktifkan</p><p class="text-[11px] text-slate-400 mt-1">Sistem dalam Mode Fleksibel, verifikasi SLIK ditangani langsung oleh Pengusul.</p>'
+                                : '<p class="font-semibold text-slate-700 text-xs">Belum ada berkas pengajuan kredit yang masuk.</p><p class="text-[11px] text-slate-400 mt-1">Daftar berkas nasabah yang diinput staf pengusul akan otomatis muncul di sini.</p>'
+                            }</div>`;
+                    } else {
+                        mobileBox.innerHTML = items.map(function(row) {
+                            const href = BASE_URL + '/slik/verifikasi/' + parseInt(row.kredit_id, 10);
+                            return `<div class="p-4 space-y-3 hover:bg-blue-50/20 transition-colors" id="card-kredit-${parseInt(row.kredit_id, 10)}" data-jenis-debitur="${escHtml(row.tipe_key)}" data-status-slik="${escHtml(row.slik_key)}">
+                                <div class="flex items-start justify-between gap-2">
+                                    <div>
+                                        <div class="text-xs font-bold text-slate-900">${escHtml(row.nomor_aplikasi)}</div>
+                                        <div class="text-[11px] text-slate-400 mt-0.5">${escHtml(row.tipe_aplikasi)} &middot; ${escHtml(row.created_at_fmt)}</div>
+                                    </div>
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold border ${escHtml(row.status_badge)} shrink-0"><span class="w-1.5 h-1.5 rounded-full ${escHtml(row.status_dot)}"></span><span>${escHtml(row.status_label)}</span></span>
+                                </div>
+                                <div class="bg-slate-50/80 rounded-lg p-2.5 space-y-1.5 text-xs border border-slate-100">
+                                    <div class="flex justify-between items-baseline gap-2"><span class="text-slate-400 text-[11px]">Debitur</span><span class="font-semibold text-slate-800 text-right">${escHtml(row.nama_debitur)}</span></div>
+                                    <div class="flex justify-between items-baseline gap-2"><span class="text-slate-400 text-[11px]">Usaha / Tipe</span><span class="text-slate-600 text-right">${escHtml(row.nama_usaha_sub)} &middot; <span class="font-medium text-slate-700">${escHtml(row.tipe_label)}</span></span></div>
+                                    <div class="flex justify-between items-baseline gap-2 pt-1 border-t border-slate-200/60"><span class="text-slate-500 font-medium text-[11px]">Plafon</span><span class="font-bold text-blue-700">${fmtRp(row.plafon_pengajuan)}</span></div>
+                                    <div class="flex justify-between items-baseline gap-2"><span class="text-slate-400 text-[11px]">Tenor &amp; Skema</span><span class="text-slate-700 text-right">${parseInt(row.tenor_bulan || 12, 10)} bln &middot; ${escHtml(row.skema_pembayaran)}</span></div>
+                                    <div class="flex justify-between items-baseline gap-2"><span class="text-slate-400 text-[11px]">Status SLIK</span><span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold border ${escHtml(row.slik_class)}">${escHtml(row.slik_text)}</span></div>
+                                    ${row.is_terbit ? `<div class="pt-1 border-t border-slate-200/60 flex justify-between items-baseline gap-2"><span class="text-slate-400 text-[11px]">Total Baki Debet</span><span class="text-slate-700 font-semibold text-right">${fmtRp(row.total_baki_debet_slik)} (${parseInt(row.total_slik_records || 0, 10)} Fasilitas)</span></div>` : ''}
+                                </div>
+                                <div class="flex items-center justify-end gap-2 pt-1"><a href="${href}" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs font-semibold rounded-md transition shadow-xs inline-flex items-center gap-1 whitespace-nowrap"><svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg><span>Verifikasi SLIK</span></a></div>
+                            </div>`;
+                        }).join('');
+                    }
+                }
+
+                if (typeof renderPagination === 'function') {
+                    renderPagination();
+                }
+            }
+
+            async function pollAntreanLive(force = false, silent = false) {
+                if (isFetchingAntrean) return;
+                isFetchingAntrean = true;
+                try {
+                    const url = BASE_URL + '/slik/antrean-live' + (!force && lastAntreanHash ? ('?v=' + encodeURIComponent(lastAntreanHash)) : '');
+                    const res = await fetch(url, {
+                        method: 'GET',
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                        cache: 'no-store'
+                    });
+                    if (!res.ok) return;
+                    const payload = await res.json();
+                    if (!payload || !payload.status) return;
+
+                    if (!payload.changed) {
+                        if (payload.version_hash) lastAntreanHash = payload.version_hash;
+                        return;
+                    }
+
+                    const wasInitialized = (lastAntreanHash !== '');
+                    lastAntreanHash = payload.version_hash || '';
+                    renderAntreanLive(payload.stats || {}, payload.items || []);
+
+                    if (wasInitialized && !silent && typeof Swal !== 'undefined') {
+                        Swal.fire({
+                            toast: true,
+                            position: 'top-end',
+                            icon: 'info',
+                            title: 'Antrean SLIK diperbarui otomatis',
+                            showConfirmButton: false,
+                            timer: 2000
+                        });
+                    }
+                } catch (e) {
+                    // Abaikan gangguan sementara saat polling background
+                } finally {
+                    isFetchingAntrean = false;
+                }
+            }
+
+            pollAntreanLive(true, true);
+            setInterval(function() {
+                if (document.visibilityState === 'visible') {
+                    pollAntreanLive(false, false);
+                }
+            }, 5000);
+            document.addEventListener('visibilitychange', function() {
+                if (document.visibilityState === 'visible') pollAntreanLive(false, false);
+            });
+            window.addEventListener('focus', function() { pollAntreanLive(false, false); });
+            window.addEventListener('storage', function(e) {
+                if (e && e.key === 'otw_slik_sync_ping') {
+                    pollAntreanLive(false, false);
+                }
+            });
+        })();
     </script>
 </body>
 </html>

@@ -57,6 +57,7 @@ $routes->group('pengajuan', ['filter' => 'auth'], static function ($routes) {
     $routes->get('stream-berkas', 'Pengajuan::streamBerkas');
     $routes->post('kirim-ke-petugas-slik', 'Pengajuan::kirimKePetugasSlik');
     $routes->post('ambil-ringkasan-slik', 'Pengajuan::ambilRingkasanSlik');
+    $routes->match(['GET', 'POST'], 'slik-live-status/(:num)', 'Pengajuan::slikLiveStatus/$1');
     $routes->post('upload-dokumen-slik', 'Pengajuan::uploadDokumenSlik');
     $routes->get('cetak/(:num)', 'Pengajuan::cetak/$1');
     $routes->get('cetak-laporan/(:num)', 'Pengajuan::cetakLaporan/$1');
@@ -74,6 +75,7 @@ $routes->group('slik', ['filter' => 'auth:petugas_slik,superadmin'], static func
     $routes->post('setujui-pengusul/(:num)', 'Slik::setujuiPengusul/$1');
     $routes->post('setujui-pengajuan-slik/(:num)', 'Slik::setujuiPengajuanSlik/$1');
     $routes->post('toggle-akses-pengusul', 'Slik::toggleAksesPengusul');
+    $routes->get('antrean-live', 'Slik::antreanLive');
     $routes->post('hapus/(:num)', 'Slik::hapusSlik/$1');
     $routes->post('hapus', 'Slik::hapusSlik');
 });

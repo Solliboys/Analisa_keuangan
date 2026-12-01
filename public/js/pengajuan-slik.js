@@ -182,22 +182,19 @@ async function eksekusiKirimKePetugasSlik(idxTarget = null) {
             const hiddenStatusSlik = document.getElementById('hidden_status_slik');
             if (hiddenStatusSlik) hiddenStatusSlik.value = nextStatusSlik;
 
-            // Update badge di banner
-            const badgeAlert = document.getElementById('badgeAlertSlik');
-            if (badgeAlert) {
-                badgeAlert.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800';
-                badgeAlert.innerText = 'Antrean Petugas SLIK';
+            // Update badge & tampilan banner alur SLIK
+            if (typeof updateBannerAlurPetugasSlik === 'function') {
+                updateBannerAlurPetugasSlik(nextStatusSlik, data.hasil_slik || 'Menunggu');
             }
-            const descAlert = document.getElementById('deskripsiAlertSlik');
-            if (descAlert) {
-                descAlert.innerHTML = 'Permohonan SLIK debitur telah berhasil dikirimkan ke <strong>Petugas Verifikator SLIK OJK</strong>. Anda dapat langsung melanjutkan pengisian formulir ke tahap berikutnya tanpa terhambat.';
-            }
-            const btnBanner = document.getElementById('btnAksiBannerSlik');
-            if (btnBanner) btnBanner.innerText = 'Kirim Ulang ke Petugas';
 
             // Sinkronkan status baris dari hasil server agar baris yang sudah Telah Terbit tidak tertimpa Menunggu
             if (typeof syncDomBarisSlikDariArray === 'function') {
                 syncDomBarisSlikDariArray();
+            }
+            markSlikSubjectsDirty(false);
+            broadcastSlikSyncPing(kid);
+            if (typeof pollLiveStatusSlik === 'function') {
+                pollLiveStatusSlik(true, { suppressToast: true });
             }
 
             if (typeof Swal !== 'undefined') {
@@ -271,19 +268,33 @@ function sinkronisasiDataDebiturKeSlik(isInit = false) {
         return;
     }
 
+    let updatedField = false;
     const cellNama = document.getElementById("cell-nama-0");
     if (cellNama && namaVal) {
         const nameSpan = cellNama.querySelector('span:first-child');
-        if (nameSpan) {
+        if (nameSpan && nameSpan.textContent !== namaVal) {
             nameSpan.textContent = namaVal;
+            updatedField = true;
         }
-        row0.nama = namaVal;
+        if (row0.nama !== namaVal) {
+            row0.nama = namaVal;
+            updatedField = true;
+        }
     }
 
     const cellNoid = document.getElementById("cell-noid-0");
     if (cellNoid && nikVal) {
-        cellNoid.textContent = nikVal;
-        row0.no_id = nikVal;
+        const noIdSpan = cellNoid.querySelector('span:first-child');
+        if (noIdSpan) {
+            if (noIdSpan.textContent !== nikVal) { noIdSpan.textContent = nikVal; updatedField = true; }
+        } else if (cellNoid.textContent.trim() !== nikVal) {
+            cellNoid.textContent = nikVal;
+            updatedField = true;
+        }
+        if (row0.no_id !== nikVal) {
+            row0.no_id = nikVal;
+            updatedField = true;
+        }
     }
 
     const cellReff = document.getElementById("cell-reff-0");
@@ -292,9 +303,16 @@ function sinkronisasiDataDebiturKeSlik(isInit = false) {
     const baseReff = kid + "/BPR-SA/IDEB/" + tahun;
     const newReff = `${baseReff}|01|${entitas}|${nikVal || "-"}`;
     if (cellReff && (!isInit || !row0.no_reff || row0.no_reff === '-')) {
-        cellReff.textContent = newReff;
-        cellReff.title = newReff;
+        if (cellReff.textContent.trim() !== newReff) {
+            cellReff.textContent = newReff;
+            cellReff.title = newReff;
+            updatedField = true;
+        }
         row0.no_reff = newReff;
+    }
+
+    if (!isInit && updatedField && typeof markSlikSubjectsDirty === 'function') {
+        markSlikSubjectsDirty(true);
     }
 
     const hiddenDaftar = document.getElementById("hidden_daftar_permohonan_slik");
@@ -489,6 +507,9 @@ function tutupModalTambahPermohonanSlik() {
     window.slikEditingIdx = null;
     const modal = document.getElementById('modalTambahPermohonanSlik');
     if (modal) modal.classList.add('hidden');
+    if (typeof flushPendingLiveSlikUpdate === 'function') {
+        flushPendingLiveSlikUpdate();
+    }
 }
 window.tutupModalTambahPermohonanSlik = tutupModalTambahPermohonanSlik;
 
@@ -618,11 +639,11 @@ async function simpanTambahPermohonanSlik() {
         if (namaCell) {
             namaCell.innerHTML = '';
             const wrapDiv = document.createElement('div');
-            wrapDiv.className = 'flex items-center gap-1.5';
+            wrapDiv.className = 'flex items-center gap-1';
             const spNama = document.createElement('span');
             spNama.textContent = nama;
             const spKet = document.createElement('span');
-            spKet.className = 'text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200/60 uppercase';
+            spKet.className = 'text-[9px] font-bold px-1 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200/60 uppercase';
             spKet.textContent = keterkaitan;
             wrapDiv.appendChild(spNama);
             wrapDiv.appendChild(spKet);
@@ -633,10 +654,12 @@ async function simpanTambahPermohonanSlik() {
         // Update hidden input & save
         const hiddenInputE = document.getElementById('hidden_daftar_permohonan_slik');
         if (hiddenInputE) hiddenInputE.value = JSON.stringify(window.daftarPermohonanSlikArray);
+        markSlikSubjectsDirty(true);
 
         tutupModalTambahPermohonanSlik();
 
         if (typeof simpanForm === 'function') simpanForm(false, false);
+        broadcastSlikSyncPing(document.getElementById('kredit_id')?.value || (window.KREDIT_ID_VAL || ''));
         if (typeof Swal !== 'undefined') {
             Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Data permohonan SLIK berhasil diperbarui!', showConfirmButton: false, timer: 2000 });
         }
@@ -736,84 +759,13 @@ async function simpanTambahPermohonanSlik() {
     if (hiddenInput) {
         hiddenInput.value = JSON.stringify(window.daftarPermohonanSlikArray);
     }
+    markSlikSubjectsDirty(true);
 
     const tbody = document.getElementById('bodySlikIdeb');
     if (tbody) {
-        const rowHtml = `
-            <tr class="hover:bg-slate-50/70 transition slik-row-item" data-index="${newIdx}" id="slik-row-${newIdx}">
-                <td class="py-2.5 px-2 text-center whitespace-nowrap">
-                    <div class="flex items-center justify-center">
-                        <input type="checkbox" class="slik-select-item w-3.5 h-3.5 rounded text-blue-600 border-slate-300 focus:ring-blue-500 cursor-pointer" data-index="${newIdx}" value="${newIdx}" checked>
-                    </div>
-                </td>
-                <td class="py-2.5 px-2 whitespace-nowrap hidden" id="status-badge-cell-${newIdx}">
-                    <span class="inline-block bg-[#f59e0b] text-white font-bold text-[10px] px-2 py-0.5 rounded shadow-2xs">
-                        Belum Terbit
-                    </span>
-                </td>
-                <td class="py-2.5 px-2 text-[11px] font-semibold text-slate-700 max-w-[130px] truncate" id="cell-reff-${newIdx}" title="${noReff}">
-                    ${noReff}
-                </td>
-                <td class="py-2.5 px-2 whitespace-nowrap text-[11px] text-slate-600" id="cell-tgl-${newIdx}">
-                    ${tglSekarang}
-                </td>
-                <td class="py-2.5 px-2 whitespace-nowrap text-[11px] font-semibold text-slate-800" id="cell-noid-${newIdx}">
-                    ${noId}
-                </td>
-                <td class="py-2.5 px-2 whitespace-nowrap text-[11px] font-bold text-slate-900" id="cell-nama-${newIdx}">
-                    <div class="flex items-center gap-1">
-                        <span>${nama}</span>
-                        <span class="text-[9px] font-bold px-1 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200/60 uppercase">${keterkaitan}</span>
-                    </div>
-                </td>
-                <td class="py-2.5 px-2 whitespace-nowrap text-center" id="hasil-badge-cell-${newIdx}">
-                    <span class="inline-block px-2 py-0.5 rounded-full border border-slate-300 text-slate-500 text-[10px] font-bold bg-slate-50/50">
-                        Menunggu
-                    </span>
-                </td>
-                <td class="py-2.5 px-2 text-center whitespace-nowrap">
-                    <button type="button" onclick="bukaModalRingkasanSlik(${newIdx})" 
-                            class="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-[#4834d4] hover:bg-indigo-50 text-[#4834d4] rounded-md text-[11px] font-semibold transition cursor-pointer shadow-2xs">
-                        <svg class="w-3.5 h-3.5 text-[#4834d4]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
-                        <span>Lihat</span>
-                    </button>
-                </td>
-                <td class="py-2.5 px-2 text-center whitespace-nowrap">
-                    <button type="button" onclick="bukaModalPdfSlik(${newIdx})" 
-                            class="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-[#4834d4] hover:bg-indigo-50 text-[#4834d4] rounded-md text-[11px] font-semibold transition cursor-pointer shadow-2xs">
-                        <svg class="w-3.5 h-3.5 text-[#4834d4]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
-                        <span>Lihat</span>
-                    </button>
-                </td>
-                <td class="py-2.5 px-2 text-[11px] text-slate-600 max-w-[100px] truncate" id="cell-pengusul-${newIdx}" title="${pengusulNama}">
-                    ${pengusulNama}
-                </td>
-                <td class="py-2.5 px-2 text-center whitespace-nowrap">
-                    <div class="inline-flex items-center gap-1 justify-center">
-                        <button type="button" onclick="bukaModalLihatDokumenSlik(${newIdx})" 
-                                class="p-1 text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 rounded-md transition cursor-pointer border border-blue-200 shadow-2xs" 
-                                title="Lihat Dokumen yang Diunggah (Identitas & Permohonan)">
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
-                        </button>
-                        <button type="button" onclick="toggleDropdownProsesSlik(event,${newIdx})"
-                                class="inline-flex items-center gap-1 px-2.5 py-1 bg-[#0a0082] hover:bg-[#07005e] text-white rounded-md text-[11px] font-bold transition shadow-xs cursor-pointer"
-                                data-proses-idx="${newIdx}">
-                            <span>Proses</span>
-                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"></path></svg>
-                        </button>
-                        <button type="button" onclick="hapusBarisPermohonanSlik(${newIdx})" 
-                                class="p-1 text-rose-500 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-md transition cursor-pointer border border-rose-200" title="Hapus permohonan ini">
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                        </button>
-                    </div>
-                </td>
-            </tr>
-        `;
-
-        const emptyStateSlik = document.getElementById('emptyStateSlik');
+        const emptyStateSlik = document.getElementById('emptyStateSlik') || document.getElementById('emptySubjekSlikRow');
         if (emptyStateSlik) emptyStateSlik.remove();
-
-        tbody.insertAdjacentHTML('beforeend', rowHtml);
+        tbody.insertAdjacentHTML('beforeend', buildPengusulSlikRowHtml(rowData));
     }
 
     tutupModalTambahPermohonanSlik();
@@ -825,8 +777,9 @@ async function simpanTambahPermohonanSlik() {
 
     // Auto Simpan ke Database
     if (typeof simpanForm === 'function') {
-        simpanForm(false, false);
+        await simpanForm(false, false);
     }
+    broadcastSlikSyncPing(kid);
 
     const isPetugasSlikWajib = (window.PETUGAS_SLIK_AKTIF === 1 && !window.CAN_EDIT_SLIK);
 
@@ -1026,7 +979,7 @@ window.bukaModalEditPermohonanSlik = bukaModalEditPermohonanSlik;
 
 
 // Hapus Baris Permohonan SLIK & Auto Simpan
-function hapusBarisPermohonanSlik(idx) {
+async function hapusBarisPermohonanSlik(idx) {
     if (confirm('Apakah Anda yakin ingin menghapus permohonan SLIK ini?')) {
         const row = document.getElementById('slik-row-' + idx);
         if (row) row.remove();
@@ -1040,6 +993,7 @@ function hapusBarisPermohonanSlik(idx) {
         if (hiddenInput) {
             hiddenInput.value = JSON.stringify(window.daftarPermohonanSlikArray);
         }
+        markSlikSubjectsDirty(true);
 
         const tbody = document.getElementById('bodySlikIdeb');
         if (tbody && tbody.querySelectorAll('.slik-row-item').length === 0) {
@@ -1054,8 +1008,10 @@ function hapusBarisPermohonanSlik(idx) {
 
         // Auto Simpan ke Database
         if (typeof simpanForm === 'function') {
-            simpanForm(false, false);
+            await simpanForm(false, false);
         }
+        const kidDel = document.getElementById('kredit_id')?.value || (window.KREDIT_ID_VAL || '');
+        broadcastSlikSyncPing(kidDel);
 
         if (typeof Swal !== 'undefined') {
             Swal.fire({
@@ -1457,6 +1413,9 @@ function tutupModalUploadHasilSlik() {
         modal.classList.add('hidden');
         modal.style.display = 'none';
     }
+    if (typeof flushPendingLiveSlikUpdate === 'function') {
+        flushPendingLiveSlikUpdate();
+    }
 }
 window.tutupModalUploadHasilSlik = tutupModalUploadHasilSlik;
 
@@ -1570,7 +1529,14 @@ async function submitFormUploadHasilSlik(e) {
         }
 
         // Sinkronkan DOM seluruh baris & badge status header dari data server
-        syncDomBarisSlikDariArray();
+        if (typeof renderTabelPermohonanSlik === 'function') {
+            renderTabelPermohonanSlik(window.daftarPermohonanSlikArray || []);
+        } else {
+            syncDomBarisSlikDariArray();
+        }
+        if (typeof updateBannerAlurPetugasSlik === 'function') {
+            updateBannerAlurPetugasSlik(data.status_slik || '', data.hasil_slik || hasilVal);
+        }
 
         const headerBadge = document.getElementById('headerStatusSlikBadge');
         if (headerBadge && data.status_slik) {
@@ -1581,7 +1547,7 @@ async function submitFormUploadHasilSlik(e) {
             }
         }
 
-        if (data.facilities && Array.isArray(data.facilities) && data.facilities.length > 0) {
+        if (data.facilities && Array.isArray(data.facilities)) {
             window.slikFasilitasArray = data.facilities;
             if (typeof renderTabelFasilitasSlik === 'function') {
                 renderTabelFasilitasSlik(window.slikFasilitasArray);
@@ -1611,7 +1577,11 @@ async function submitFormUploadHasilSlik(e) {
             if (typeof sinkronkanHiddenFasilitasSlik === 'function') {
                 sinkronkanHiddenFasilitasSlik();
             }
-            simpanForm(false, false);
+            await simpanForm(false, false);
+        }
+        broadcastSlikSyncPing(kid);
+        if (typeof pollLiveStatusSlik === 'function') {
+            pollLiveStatusSlik(true, { suppressToast: true });
         }
     } catch (err) {
         console.error('Error saat menyimpan hasil SLIK:', err);
@@ -2112,6 +2082,9 @@ function sinkronkanFasilitasSlikKeDaftarUtangTab9() {
         if (typeof renderListUtang === 'function') {
             renderListUtang();
         }
+        if (typeof window.sinkronkanLaporanKeuangan === 'function') {
+            window.sinkronkanLaporanKeuangan();
+        }
     } else {
         // Jika tidak ada fasilitas di SLIK, pastikan metrik nol dan hapus entri SLIK lama
         window.TOTAL_BAKI_DEBET_SLIK = 0;
@@ -2125,6 +2098,9 @@ function sinkronkanFasilitasSlikKeDaftarUtangTab9() {
             window.daftarUtang = window.daftarUtang.filter(u => !u.is_slik);
             if (typeof renderListUtang === 'function') {
                 renderListUtang();
+            }
+            if (typeof window.sinkronkanLaporanKeuangan === 'function') {
+                window.sinkronkanLaporanKeuangan();
             }
         }
     }
@@ -2204,24 +2180,37 @@ function bukaModalPdfSlik(idx) {
     const isSingleOrLegacy = !rowItem || (Array.isArray(window.daftarPermohonanSlikArray) && window.daftarPermohonanSlikArray.length <= 1);
 
     let path = '';
-    if (rowItem && rowItem.berkas_pdf) {
-        path = rowItem.berkas_pdf;
+    let directStreamUrl = '';
+    if (rowItem && (rowItem.berkas_pdf_url || rowItem.berkas_pdf)) {
+        path = rowItem.berkas_pdf || '';
+        directStreamUrl = rowItem.berkas_pdf_url || '';
     } else if (isSingleOrLegacy && hiddenPdf && hiddenPdf.value) {
         path = hiddenPdf.value;
     } else if (isSingleOrLegacy && window.BERKAS_SLIK_PDF_VAL) {
         path = window.BERKAS_SLIK_PDF_VAL;
     }
 
-    if (path) {
-        if (hiddenPdf && !hiddenPdf.value) hiddenPdf.value = path;
-        if (rowItem && !rowItem.berkas_pdf && isSingleOrLegacy) rowItem.berkas_pdf = path;
+    if (path || directStreamUrl) {
+        if (hiddenPdf && path && !hiddenPdf.value) hiddenPdf.value = path;
+        if (rowItem && path && !rowItem.berkas_pdf && isSingleOrLegacy) rowItem.berkas_pdf = path;
 
+        const kidPdf = document.getElementById('kredit_id')?.value || (window.KREDIT_ID_VAL || '');
         const cleanBase = baseUrl.replace(/\/+$/, '');
-        const cleanPath = path.replace(/^\/+/, '');
-        const fullUrl = path.startsWith('http') ? path : (cleanBase + '/' + cleanPath);
+        let fullUrl = directStreamUrl;
+        if (!fullUrl) {
+            const cleanPath = String(path || '').replace(/^\/+/, '');
+            if (cleanPath.startsWith('http://') || cleanPath.startsWith('https://')) {
+                fullUrl = cleanPath;
+            } else {
+                const qsPdf = new URLSearchParams();
+                qsPdf.set('file', cleanPath);
+                if (kidPdf) qsPdf.set('kredit_id', kidPdf);
+                fullUrl = cleanBase + '/pengajuan/stream-berkas?' + qsPdf.toString();
+            }
+        }
 
         if (iframe) iframe.src = fullUrl;
-        if (fileNameLabel) fileNameLabel.innerText = path.split('/').pop();
+        if (fileNameLabel) fileNameLabel.innerText = (path || fullUrl).split('/').pop().split('?')[0] || 'berkas_ideb_slik.pdf';
         if (btnBukaTab) btnBukaTab.href = fullUrl;
         if (pdfWrapper) pdfWrapper.classList.remove('hidden');
         if (emptyWrapper) emptyWrapper.classList.add('hidden');
@@ -2284,4 +2273,567 @@ document.addEventListener('DOMContentLoaded', function() {
     setupModalDropzone('dropzoneIdentitas', 'inputSlikFileIdentitas', 'identitas');
     setupModalDropzone('dropzonePermohonan', 'inputSlikFilePermohonan', 'permohonan');
 });
+
+// ========================================================
+// AUTO-UPDATE DUA ARAH TANPA REFRESH (PENGUSUL <-> PETUGAS SLIK)
+// ========================================================
+function markSlikSubjectsDirty(dirty = true) {
+    window._slikSubjectsDirty = Boolean(dirty);
+    const inp = document.getElementById('slik_subjects_dirty');
+    if (inp) inp.value = dirty ? '1' : '0';
+}
+window.markSlikSubjectsDirty = markSlikSubjectsDirty;
+
+function broadcastSlikSyncPing(kreditId) {
+    try {
+        localStorage.setItem('otw_slik_sync_ping', JSON.stringify({
+            kredit_id: String(kreditId || ''),
+            ts: Date.now(),
+            nonce: Math.random()
+        }));
+    } catch (e) {
+        // Abaikan jika storage diblokir browser
+    }
+}
+window.broadcastSlikSyncPing = broadcastSlikSyncPing;
+
+function bukaPratinjauDokumenSlikByIdx(idx, docType) {
+    const dokMap = window.slikDokumenUploaded || {};
+    const entry = dokMap[idx] || dokMap[String(idx)] || null;
+    const doc = entry ? entry[docType] : null;
+    if (!doc || (!doc.url && !doc.path)) {
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({ icon: 'warning', title: 'Data Kosong', text: 'Berkas belum diunggah untuk subjek ini.', timer: 1500, showConfirmButton: false });
+        }
+        return;
+    }
+    let url = doc.url || '';
+    if (!url && doc.path) {
+        const cleanBase = ((typeof getBaseUrl === 'function') ? getBaseUrl() : (window.BASE_URL || '')).replace(/\/+$/, '');
+        const kid = document.getElementById('kredit_id')?.value || (window.KREDIT_ID_VAL || '');
+        const qs = new URLSearchParams({ file: String(doc.path).replace(/^\/+/, '') });
+        if (kid) qs.set('kredit_id', kid);
+        url = cleanBase + '/pengajuan/stream-berkas?' + qs.toString();
+    }
+    const label = docType === 'identitas' ? 'Dokumen Identitas' : 'Dokumen Permohonan';
+    if (typeof window.bukaPratinjauDokumenSlik === 'function') {
+        window.bukaPratinjauDokumenSlik(url, doc.name || label, label);
+    } else if (typeof window.previewFilePengajuanSlik === 'function') {
+        window.activePreviewDocIdx = idx;
+        window.previewFilePengajuanSlik(docType);
+    }
+}
+window.bukaPratinjauDokumenSlikByIdx = bukaPratinjauDokumenSlikByIdx;
+
+function salinTeksByIdx(idx, field) {
+    const item = findSlikRowItem(idx);
+    const val = item ? (field === 'no_reff' ? (item.no_reff || '-') : (item.no_id || '-')) : '-';
+    const label = field === 'no_reff' ? 'No. Reff SLIK' : 'No. ID';
+    if (typeof window.salinTeks === 'function') {
+        window.salinTeks(val, label);
+    }
+}
+window.salinTeksByIdx = salinTeksByIdx;
+
+function buildHasilBadgeClass(hasilStr) {
+    const low = String(hasilStr || '').toLowerCase();
+    if (low.includes('lancar') && !low.includes('kurang')) {
+        return 'border-[#00a859] text-[#00a859] bg-emerald-50/30';
+    }
+    if (['dpk', 'kurang lancar', 'diragukan', 'macet'].includes(low) || low.includes('tunggakan') || low.includes('kol 2')) {
+        return 'border-amber-500 text-amber-600 bg-amber-50/30';
+    }
+    return 'border-slate-300 text-slate-500 bg-slate-50/50';
+}
+
+function buildPengusulSlikRowHtml(row, isChecked = true) {
+    const esc = window.escapeHtmlText;
+    const idx = parseInt(row.index ?? 0, 10);
+    const nama = row.nama || '';
+    const noId = row.no_id || '';
+    const keterkaitan = row.keterkaitan || 'Pemohon';
+    const noReff = row.no_reff || '';
+    const tanggal = row.tanggal || '';
+    const status = row.status || 'Belum Terbit';
+    const hasil = row.hasil || 'Menunggu';
+    const pengusul = row.pengusul || 'Staff Pengusul Kredit';
+    const stLow = status.toLowerCase();
+    const isTerbit = (stLow === 'telah terbit' || stLow === 'terbit');
+    const hasilColor = buildHasilBadgeClass(hasil);
+    const statusBadge = isTerbit
+        ? '<span class="inline-block bg-[#00a859] text-white font-bold text-[10px] px-2.5 py-0.5 rounded shadow-2xs">Telah Terbit</span>'
+        : (stLow.includes('menunggu')
+            ? `<span class="inline-block bg-blue-600 text-white font-bold text-[10px] px-2.5 py-0.5 rounded shadow-2xs">${esc(status)}</span>`
+            : `<span class="inline-block bg-[#f59e0b] text-white font-bold text-[10px] px-2.5 py-0.5 rounded shadow-2xs">${esc(status)}</span>`);
+
+    return `
+        <tr class="hover:bg-slate-50/70 transition slik-row-item" data-index="${idx}" id="slik-row-${idx}">
+            <td class="py-2.5 px-2 text-center whitespace-nowrap">
+                <div class="flex items-center justify-center">
+                    <input type="checkbox" class="slik-select-item w-3.5 h-3.5 rounded text-blue-600 border-slate-300 focus:ring-blue-500 cursor-pointer" data-index="${idx}" value="${idx}" ${isChecked ? 'checked' : ''}>
+                </div>
+            </td>
+            <td class="py-2.5 px-2 whitespace-nowrap text-[11px] text-slate-600" id="cell-tgl-${idx}">
+                ${esc(tanggal)}
+            </td>
+            <td class="py-2.5 px-2 text-[11px] font-semibold text-slate-700 max-w-[130px] truncate" id="cell-reff-${idx}" title="${esc(noReff)}">
+                ${esc(noReff)}
+            </td>
+            <td class="py-2.5 px-2 whitespace-nowrap" id="status-badge-cell-${idx}">
+                ${statusBadge}
+            </td>
+            <td class="py-2.5 px-2 whitespace-nowrap text-[11px] font-semibold text-slate-800" id="cell-noid-${idx}">
+                ${esc(noId)}
+            </td>
+            <td class="py-2.5 px-2 whitespace-nowrap text-[11px] font-bold text-slate-900" id="cell-nama-${idx}">
+                <div class="flex items-center gap-1">
+                    <span>${esc(nama)}</span>
+                    <span class="text-[9px] font-bold px-1 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200/60 uppercase">${esc(keterkaitan)}</span>
+                </div>
+            </td>
+            <td class="py-2.5 px-2 whitespace-nowrap text-center" id="hasil-badge-cell-${idx}">
+                <span class="inline-block px-2 py-0.5 rounded-full border ${hasilColor} text-[10px] font-bold">
+                    ${esc(hasil)}
+                </span>
+            </td>
+            <td class="py-2.5 px-2 text-center whitespace-nowrap">
+                <button type="button" onclick="bukaModalRingkasanSlik(${idx})"
+                        class="inline-flex items-center justify-center gap-1 h-7 px-2.5 bg-white border border-[#4834d4] hover:bg-indigo-50 text-[#4834d4] rounded-lg text-[11px] font-semibold transition cursor-pointer shadow-2xs whitespace-nowrap shrink-0">
+                    <svg class="w-3.5 h-3.5 text-[#4834d4] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                    <span>Lihat</span>
+                </button>
+            </td>
+            <td class="py-2.5 px-2 text-center whitespace-nowrap">
+                <button type="button" onclick="bukaModalPdfSlik(${idx})"
+                        class="inline-flex items-center justify-center gap-1 h-7 px-2.5 bg-white border border-[#4834d4] hover:bg-indigo-50 text-[#4834d4] rounded-lg text-[11px] font-semibold transition cursor-pointer shadow-2xs whitespace-nowrap shrink-0">
+                    <svg class="w-3.5 h-3.5 text-[#4834d4] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                    <span>Lihat</span>
+                </button>
+            </td>
+            <td class="py-2.5 px-2 text-[11px] text-slate-600 max-w-[100px] truncate" id="cell-pengusul-${idx}" title="${esc(pengusul)}">
+                ${esc(pengusul)}
+            </td>
+            <td class="py-2.5 px-2 text-center whitespace-nowrap">
+                <div class="slik-aksi-group inline-flex flex-nowrap items-center gap-1.5 justify-center whitespace-nowrap" style="display:inline-flex;flex-wrap:nowrap;align-items:center;gap:6px;white-space:nowrap;">
+                    <button type="button" onclick="bukaModalLihatDokumenSlik(${idx})"
+                            class="inline-flex items-center justify-center w-7 h-7 text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 rounded-lg transition cursor-pointer border border-blue-200 shadow-2xs shrink-0"
+                            title="Lihat Dokumen yang Diunggah (Identitas & Permohonan)">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                    </button>
+                    <button type="button" onclick="toggleDropdownProsesSlik(event,${idx})"
+                            class="inline-flex items-center justify-center gap-1 h-7 px-2.5 bg-[#0a0082] hover:bg-[#07005e] text-white rounded-lg text-[11px] font-bold transition shadow-xs cursor-pointer whitespace-nowrap shrink-0"
+                            data-proses-idx="${idx}">
+                        <span>Proses</span>
+                        <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"></path></svg>
+                    </button>
+                    <button type="button" onclick="hapusBarisPermohonanSlik(${idx})"
+                            class="inline-flex items-center justify-center w-7 h-7 text-rose-500 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg transition cursor-pointer border border-rose-200 shrink-0"
+                            title="Hapus permohonan ini">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                    </button>
+                </div>
+            </td>
+        </tr>
+    `;
+}
+
+function buildPetugasSlikRowHtml(row, isChecked = true) {
+    const esc = window.escapeHtmlText;
+    const idx = parseInt(row.index ?? 0, 10);
+    const nama = row.nama || (window.NAMA_DEBITUR_VAL || 'Debitur');
+    const noId = row.no_id || (window.NO_ID_VAL || '-');
+    const keterkaitan = row.keterkaitan || 'Pemohon';
+    const noReff = row.no_reff || '-';
+    const tanggal = row.tanggal || '-';
+    const status = row.status || 'Menunggu Pengecekan';
+    const hasil = row.hasil || 'Menunggu';
+    const stLower = status.toLowerCase();
+    const isTerbit = (stLower === 'telah terbit' || stLower === 'terbit');
+    const hasilColor = buildHasilBadgeClass(hasil);
+
+    const statusBadge = isTerbit
+        ? '<span class="inline-block bg-[#00a859] text-white font-bold text-[10px] px-2.5 py-0.5 rounded shadow-2xs">Telah Terbit</span>'
+        : (stLower.includes('menunggu')
+            ? `<span class="inline-block bg-blue-600 text-white font-bold text-[10px] px-2.5 py-0.5 rounded shadow-2xs">${esc(status)}</span>`
+            : `<span class="inline-block bg-[#f59e0b] text-white font-bold text-[10px] px-2.5 py-0.5 rounded shadow-2xs">${esc(status)}</span>`);
+
+    const dokEntry = (window.slikDokumenUploaded && (window.slikDokumenUploaded[idx] || window.slikDokumenUploaded[String(idx)])) || {};
+    const docId = dokEntry.identitas || row.file_identitas || null;
+    const docPerm = dokEntry.permohonan || row.file_permohonan || null;
+
+    let dokHtml = '';
+    if (docId) {
+        dokHtml += `<button type="button" onclick="bukaPratinjauDokumenSlikByIdx(${idx}, 'identitas')" class="inline-flex items-center justify-center gap-1 h-7 px-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-[10px] font-bold transition cursor-pointer shadow-2xs whitespace-nowrap shrink-0" title="Lihat Identitas: ${esc(docId.name || 'Berkas Identitas')}"><svg class="w-3.5 h-3.5 text-blue-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2M15 11h3m-3 4h2"></path></svg><span>Identitas</span></button>`;
+    }
+    if (docPerm) {
+        dokHtml += `<button type="button" onclick="bukaPratinjauDokumenSlikByIdx(${idx}, 'permohonan')" class="inline-flex items-center justify-center gap-1 h-7 px-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-[10px] font-bold transition cursor-pointer shadow-2xs whitespace-nowrap shrink-0" title="Lihat Permohonan: ${esc(docPerm.name || 'Berkas Permohonan')}"><svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg><span>Permohonan</span></button>`;
+    }
+    if (!dokHtml) {
+        dokHtml = '<span class="text-slate-400 text-[10px] italic">-</span>';
+    }
+
+    const btnProsesHtml = !isTerbit
+        ? `<button type="button" id="btnProsesSlikRow-${idx}" onclick="bukaModalUploadHasilSlik(${idx})" class="inline-flex items-center justify-center gap-1.5 h-7 px-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white rounded-lg text-[11px] font-semibold shadow-2xs transition cursor-pointer whitespace-nowrap shrink-0" title="Proses / Upload Hasil SLIK"><svg class="w-3.5 h-3.5 text-white shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg><span>Proses</span></button>`
+        : '';
+
+    return `
+        <tr class="hover:bg-slate-50/80 transition slik-row-item" data-index="${idx}" id="slik-row-${idx}">
+            <td class="py-2.5 px-2 text-center whitespace-nowrap" data-label="Pilih">
+                <div class="flex items-center justify-center">
+                    <input type="checkbox" class="slik-select-item slik-subjek-item w-3.5 h-3.5 rounded text-blue-600 border-slate-300 focus:ring-blue-500 cursor-pointer" data-index="${idx}" value="${esc(noReff)}" ${isChecked ? 'checked' : ''}>
+                </div>
+            </td>
+            <td class="py-2.5 px-2.5 whitespace-nowrap text-[11px] text-slate-600" id="cell-tgl-${idx}" data-label="Tanggal">${esc(tanggal)}</td>
+            <td class="py-2.5 px-2.5 text-[11px] font-semibold text-slate-700 md:max-w-[140px] truncate" id="cell-reff-${idx}" title="${esc(noReff)}" data-label="No. Reff">
+                <div class="flex items-center justify-end md:justify-start gap-1.5 min-w-0">
+                    <span class="font-mono font-bold text-blue-900 text-[11px] truncate">${esc(noReff)}</span>
+                    <button type="button" onclick="salinTeksByIdx(${idx}, 'no_reff')" class="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition cursor-pointer shrink-0" title="Salin No Reff"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg></button>
+                </div>
+            </td>
+            <td class="py-2.5 px-2.5 whitespace-nowrap" id="status-badge-cell-${idx}" data-label="Status">${statusBadge}</td>
+            <td class="py-2.5 px-2.5 whitespace-nowrap text-[11px] font-semibold text-slate-800" id="cell-noid-${idx}" data-label="No. ID">
+                <div class="flex items-center justify-end md:justify-start gap-1.5 min-w-0">
+                    <span class="font-mono font-bold text-slate-900 text-[11px] break-all md:break-normal">${esc(noId)}</span>
+                    <button type="button" onclick="salinTeksByIdx(${idx}, 'no_id')" class="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition cursor-pointer shrink-0" title="Salin No ID"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg></button>
+                </div>
+            </td>
+            <td class="py-2.5 px-2.5 whitespace-nowrap text-[11px] font-bold text-slate-900" id="cell-nama-${idx}" data-label="Subjek">
+                <div class="flex flex-wrap items-center justify-end md:justify-start gap-1.5 min-w-0">
+                    <span class="break-words">${esc(nama)}</span>
+                    <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 uppercase shrink-0">${esc(keterkaitan)}</span>
+                </div>
+            </td>
+            <td class="py-2.5 px-2.5 whitespace-nowrap text-center" id="hasil-badge-cell-${idx}" data-label="Hasil">
+                <span class="inline-block px-2.5 py-0.5 rounded-full border ${hasilColor} text-[10px] font-bold">${esc(hasil)}</span>
+            </td>
+            <td class="py-2.5 px-2.5 text-center whitespace-nowrap" data-label="Ringkasan">
+                <button type="button" onclick="bukaModalRingkasanSlik(${idx})" class="inline-flex items-center justify-center gap-1 h-7 px-2.5 bg-white border border-[#4834d4] hover:bg-indigo-50 text-[#4834d4] rounded-lg text-[11px] font-semibold transition cursor-pointer shadow-2xs whitespace-nowrap shrink-0"><svg class="w-3.5 h-3.5 text-[#4834d4] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg><span>Lihat</span></button>
+            </td>
+            <td class="py-2.5 px-2.5 text-center whitespace-nowrap" data-label="Hasil PDF">
+                <button type="button" onclick="bukaModalPdfSlik(${idx})" class="inline-flex items-center justify-center gap-1 h-7 px-2.5 bg-white border border-[#4834d4] hover:bg-indigo-50 text-[#4834d4] rounded-lg text-[11px] font-semibold transition cursor-pointer shadow-2xs whitespace-nowrap shrink-0"><svg class="w-3.5 h-3.5 text-[#4834d4] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg><span>Lihat</span></button>
+            </td>
+            <td class="py-2.5 px-2.5 text-center whitespace-nowrap" data-label="Dokumen">
+                <div class="slik-dok-group inline-flex flex-nowrap items-center justify-end md:justify-center gap-1.5 whitespace-nowrap" style="display:inline-flex;flex-wrap:nowrap;align-items:center;gap:6px;white-space:nowrap;">${dokHtml}</div>
+            </td>
+            <td class="py-2.5 px-2.5 text-center whitespace-nowrap" data-label="Aksi">
+                <div class="slik-aksi-group inline-flex flex-nowrap items-center justify-end md:justify-center gap-1.5 whitespace-nowrap" style="display:inline-flex;flex-wrap:nowrap;align-items:center;gap:6px;white-space:nowrap;">
+                    ${btnProsesHtml}
+                    <button type="button" onclick="editHasilSlik(${idx})" class="inline-flex items-center justify-center w-7 h-7 text-amber-600 hover:text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg shadow-2xs transition cursor-pointer shrink-0" title="Edit Hasil SLIK"><svg class="w-3.5 h-3.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg></button>
+                    <button type="button" onclick="hapusHasilSlik(${idx})" class="inline-flex items-center justify-center w-7 h-7 text-rose-600 hover:text-rose-800 bg-rose-50 hover:bg-rose-100 border border-rose-300 rounded-lg shadow-2xs transition cursor-pointer shrink-0" title="Hapus Subjek SLIK"><svg class="w-3.5 h-3.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button>
+                </div>
+            </td>
+        </tr>
+    `;
+}
+
+function updateBannerAlurPetugasSlik(statusSlikVal, hasilSlikVal) {
+    const banner = document.getElementById('bannerAlurPetugasSlik');
+    if (!banner) return;
+    const isPetugasAktif = (parseInt(window.PETUGAS_SLIK_AKTIF, 10) === 1);
+    const isPetugasRole = Boolean(window.USER_ROLE && window.USER_ROLE.toLowerCase().includes('slik'));
+    if (!isPetugasAktif || isPetugasRole) return;
+
+    const stLow = String(statusSlikVal || '').toLowerCase();
+    const isTerbit = (stLow === 'terbit' || stLow === 'telah terbit');
+    const isMenunggu = (stLow === 'menunggu pengecekan');
+    const iconBox = document.getElementById('iconBannerPetugasSlik');
+    const titleEl = document.getElementById('titleBannerPetugasSlik');
+    const badgeEl = document.getElementById('badgeAlertSlik');
+    const descEl = document.getElementById('deskripsiAlertSlik');
+    const btnEl = document.getElementById('btnAksiBannerSlik');
+
+    if (isTerbit) {
+        banner.className = 'mb-5 p-3.5 sm:p-4 rounded-lg bg-emerald-50/90 border border-emerald-200 text-emerald-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3';
+        if (iconBox) {
+            iconBox.className = 'w-8 h-8 rounded-md bg-emerald-100 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0';
+            iconBox.innerHTML = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M5 13l4 4L19 7"></path></svg>';
+        }
+        if (titleEl) titleEl.className = 'font-bold text-xs uppercase tracking-wide text-emerald-900';
+        if (badgeEl) {
+            badgeEl.className = 'text-[10px] font-semibold px-2 py-0.5 rounded whitespace-nowrap shrink-0 bg-emerald-100 text-emerald-800 border border-emerald-200';
+            badgeEl.textContent = 'SLIK Terbit';
+        }
+        if (descEl) {
+            descEl.className = 'text-[11px] text-emerald-800 mt-1 leading-relaxed';
+            descEl.innerHTML = `Hasil verifikasi SLIK telah diterbitkan oleh <strong>Petugas SLIK OJK</strong> (<strong>${window.escapeHtmlText(hasilSlikVal || 'Terverifikasi')}</strong>). Anda dapat melihat ringkasan fasilitas dan PDF hasil pada tabel di bawah.`;
+        }
+        if (btnEl) btnEl.textContent = 'Ajukan Cek Ulang';
+    } else {
+        banner.className = 'mb-5 p-3.5 sm:p-4 rounded-lg bg-amber-50/90 border border-amber-200 text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3';
+        if (iconBox) {
+            iconBox.className = 'w-8 h-8 rounded-md bg-amber-100 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0';
+            iconBox.innerHTML = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>';
+        }
+        if (titleEl) titleEl.className = 'font-bold text-xs uppercase tracking-wide text-amber-900';
+        if (badgeEl) {
+            badgeEl.className = isMenunggu
+                ? 'text-[10px] font-semibold px-2 py-0.5 rounded whitespace-nowrap shrink-0 bg-blue-100 text-blue-800'
+                : 'text-[10px] font-semibold px-2 py-0.5 rounded whitespace-nowrap shrink-0 bg-amber-200/80 text-amber-900';
+            badgeEl.textContent = isMenunggu ? 'Antrean Petugas SLIK' : 'Petugas SLIK Aktif (Upload Hasil Terkunci)';
+        }
+        if (descEl) {
+            descEl.className = 'text-[11px] text-amber-800 mt-1 leading-relaxed';
+            descEl.innerHTML = isMenunggu
+                ? 'Permohonan SLIK debitur telah berhasil dikirimkan ke <strong>Petugas Verifikator SLIK OJK</strong>. Penguploadan hasil PDF/TXT dilakukan langsung oleh Petugas SLIK.'
+                : 'Pemeriksaan dan penguploadan hasil SLIK ditangani oleh <strong>Petugas SLIK OJK</strong>. Silakan periksa data permohonan di bawah lalu klik <strong>Ajukan ke Petugas SLIK</strong>.';
+        }
+        if (btnEl) btnEl.textContent = isMenunggu ? 'Kirim Ulang ke Petugas' : 'Ajukan ke Petugas SLIK';
+    }
+}
+window.updateBannerAlurPetugasSlik = updateBannerAlurPetugasSlik;
+
+function renderTabelPermohonanSlik(list) {
+    const tbody = document.getElementById('bodySlikIdeb');
+    if (!tbody) return;
+    const isVerifPage = Boolean(window.SLIK_VERIFIKASI_PAGE || document.getElementById('verifNamaDebitur'));
+
+    const prevChecked = {};
+    tbody.querySelectorAll('.slik-select-item').forEach(cb => {
+        const idx = cb.getAttribute('data-index');
+        if (idx !== null) prevChecked[String(idx)] = cb.checked;
+    });
+
+    const items = Array.isArray(list) ? list : [];
+    const maxIdx = items.length > 0 ? Math.max(...items.map(r => parseInt(r.index, 10) || 0)) : -1;
+    permohonanCount = maxIdx + 1;
+
+    if (items.length === 0) {
+        if (isVerifPage) {
+            tbody.innerHTML = '<tr id="emptySubjekSlikRow"><td colspan="11" class="py-10 px-4 text-center text-xs text-slate-400 italic bg-white"><div class="flex flex-col items-center justify-center gap-1.5"><svg class="w-8 h-8 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg><span class="font-bold text-slate-600">Belum ada subjek SLIK.</span></div></td></tr>';
+        } else {
+            tbody.innerHTML = '<tr id="emptyStateSlik"><td colspan="11" class="py-10 text-center text-xs text-slate-400 font-medium">Belum ada permohonan SLIK. Klik <strong>Tambah Pengajuan SLIK</strong> untuk menambah.</td></tr>';
+        }
+    } else {
+        tbody.innerHTML = items.map(row => {
+            const rIdx = String(parseInt(row.index ?? 0, 10));
+            const checked = Object.prototype.hasOwnProperty.call(prevChecked, rIdx) ? prevChecked[rIdx] : true;
+            return isVerifPage ? buildPetugasSlikRowHtml(row, checked) : buildPengusulSlikRowHtml(row, checked);
+        }).join('');
+    }
+
+    const badgeSubjek = document.getElementById('badgeJumlahSubjekSlik');
+    if (badgeSubjek) badgeSubjek.textContent = items.length + ' Subjek';
+    const badgeSubjekMb = document.getElementById('badgeJumlahSubjekSlikMobile');
+    if (badgeSubjekMb) badgeSubjekMb.textContent = items.length + ' Subjek';
+
+    const searchEl = document.getElementById('searchSlikIdeb');
+    if (searchEl && searchEl.value) {
+        filterTabelSlik(searchEl.value);
+    }
+}
+window.renderTabelPermohonanSlik = renderTabelPermohonanSlik;
+
+var _lastLiveSlikHash = '';
+var _isPollingLiveSlik = false;
+var _pendingLiveSlikPayload = null;
+
+function isSlikEditModalOpen() {
+    const mTambah = document.getElementById('modalTambahPermohonanSlik');
+    const mUpload = document.getElementById('modalUploadHasilSlik');
+    const tambahOpen = Boolean(mTambah && !mTambah.classList.contains('hidden'));
+    const uploadOpen = Boolean(mUpload && !mUpload.classList.contains('hidden') && mUpload.style.display !== 'none');
+    return tambahOpen || uploadOpen;
+}
+
+function applyLiveSlikSnapshot(data, opts = {}) {
+    if (!data) return;
+
+    const prevStatus = document.getElementById('hidden_status_slik')?.value || '';
+    const isVerifPage = Boolean(window.SLIK_VERIFIKASI_PAGE || document.getElementById('verifNamaDebitur'));
+
+    window.daftarPermohonanSlikArray = Array.isArray(data.daftar_permohonan_slik) ? data.daftar_permohonan_slik : [];
+    window.slikDokumenUploaded = data.dokumen_map || {};
+    window.slikFasilitasArray = Array.isArray(data.facilities) ? data.facilities : [];
+
+    if (typeof data.petugas_slik_aktif !== 'undefined') {
+        window.PETUGAS_SLIK_AKTIF = parseInt(data.petugas_slik_aktif, 10) || 0;
+        const isPetugasRole = Boolean(window.USER_ROLE && window.USER_ROLE.toLowerCase().includes('slik'));
+        window.CAN_EDIT_SLIK = (isPetugasRole || window.PETUGAS_SLIK_AKTIF === 0);
+    }
+    if (data.nama_debitur) window.NAMA_DEBITUR_VAL = String(data.nama_debitur).toUpperCase();
+    window.BERKAS_SLIK_PDF_VAL = data.berkas_slik_pdf || '';
+    window.BERKAS_SLIK_TXT_VAL = data.berkas_slik_txt || '';
+
+    const hidDaftar = document.getElementById('hidden_daftar_permohonan_slik');
+    if (hidDaftar) hidDaftar.value = JSON.stringify(window.daftarPermohonanSlikArray);
+    const hidStatus = document.getElementById('hidden_status_slik');
+    if (hidStatus && data.status_slik) hidStatus.value = data.status_slik;
+    const inpStatus = document.getElementById('inputStatusSlik');
+    if (inpStatus && data.status_slik) inpStatus.value = data.status_slik;
+    const hidHasil = document.getElementById('hidden_hasil_slik');
+    if (hidHasil && data.hasil_slik) hidHasil.value = data.hasil_slik;
+    const hidRingkasan = document.getElementById('ringkasan_slik');
+    if (hidRingkasan && typeof data.ringkasan_slik !== 'undefined') hidRingkasan.value = data.ringkasan_slik || '';
+    const hidPdf = document.getElementById('hidden_berkas_slik_pdf');
+    if (hidPdf) hidPdf.value = data.berkas_slik_pdf || '';
+    const hidTxt = document.getElementById('hidden_berkas_slik_txt');
+    if (hidTxt) hidTxt.value = data.berkas_slik_txt || '';
+    markSlikSubjectsDirty(false);
+
+    // Header info halaman Verifikasi Petugas SLIK
+    const elNama = document.getElementById('verifNamaDebitur');
+    if (elNama && data.nama_debitur) elNama.textContent = data.nama_debitur;
+    const elUsaha = document.getElementById('verifUsahaDebitur');
+    if (elUsaha && data.usaha_display) elUsaha.textContent = data.usaha_display;
+    const elPlafon = document.getElementById('verifPlafonDebitur');
+    if (elPlafon && typeof data.plafon_pengajuan !== 'undefined') {
+        elPlafon.textContent = formatRupiahDisplay(data.plafon_pengajuan);
+    }
+
+    const headerBadge = document.getElementById('headerStatusSlikBadge');
+    if (headerBadge && data.status_slik) {
+        const stLow = String(data.status_slik).toLowerCase();
+        if (stLow === 'terbit' || stLow === 'telah terbit') {
+            headerBadge.innerHTML = '<span class="px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full text-[11px] sm:text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-300 ring-1 ring-emerald-200/50 inline-flex items-center gap-1.5 shadow-2xs whitespace-nowrap"><svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>SLIK Terbit</span>';
+        } else {
+            headerBadge.innerHTML = '<span class="px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full text-[11px] sm:text-xs font-bold bg-amber-50 text-amber-700 border border-amber-300 ring-1 ring-amber-200/50 inline-flex items-center gap-1.5 shadow-2xs whitespace-nowrap"><span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0"></span>Menunggu Verifikasi</span>';
+        }
+    }
+
+    renderTabelPermohonanSlik(window.daftarPermohonanSlikArray);
+    updateBannerAlurPetugasSlik(data.status_slik, data.hasil_slik);
+
+    if (typeof renderTabelFasilitasSlik === 'function') {
+        renderTabelFasilitasSlik(window.slikFasilitasArray);
+    }
+    if (typeof hitungMetrikRingkasanSlik === 'function') {
+        hitungMetrikRingkasanSlik();
+    }
+    if (typeof sinkronkanHiddenFasilitasSlik === 'function') {
+        sinkronkanHiddenFasilitasSlik();
+    }
+
+    // Jika modal ringkasan sedang terbuka, perbarui tampilan secara live
+    const modalRingkasan = document.getElementById('modalRingkasanSlik');
+    if (modalRingkasan && !modalRingkasan.classList.contains('hidden')) {
+        const activeRow = findSlikRowItem(currentActiveSlikIndex);
+        const debBadge = document.getElementById('ringkasanDebiturHasilBadge');
+        if (debBadge && activeRow) {
+            debBadge.textContent = activeRow.hasil || 'Menunggu';
+            debBadge.className = (String(activeRow.hasil || '').toLowerCase().includes('lancar') && !String(activeRow.hasil || '').toLowerCase().includes('kurang'))
+                ? 'px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 whitespace-nowrap'
+                : 'px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300 whitespace-nowrap';
+        }
+        if (window.slikFasilitasArray.length > 0 && typeof tampilkanTabelRingkasanSlik === 'function') {
+            tampilkanTabelRingkasanSlik();
+        }
+    }
+
+    // Jika modal PDF SLIK sedang terbuka, perbarui URL PDF jika baru diupload
+    const modalPdf = document.getElementById('modalPdfSlik');
+    if (modalPdf && !modalPdf.classList.contains('hidden')) {
+        bukaModalPdfSlik(currentActiveSlikIndex);
+    }
+
+    if (opts.showToast && typeof Swal !== 'undefined') {
+        const newStLow = String(data.status_slik || '').toLowerCase();
+        const prevStLow = String(prevStatus || '').toLowerCase();
+        let toastMsg = isVerifPage
+            ? 'Data permohonan SLIK diperbarui otomatis oleh Pengusul'
+            : 'Data SLIK diperbarui otomatis';
+        if (!isVerifPage && (newStLow === 'terbit' || newStLow === 'telah terbit') && prevStLow !== newStLow) {
+            toastMsg = 'Hasil SLIK telah diterbitkan oleh Petugas SLIK!';
+        } else if (!isVerifPage) {
+            toastMsg = 'Data & hasil SLIK diperbarui otomatis oleh Petugas SLIK';
+        }
+        Swal.fire({
+            toast: true,
+            position: 'top-end',
+            icon: 'info',
+            title: toastMsg,
+            showConfirmButton: false,
+            timer: 2600
+        });
+    }
+}
+
+function flushPendingLiveSlikUpdate() {
+    if (_pendingLiveSlikPayload && !isSlikEditModalOpen()) {
+        const queued = _pendingLiveSlikPayload;
+        _pendingLiveSlikPayload = null;
+        applyLiveSlikSnapshot(queued.data, queued.opts);
+    }
+}
+window.flushPendingLiveSlikUpdate = flushPendingLiveSlikUpdate;
+
+async function pollLiveStatusSlik(force = false, opts = {}) {
+    const kid = parseInt(document.getElementById('kredit_id')?.value || window.KREDIT_ID_VAL || '0', 10);
+    if (!kid || kid <= 0 || _isPollingLiveSlik) return;
+    if (window._slikSubjectsDirty && !force) return;
+
+    _isPollingLiveSlik = true;
+    try {
+        const baseUrl = ((typeof getBaseUrl === 'function') ? getBaseUrl() : (window.BASE_URL || '')).replace(/\/+$/, '');
+        const qs = (!force && _lastLiveSlikHash) ? ('?v=' + encodeURIComponent(_lastLiveSlikHash)) : '';
+        const res = await fetch(baseUrl + '/pengajuan/slik-live-status/' + kid + qs, {
+            method: 'GET',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            cache: 'no-store'
+        });
+        if (!res.ok) return;
+        const payload = await res.json();
+        if (!payload || !payload.status) return;
+
+        if (!payload.changed) {
+            if (payload.version_hash) _lastLiveSlikHash = payload.version_hash;
+            return;
+        }
+
+        const wasInitialized = (_lastLiveSlikHash !== '');
+        _lastLiveSlikHash = payload.version_hash || '';
+        const showToast = Boolean(wasInitialized && !opts.suppressToast);
+
+        if (isSlikEditModalOpen()) {
+            _pendingLiveSlikPayload = { data: payload.data, opts: { showToast } };
+            return;
+        }
+        applyLiveSlikSnapshot(payload.data, { showToast });
+    } catch (e) {
+        // Abaikan error jaringan sementara saat polling background
+    } finally {
+        _isPollingLiveSlik = false;
+    }
+}
+window.pollLiveStatusSlik = pollLiveStatusSlik;
+
+(function initLiveSyncSlikTwoWay() {
+    const startSync = function() {
+        const kid = parseInt(document.getElementById('kredit_id')?.value || window.KREDIT_ID_VAL || '0', 10);
+        if (kid > 0) {
+            pollLiveStatusSlik(true, { suppressToast: true });
+        }
+        setInterval(function() {
+            if (document.visibilityState === 'visible') {
+                pollLiveStatusSlik(false, { suppressToast: false });
+            }
+        }, 4000);
+        document.addEventListener('visibilitychange', function() {
+            if (document.visibilityState === 'visible') {
+                pollLiveStatusSlik(false, { suppressToast: false });
+            }
+        });
+        window.addEventListener('focus', function() {
+            pollLiveStatusSlik(false, { suppressToast: false });
+        });
+        window.addEventListener('storage', function(e) {
+            if (!e || e.key !== 'otw_slik_sync_ping' || !e.newValue) return;
+            try {
+                const msg = JSON.parse(e.newValue);
+                const myKid = String(document.getElementById('kredit_id')?.value || window.KREDIT_ID_VAL || '');
+                if (!msg.kredit_id || !myKid || String(msg.kredit_id) === myKid) {
+                    pollLiveStatusSlik(false, { suppressToast: false });
+                }
+            } catch (errPing) {
+                pollLiveStatusSlik(false, { suppressToast: false });
+            }
+        });
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', startSync);
+    } else {
+        startSync();
+    }
+})();
+
 

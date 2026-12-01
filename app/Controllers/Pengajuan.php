@@ -1060,8 +1060,11 @@ class Pengajuan extends BaseController
             }
         }
 
-        // Sinkronisasi daftar_permohonan_slik agar tambah/edit/hapus subjek selalu tersimpan & tetap melindungi hasil terbit Petugas SLIK
-        if (!empty($input['daftar_permohonan_slik'])) {
+        // Sinkronisasi daftar_permohonan_slik agar tambah/edit/hapus subjek selalu tersimpan & tetap melindungi hasil terbit Petugas SLIK.
+        // Jika pengusul auto-save dari tab lain (slik_subjects_dirty === '0') dan DB sudah memiliki data, pertahankan snapshot DB agar tidak menimpa update paralel Petugas SLIK.
+        $slikDirtyFlag = $input['slik_subjects_dirty'] ?? null;
+        $skipStaleSlikOverwrite = ($kreditId && !$isPetugasSlikUser && $slikDirtyFlag === '0' && isset($existing['daftar_permohonan_slik']) && $existing['daftar_permohonan_slik'] !== null && $existing['daftar_permohonan_slik'] !== '');
+        if (!$skipStaleSlikOverwrite && !empty($input['daftar_permohonan_slik'])) {
             $postSlikList = json_decode($input['daftar_permohonan_slik'], true);
             if (is_array($postSlikList)) {
                 $dbSlikList = ($kreditId && !empty($existing['daftar_permohonan_slik']))
@@ -4191,6 +4194,232 @@ class Pengajuan extends BaseController
             'pdf_path'   => $pdfPath,
             'txt_path'   => $txtPath
         ]);
+    }
+
+    /**
+     * Endpoint polling ringan (tanpa refresh) untuk sinkronisasi dua arah antara Pengusul dan Petugas SLIK.
+     */
+    public function slikLiveStatus($kreditId = null)
+    {
+        $kid = (int)$kreditId;
+        if ($kid <= 0) {
+            $kid = (int)($this->request->getGet('kredit_id') ?? $this->request->getPost('kredit_id') ?? 0);
+        }
+        $auth = $this->authorizeKreditRequest($kid, true, true, false);
+        if (!$auth['ok']) {
+            return $auth['response'];
+        }
+
+        $kredit = $auth['kredit'];
+        $payload = $this->buildSlikLivePayload($kredit);
+        $knownHash = trim((string)($this->request->getGet('v') ?? $this->request->getPost('v') ?? $this->request->getGet('known_hash') ?? $this->request->getPost('known_hash') ?? ''));
+
+        if ($knownHash !== '' && hash_equals($payload['version_hash'], $knownHash)) {
+            return $this->response->setJSON([
+                'status'       => true,
+                'changed'      => false,
+                'version_hash' => $payload['version_hash'],
+            ]);
+        }
+
+        return $this->response->setJSON([
+            'status'       => true,
+            'changed'      => true,
+            'version_hash' => $payload['version_hash'],
+            'data'         => $payload['data'],
+        ]);
+    }
+
+    /**
+     * Bangun snapshot terstruktur SLIK + hash versi untuk sinkronisasi real-time Pengusul <-> Petugas SLIK.
+     */
+    private function buildSlikLivePayload(array $kredit): array
+    {
+        $kid = (int)($kredit['kredit_id'] ?? 0);
+        $pengaturan = $this->db->table('pengaturan_sistem')->where('id', 1)->get()->getRowArray() ?? [];
+        $petugasSlikAktif = (int)($pengaturan['petugas_slik_aktif'] ?? (($pengaturan['ijin_pengusul_isi_slik'] ?? 1) == 0 ? 1 : 0));
+
+        $rawDaftar = $kredit['daftar_permohonan_slik'] ?? null;
+        $daftarSlik = [];
+        if ($rawDaftar !== null && $rawDaftar !== '') {
+            $dec = json_decode((string)$rawDaftar, true);
+            if (is_array($dec)) {
+                $daftarSlik = $dec;
+            }
+        }
+
+        $tglTs = !empty($kredit['created_at']) ? strtotime($kredit['created_at']) : time();
+        $isBu = (isset($kredit['jenis_debitur']) && (
+            stripos($kredit['jenis_debitur'], 'badan') !== false
+            || stripos($kredit['jenis_debitur'], 'usaha') !== false
+            || stripos($kredit['jenis_debitur'], 'pt') !== false
+            || stripos($kredit['jenis_debitur'], 'cv') !== false
+        ));
+
+        if ($isBu) {
+            $noIdVal = !empty($kredit['slik_permohonan_nik'])
+                ? $kredit['slik_permohonan_nik']
+                : (!empty($kredit['npwp_usaha']) ? $kredit['npwp_usaha'] : (!empty($kredit['nomor_induk_berusaha_nib']) ? $kredit['nomor_induk_berusaha_nib'] : ''));
+        } else {
+            $noIdVal = !empty($kredit['slik_permohonan_nik'])
+                ? $kredit['slik_permohonan_nik']
+                : (!empty($kredit['npwp_pribadi']) ? $kredit['npwp_pribadi'] : (!empty($kredit['nik']) ? $kredit['nik'] : ''));
+        }
+
+        $namaDebiturVal = !empty($kredit['nama_debitur'])
+            ? strtoupper((string)$kredit['nama_debitur'])
+            : (!empty($kredit['nama_usaha']) ? strtoupper((string)$kredit['nama_usaha']) : 'DEBITUR');
+
+        $statusSlikVal = !empty($kredit['status_slik']) ? (string)$kredit['status_slik'] : 'Belum Terbit';
+        $hasilSlikVal  = !empty($kredit['hasil_slik']) ? (string)$kredit['hasil_slik'] : 'Menunggu';
+
+        // Inisialisasi fallback subjek utama hanya bila daftar_permohonan_slik belum pernah dibuat di DB
+        if (empty($daftarSlik) && ($rawDaftar === null || $rawDaftar === '')) {
+            $noReffDefault = $kid . '/BPR-SA/IDEB/' . date('Y', $tglTs) . '|01|' . ($isBu ? 'B' : 'I') . '|' . ($noIdVal ?: '-');
+            $daftarSlik[] = [
+                'index'           => 0,
+                'nama'            => $namaDebiturVal,
+                'no_id'           => $noIdVal ?: '-',
+                'keterkaitan'     => $isBu ? 'Badan Usaha' : 'Pemohon',
+                'no_reff'         => $noReffDefault,
+                'tanggal'         => date('d M Y', $tglTs),
+                'status'          => ($statusSlikVal === 'Terbit') ? 'Telah Terbit' : 'Menunggu Pengecekan',
+                'hasil'           => $hasilSlikVal ?: 'Menunggu',
+                'pengusul'        => !empty($kredit['slik_verified_by']) ? $kredit['slik_verified_by'] : 'Staff Pengusul Kredit',
+                'file_identitas'  => null,
+                'file_permohonan' => null,
+            ];
+        }
+
+        $daftarSlik = $this->normalizeDaftarPermohonanSlik($daftarSlik);
+
+        $buildStreamUrl = static function (string $relOrUrl) use ($kid): string {
+            $val = trim($relOrUrl);
+            if ($val === '' || preg_match('#^(https?://|blob:)#i', $val)) {
+                return $val;
+            }
+            $qs = http_build_query([
+                'file'      => ltrim($val, '/'),
+                'kredit_id' => $kid,
+            ]);
+            return base_url('pengajuan/stream-berkas?' . $qs);
+        };
+
+        // Cek KTP dokumen fallback untuk subjek indeks 0 jika belum memiliki identitas
+        $ktpDok = null;
+        foreach ($this->dokumenModel->where('kredit_id', $kid)->findAll() as $doc) {
+            $kat = strtolower((string)($doc['kategori_dokumen'] ?? ''));
+            $nm  = strtolower((string)($doc['nama_dokumen'] ?? ''));
+            if (str_contains($kat, 'ktp') || str_contains($nm, 'ktp')) {
+                $ktpDok = $doc;
+                break;
+            }
+        }
+
+        $docsMap = [];
+        foreach ($daftarSlik as $pos => &$row) {
+            $rIdx = (int)$row['index'];
+            foreach (['file_identitas', 'file_permohonan'] as $fk) {
+                if (!empty($row[$fk])) {
+                    if (is_array($row[$fk])) {
+                        $p = (string)($row[$fk]['path'] ?? '');
+                        if ($p !== '') {
+                            $row[$fk]['url'] = $buildStreamUrl($p);
+                        }
+                    } elseif (is_string($row[$fk])) {
+                        $p = $row[$fk];
+                        $row[$fk] = [
+                            'name' => basename($p),
+                            'path' => $p,
+                            'url'  => $buildStreamUrl($p),
+                            'size' => '',
+                        ];
+                    }
+                }
+            }
+            if ((int)$pos === 0 && empty($row['file_identitas'])) {
+                if (!empty($kredit['slik_ktp_file'])) {
+                    $row['file_identitas'] = [
+                        'name' => basename((string)$kredit['slik_ktp_file']),
+                        'path' => (string)$kredit['slik_ktp_file'],
+                        'url'  => $buildStreamUrl((string)$kredit['slik_ktp_file']),
+                        'size' => '',
+                    ];
+                } elseif (!empty($ktpDok['path_file']) || !empty($ktpDok['file_path'])) {
+                    $ktpRelPath = (string)(!empty($ktpDok['path_file']) ? $ktpDok['path_file'] : $ktpDok['file_path']);
+                    $row['file_identitas'] = [
+                        'name' => (string)($ktpDok['nama_file_asli'] ?? ($ktpDok['nama_dokumen'] ?? 'Berkas KTP')),
+                        'path' => $ktpRelPath,
+                        'url'  => $buildStreamUrl($ktpRelPath),
+                        'size' => '',
+                    ];
+                }
+            }
+            if ((int)$pos === 0 && empty($row['file_permohonan']) && !empty($kredit['slik_surat_kuasa_file'])) {
+                $row['file_permohonan'] = [
+                    'name' => basename((string)$kredit['slik_surat_kuasa_file']),
+                    'path' => (string)$kredit['slik_surat_kuasa_file'],
+                    'url'  => $buildStreamUrl((string)$kredit['slik_surat_kuasa_file']),
+                    'size' => '',
+                ];
+            }
+            if (!empty($row['berkas_pdf'])) {
+                $row['berkas_pdf_url'] = $buildStreamUrl((string)$row['berkas_pdf']);
+            }
+            $docsMap[(string)$rIdx] = [
+                'nama'       => (string)($row['nama'] ?? ''),
+                'identitas'  => $row['file_identitas'] ?? null,
+                'permohonan' => $row['file_permohonan'] ?? null,
+            ];
+        }
+        unset($row);
+
+        $facilities = $this->slikModel->where('kredit_id', $kid)->findAll();
+        foreach ($facilities as &$fac) {
+            $p = (float)($fac['plafon'] ?? 0);
+            $o = (float)($fac['outstanding'] ?? 0);
+            $pa = $p > 0 ? $p : $o;
+            $ang = (float)($fac['angsuran'] ?? 0);
+            if ($ang <= 0 && $pa > 0) {
+                $fac['angsuran'] = $this->hitungAngsuranPinjamanResmi($pa, $fac['suku_bunga'] ?? '10%', $fac['jangka_waktu'] ?? '12 bln');
+            }
+        }
+        unset($fac);
+
+        $namaUsahaStr = trim((string)($kredit['nama_usaha'] ?? ''));
+        $bidangUsahaStr = trim((string)($kredit['bidang_usaha'] ?? ''));
+        if ($namaUsahaStr !== '' && strcasecmp($namaUsahaStr, $namaDebiturVal) === 0 && $bidangUsahaStr !== '') {
+            $usahaDisplay = $bidangUsahaStr;
+        } elseif ($namaUsahaStr !== '' && $bidangUsahaStr !== '') {
+            $usahaDisplay = $namaUsahaStr . ' (' . $bidangUsahaStr . ')';
+        } else {
+            $usahaDisplay = $namaUsahaStr !== '' ? $namaUsahaStr : ($bidangUsahaStr !== '' ? $bidangUsahaStr : '-');
+        }
+
+        $data = [
+            'kredit_id'              => $kid,
+            'status_slik'            => $statusSlikVal,
+            'hasil_slik'             => $hasilSlikVal,
+            'slik_verified_at'       => (string)($kredit['slik_verified_at'] ?? ''),
+            'slik_verified_by'       => (string)($kredit['slik_verified_by'] ?? ''),
+            'ringkasan_slik'         => (string)($kredit['ringkasan_slik'] ?? ''),
+            'berkas_slik_pdf'        => (string)($kredit['berkas_slik_pdf'] ?? ''),
+            'berkas_slik_pdf_url'    => !empty($kredit['berkas_slik_pdf']) ? $buildStreamUrl((string)$kredit['berkas_slik_pdf']) : '',
+            'berkas_slik_txt'        => (string)($kredit['berkas_slik_txt'] ?? ''),
+            'petugas_slik_aktif'     => $petugasSlikAktif,
+            'nama_debitur'           => (string)($kredit['nama_debitur'] ?: 'Debitur'),
+            'usaha_display'          => $usahaDisplay,
+            'plafon_pengajuan'       => (float)($kredit['plafon_pengajuan'] ?? 0),
+            'daftar_permohonan_slik' => $daftarSlik,
+            'dokumen_map'            => !empty($docsMap) ? (object)$docsMap : new \stdClass(),
+            'facilities'             => $facilities,
+        ];
+
+        $versionHash = md5(json_encode($data));
+        return [
+            'version_hash' => $versionHash,
+            'data'         => $data,
+        ];
     }
 
     /**

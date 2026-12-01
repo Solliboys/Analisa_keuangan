@@ -573,8 +573,11 @@ class Slik extends BaseController
             } catch (\Throwable $e) {}
 
             return $this->response->setJSON([
-                'status'  => true,
-                'message' => 'Subjek permohonan SLIK ' . ($namaSubjekDihapus ? "($namaSubjekDihapus) " : '') . 'berhasil dihapus dari daftar!'
+                'status'                 => true,
+                'status_slik'            => $updateData['status_slik'] ?? 'Belum Terbit',
+                'hasil_slik'             => $updateData['hasil_slik'] ?? 'Menunggu Pengecekan',
+                'daftar_permohonan_slik' => $updateData['daftar_permohonan_slik'] ?? '[]',
+                'message'                => 'Subjek permohonan SLIK ' . ($namaSubjekDihapus ? "($namaSubjekDihapus) " : '') . 'berhasil dihapus dari daftar!'
             ]);
         } catch (\Throwable $e) {
             $this->db->transRollback();
@@ -605,6 +608,152 @@ class Slik extends BaseController
         $angsuranBulanan = (int)round($totalPengembalian / $tenorBulan);
 
         return $angsuranBulanan;
+    }
+
+    /**
+     * Endpoint JSON ringan untuk auto-refresh antrean & statistik Dashboard Petugas SLIK tanpa reload halaman.
+     */
+    public function antreanLive()
+    {
+        if (!session()->get('logged_in')) {
+            return $this->response->setStatusCode(401)->setJSON(['status' => false, 'message' => 'Unauthorized']);
+        }
+        $jabatan = strtolower((string)(session()->get('jabatan') ?? ''));
+        if ($jabatan !== 'superadmin' && strpos($jabatan, 'slik') === false) {
+            return $this->response->setStatusCode(403)->setJSON(['status' => false, 'message' => 'Akses khusus Petugas SLIK.']);
+        }
+
+        helper('status');
+
+        $pengaturanSistem = $this->db->table('pengaturan_sistem')->where('id', 1)->get()->getRowArray() ?? [];
+        $ijinSlikPengusul = (int)($pengaturanSistem['ijin_pengusul_isi_slik'] ?? 1);
+        $petugasSlikAktif = (int)($pengaturanSistem['petugas_slik_aktif'] ?? ($ijinSlikPengusul == 0 ? 1 : 0));
+
+        $totalPengajuan     = 0;
+        $totalPlafon        = 0.0;
+        $totalSlikChecked   = 0;
+        $totalSlikLancar    = 0;
+        $totalSlikTunggakan = 0;
+        $totalMenungguSlik  = 0;
+        $items              = [];
+
+        if ($petugasSlikAktif === 1) {
+            $semuaKredit = $this->kreditModel->orderBy('created_at', 'DESC')->findAll();
+            $totalPengajuan = count($semuaKredit);
+
+            $slikByKredit = [];
+            $allIdsSlik = !empty($semuaKredit) ? array_column($semuaKredit, 'kredit_id') : [];
+            if (!empty($allIdsSlik)) {
+                foreach ($this->slikModel->whereIn('kredit_id', $allIdsSlik)->findAll() as $sr) {
+                    $slikByKredit[$sr['kredit_id']][] = $sr;
+                }
+            }
+
+            foreach ($semuaKredit as $k) {
+                $totalPlafon += (float)($k['plafon_pengajuan'] ?? 0);
+                $slikRows = $slikByKredit[$k['kredit_id']] ?? [];
+                $totalBakiDebet = 0.0;
+                $adaTunggakan = false;
+                foreach ($slikRows as $sr) {
+                    $totalBakiDebet += (float)($sr['outstanding'] ?? 0);
+                    $kol = strtolower((string)($sr['kelancaran'] ?? ''));
+                    if ($kol !== 'lancar' && $kol !== '') {
+                        $adaTunggakan = true;
+                    }
+                }
+
+                $isTerbit = (($k['status_slik'] ?? '') === 'Terbit' || !empty($k['slik_verified_at']));
+                if ($isTerbit) {
+                    $totalSlikChecked++;
+                    if ($adaTunggakan) {
+                        $totalSlikTunggakan++;
+                        $slikKey = 'tunggakan';
+                        $slikClass = 'bg-rose-50 text-rose-700 border-rose-200';
+                        $slikText = 'Kol 2-5 (Tunggakan)';
+                    } else {
+                        $totalSlikLancar++;
+                        $slikKey = 'lancar';
+                        $slikClass = 'bg-emerald-50 text-emerald-700 border-emerald-200';
+                        $slikText = 'Kol 1 (Lancar)';
+                    }
+                } else {
+                    $totalMenungguSlik++;
+                    $slikKey = 'belum_terbit';
+                    if (($k['status_slik'] ?? '') === 'Menunggu Pengecekan' || strtolower((string)($k['status_pengajuan'] ?? '')) !== 'draft') {
+                        $slikClass = 'bg-blue-50 text-blue-700 border-blue-200';
+                        $slikText = 'Menunggu Cek';
+                    } else {
+                        $slikClass = 'bg-amber-50 text-amber-700 border-amber-200';
+                        $slikText = 'Belum Terbit';
+                    }
+                }
+
+                $jdRaw = (string)($k['jenis_debitur'] ?? '');
+                $isBadan = ($jdRaw !== '' && (stripos($jdRaw, 'badan') !== false || stripos($jdRaw, 'pt') !== false || stripos($jdRaw, 'cv') !== false));
+                $stMeta = getStatusPengajuanMeta($k);
+
+                $daftarSubjek = [];
+                if (!empty($k['daftar_permohonan_slik'])) {
+                    $decSub = json_decode((string)$k['daftar_permohonan_slik'], true);
+                    if (is_array($decSub)) {
+                        $daftarSubjek = $decSub;
+                    }
+                }
+
+                $items[] = [
+                    'kredit_id'             => (int)$k['kredit_id'],
+                    'created_at_fmt'        => !empty($k['created_at']) ? date('d M Y', strtotime($k['created_at'])) : '-',
+                    'nomor_aplikasi'        => (string)($k['nomor_aplikasi'] ?? ''),
+                    'tipe_aplikasi'         => (string)($k['tipe_aplikasi'] ?? 'Fasilitas Baru'),
+                    'nama_debitur'          => (string)(!empty($k['nama_debitur']) ? $k['nama_debitur'] : '-'),
+                    'nama_usaha_sub'        => (string)(!empty($k['nama_usaha']) ? $k['nama_usaha'] : (!empty($k['jenis_debitur']) ? $k['jenis_debitur'] : 'Individu')),
+                    'is_badan'              => $isBadan,
+                    'tipe_key'              => $isBadan ? 'badan_usaha' : 'perorangan',
+                    'tipe_label'            => $isBadan ? 'Badan Usaha' : 'Perorangan',
+                    'plafon_pengajuan'      => (float)($k['plafon_pengajuan'] ?? 0),
+                    'tenor_bulan'           => (int)($k['tenor_bulan'] ?? 12),
+                    'skema_pembayaran'      => (string)($k['skema_pembayaran'] ?? 'Installment'),
+                    'is_terbit'             => $isTerbit,
+                    'slik_key'              => $slikKey,
+                    'slik_class'            => $slikClass,
+                    'slik_text'             => $slikText,
+                    'status_badge'          => $stMeta['badge'],
+                    'status_dot'            => $stMeta['dot'],
+                    'status_label'          => $stMeta['label'],
+                    'total_slik_records'    => count($slikRows),
+                    'total_baki_debet_slik' => $totalBakiDebet,
+                    'subject_count'         => count($daftarSubjek),
+                ];
+            }
+        }
+
+        $stats = [
+            'total_pengajuan'     => $totalPengajuan,
+            'total_plafon'        => $totalPlafon,
+            'total_menunggu_slik' => $totalMenungguSlik,
+            'total_slik_checked'  => $totalSlikChecked,
+            'total_slik_lancar'   => $totalSlikLancar,
+            'total_slik_tunggakan'=> $totalSlikTunggakan,
+            'petugas_slik_aktif'  => $petugasSlikAktif,
+        ];
+
+        $versionHash = md5(json_encode([$stats, $items]));
+        $knownHash = trim((string)($this->request->getGet('v') ?? $this->request->getPost('v') ?? $this->request->getGet('known_hash') ?? $this->request->getPost('known_hash') ?? ''));
+        if ($knownHash !== '' && hash_equals($versionHash, $knownHash)) {
+            return $this->response->setJSON([
+                'status'       => true,
+                'changed'      => false,
+                'version_hash' => $versionHash,
+            ]);
+        }
+
+        return $this->response->setJSON([
+            'status'       => true,
+            'changed'      => true,
+            'version_hash' => $versionHash,
+            'stats'        => $stats,
+            'items'        => $items,
+        ]);
     }
 
     private function cleanNumber($val)
