@@ -2164,24 +2164,25 @@ function hitungDataLaporanDariDOM() {
     const totalAset = totalAsetLancar + asetTetapNeto;
 
     const utangUsaha = pF(document.querySelector('[name="input_utang_usaha_akhir"]')?.value) || 0;
-    let utangBankPendek = pF(document.querySelector('[name="neraca_utang_bank_lancar"]')?.value) || 0;
-    let utangBankPanjang = pF(document.querySelector('[name="neraca_utang_bank_panjang"]')?.value) || 0;
+    let utangBankPendek = 0;
+    let utangBankPanjang = 0;
 
     // Hutang Bank: Wajib bersumber dari penjumlahan Baki Debet SLIK OJK (totalBakiDebetSLIK) + Utang Berjalan
-    if (utangBankPendek === 0 && utangBankPanjang === 0) {
-        let sumBakiDebet = 0;
-        if (Array.isArray(window.daftarUtang) && window.daftarUtang.length > 0) {
-            window.daftarUtang.forEach(u => {
-                sumBakiDebet += pF(u.baki_debet !== undefined ? u.baki_debet : (u.plafon || 0));
-            });
-        }
-        if (sumBakiDebet === 0) {
-            const elTotSlik = document.getElementById('total_baki_debet_slik');
-            if (elTotSlik && elTotSlik.value) sumBakiDebet = pF(elTotSlik.value);
-            else if (window.TOTAL_BAKI_DEBET_SLIK) sumBakiDebet = pF(window.TOTAL_BAKI_DEBET_SLIK);
-        }
-        if (sumBakiDebet > 0) {
-            utangBankPanjang = sumBakiDebet;
+    let sumBakiDebet = 0;
+    if (Array.isArray(window.daftarUtang) && window.daftarUtang.length > 0) {
+        window.daftarUtang.forEach(u => {
+            sumBakiDebet += pF(u.baki_debet !== undefined ? u.baki_debet : (u.plafon || 0));
+        });
+        utangBankPanjang = sumBakiDebet;
+    } else {
+        const elTotSlik = document.getElementById('total_baki_debet_slik');
+        if (elTotSlik && elTotSlik.value !== '') {
+            utangBankPanjang = pF(elTotSlik.value);
+        } else if (window.TOTAL_BAKI_DEBET_SLIK !== undefined) {
+            utangBankPanjang = pF(window.TOTAL_BAKI_DEBET_SLIK);
+        } else {
+            utangBankPendek = pF(document.querySelector('[name="neraca_utang_bank_lancar"]')?.value) || 0;
+            utangBankPanjang = pF(document.querySelector('[name="neraca_utang_bank_panjang"]')?.value) || 0;
         }
     }
     const totalLiabilitas = utangUsaha + utangBankPendek + utangBankPanjang;
