@@ -211,4 +211,61 @@ abstract class BaseController extends Controller
             log_message('error', 'Auto-heal slik error: ' . $e->getMessage());
         }
     }
+
+    /**
+     * Memastikan kolom rincian dinamis & pembelian aset pada tabel kredit_keuangan_dsc tersedia (Auto-heal, di-cache)
+     */
+    protected function ensureKeuanganSchema($db = null)
+    {
+        static $checkedInReq = false;
+        if ($checkedInReq) {
+            return;
+        }
+        $checkedInReq = true;
+
+        $cacheKey = 'schema_kredit_keuangan_dsc_ready_v1';
+        try {
+            if (function_exists('cache') && cache($cacheKey) === true) {
+                return;
+            }
+
+            $db = $db ?: \Config\Database::connect();
+            if (!$db->tableExists('kredit_keuangan_dsc')) {
+                return;
+            }
+
+            $existingCols = $db->getFieldNames('kredit_keuangan_dsc');
+            $neededCols = [
+                'detail_pendapatan_rk'     => "LONGTEXT NULL DEFAULT NULL",
+                'detail_hpp_rk'            => "LONGTEXT NULL DEFAULT NULL",
+                'total_aset_hpp_rk'        => "DECIMAL(20,2) NULL DEFAULT 0",
+                'detail_beban_lainnya_rk'  => "LONGTEXT NULL DEFAULT NULL",
+                'detail_harta_json'        => "LONGTEXT NULL DEFAULT NULL",
+                'input_capex'              => "DECIMAL(20,2) NULL DEFAULT 0",
+                'input_piutang_akhir'      => "DECIMAL(20,2) NULL DEFAULT NULL",
+                'input_prive_dividen'      => "DECIMAL(20,2) NULL DEFAULT 0",
+                'input_pembayaran_pokok'   => "DECIMAL(20,2) NULL DEFAULT 0",
+                'input_beban_bunga'        => "DECIMAL(20,2) NULL DEFAULT 0",
+                'neraca_utang_bank_panjang'=> "DECIMAL(20,2) NULL DEFAULT NULL",
+            ];
+
+            $added = false;
+            foreach ($neededCols as $col => $colDef) {
+                if (!in_array($col, $existingCols, true)) {
+                    $db->query("ALTER TABLE `kredit_keuangan_dsc` ADD COLUMN `{$col}` {$colDef}");
+                    $added = true;
+                }
+            }
+
+            if ($added) {
+                $db->resetDataCache();
+            }
+
+            if (function_exists('cache')) {
+                cache()->save($cacheKey, true, 3600);
+            }
+        } catch (\Throwable $e) {
+            log_message('error', 'Auto-heal kredit_keuangan_dsc error: ' . $e->getMessage());
+        }
+    }
 }

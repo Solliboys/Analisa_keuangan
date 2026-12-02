@@ -1654,7 +1654,8 @@ function isiDataLaporanBU(data) {
     window._currentDetailBebanLain = Array.isArray(listBeban) ? listBeban : [];
 
     const bebanPenyusutanVal = parseFloat(lr.beban_penyusutan || 0);
-    const bebanGajiServer = parseFloat(lr.beban_gaji || 0);
+    const hasGajiInDetailServer = window._currentDetailBebanLain.some(b => (parseFloat(b.nominal) || 0) > 0 && /\b(gaji|upah|honor|payroll)\b/i.test(b.nama || ''));
+    const bebanGajiServer = hasGajiInDetailServer ? 0 : parseFloat(lr.beban_gaji || 0);
     const totalBebanOpNonDep = (lr.beban_operasional !== undefined || lr.beban_lainnya !== undefined)
         ? (parseFloat(lr.beban_operasional || 0) + parseFloat(lr.beban_lainnya || 0) + bebanGajiServer)
         : (totBebanDinamis > 0 ? (totBebanDinamis + bebanGajiServer) : Math.max(0, parseFloat(lr.total_beban_op || 0) - bebanPenyusutanVal));
@@ -1665,7 +1666,7 @@ function isiDataLaporanBU(data) {
         ...it,
         nominal: (parseFloat(it.nominal) || 0) * periodeN
     }));
-    if (bebanGajiServer > 0 && !detailBebanRender.some(b => (b.nama || '').toLowerCase().includes('gaji'))) {
+    if (bebanGajiServer > 0 && !hasGajiInDetailServer) {
         detailBebanRender.unshift({ nama: 'Beban Gaji Karyawan', nominal: bebanGajiServer });
     }
 
@@ -1904,13 +1905,13 @@ function hitungRasioKapasitasBayarBU(data, overrideBebanOp = null) {
     let cicilanSlikBU = 0;
     if (Array.isArray(window.daftarUtang) && window.daftarUtang.length > 0) {
         window.daftarUtang.forEach(u => {
-            cicilanSlikBU += parseNominal(u.cicilan_bulanan || u.angsuran || 0);
+            cicilanSlikBU += parseNumLaporanBU(u.cicilan_bulanan || u.angsuran || 0);
         });
     }
     if (cicilanSlikBU === 0) {
         const elCicilanHid = document.getElementById('cicilan_slik_per_bulan');
         if (elCicilanHid && elCicilanHid.value) {
-            cicilanSlikBU = parseNominal(elCicilanHid.value);
+            cicilanSlikBU = parseNumLaporanBU(elCicilanHid.value);
         } else if (window.CICILAN_SLIK_PER_BULAN > 0) {
             cicilanSlikBU = parseFloat(window.CICILAN_SLIK_PER_BULAN) || 0;
         } else if (rs.cicilan_berjalan > 0) {
@@ -1927,7 +1928,7 @@ function hitungRasioKapasitasBayarBU(data, overrideBebanOp = null) {
     if (priveBulananBU <= 0) {
         const elPriveDom = document.getElementById('input_prive_dividen');
         if (elPriveDom && elPriveDom.value) {
-            priveBulananBU = parseNominal(elPriveDom.value);
+            priveBulananBU = parseNumLaporanBU(elPriveDom.value);
         }
     }
 
@@ -1935,7 +1936,7 @@ function hitungRasioKapasitasBayarBU(data, overrideBebanOp = null) {
     const surplusTersediaRaw = ebitdaBulananBU - pajakBulananBU - priveBulananBU;
 
     // Angsuran_Baru = P * r / (1 - (1 + r)^-n), TIDAK dibulatkan sebelum pembagian DSCR / DSR
-    const P = parseNominal(document.getElementById('plafon_pengajuan')?.value || (window.kredit?.plafon_pengajuan || 0));
+    const P = parseNumLaporanBU(document.getElementById('plafon_pengajuan')?.value || (window.kredit?.plafon_pengajuan || 0));
     const n = parseInt(document.getElementById('tenor_bulan')?.value || (window.kredit?.tenor_bulan || 12), 10) || 12;
     const bungaThnRaw = document.getElementById('suku_bunga_tahun')?.value || document.getElementById('bunga_per_tahun')?.value || (window.kredit?.bunga_per_tahun || 0);
     const bungaBlnRaw = document.getElementById('bunga_per_bulan')?.value || (window.kredit?.bunga_per_bulan || 0);
@@ -1958,9 +1959,9 @@ function hitungRasioKapasitasBayarBU(data, overrideBebanOp = null) {
             angsuranBaruRaw = P * r / (1 - Math.pow(1 + r, -n));
         }
     } else {
-        const angsuranDomVal = parseNominal(document.getElementById('angsuran_dipilih')?.value || 0)
-            || parseNominal(document.getElementById('angsuran_installment')?.value || 0)
-            || parseNominal(document.getElementById('angsuran_balloon')?.value || 0);
+        const angsuranDomVal = parseNumLaporanBU(document.getElementById('angsuran_dipilih')?.value || 0)
+            || parseNumLaporanBU(document.getElementById('angsuran_installment')?.value || 0)
+            || parseNumLaporanBU(document.getElementById('angsuran_balloon')?.value || 0);
         angsuranBaruRaw = angsuranDomVal > 0
             ? angsuranDomVal
             : (parseFloat(window.ESTIMASI_ANGSURAN_BARU || (window.kredit?.angsuran_dipilih || 0)) || 0);
@@ -2428,8 +2429,9 @@ function hitungDataLaporanDariDOM() {
     }
 
     const N = 12;
+    const hasGajiInDetailDOM = detailBebanDOM.some(it => pF(it.nominal) > 0 && /\b(gaji|upah|honor|payroll)\b/i.test(String(it.nama || '')));
     let bebanGajiBulan = pF(document.querySelector('[name="beban_gaji_nominal_rk"]')?.value);
-    if (bebanGajiBulan <= 0 && window._latestLaporanDataBU?.laba_rugi?.beban_gaji > 0) {
+    if (bebanGajiBulan <= 0 && !hasGajiInDetailDOM && window._latestLaporanDataBU?.laba_rugi?.beban_gaji > 0) {
         bebanGajiBulan = Math.round(pF(window._latestLaporanDataBU.laba_rugi.beban_gaji) / N);
     }
 

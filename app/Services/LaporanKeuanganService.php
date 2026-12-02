@@ -100,7 +100,10 @@ class LaporanKeuanganService
         $labaKotor = $pendapatan - $hppNom;
 
         // Beban Operasional Pokok Usaha
-        $bebanOperasional = $this->cleanNumber($input['beban_operasional'] ?? $input['biaya_hidup_nominal_rk'] ?? 0);
+        $hasExplicitBebanOp = isset($input['beban_operasional']) && $input['beban_operasional'] !== '';
+        $bebanOperasional = $hasExplicitBebanOp
+            ? $this->cleanNumber($input['beban_operasional'])
+            : $this->cleanNumber($input['biaya_hidup_nominal_rk'] ?? 0);
         $bebanSewa = $this->cleanNumber($input['beban_sewa'] ?? 0);
         if ($bebanSewa > 0 && $bebanOperasional == 0) {
             $bebanOperasional = $bebanSewa;
@@ -122,6 +125,8 @@ class LaporanKeuanganService
         $rawBebanLainInput = $bebanLainnya;
         $rawSumDetail = 0.0;
         $pphDariDetail = 0.0;
+        $hasRawDetailItems = false;
+        $hasGajiInDetail = false;
         $detailBebanOperasionalFiltered = [];
         if (array_key_exists('detail_beban_lainnya_rk', $input) && $input['detail_beban_lainnya_rk'] !== '' && $input['detail_beban_lainnya_rk'] !== null) {
             $sumDetail = 0;
@@ -142,6 +147,9 @@ class LaporanKeuanganService
                     $pphDariDetail += $nomItem;
                     continue;
                 }
+                if ($nomItem > 0 && preg_match('/\b(gaji|upah|honor|payroll)\b/i', $namaItem)) {
+                    $hasGajiInDetail = true;
+                }
                 $detailBebanOperasionalFiltered[] = $item;
                 $sumDetail += $nomItem;
             }
@@ -150,11 +158,14 @@ class LaporanKeuanganService
                 $bebanLainnya = $sumDetail;
             }
         }
-        // Hindari dobel hitung jika biaya_hidup_nominal_rk / beban_operasional merupakan cerminan total mentah beban_lainnya / detail_beban_lainnya_rk sebelum filter PPN/PPh/Prive
+        // Hindari dobel hitung pada Badan Usaha:
+        // 1) Jika bebanOperasional hanya berasal dari hidden mirror biaya_hidup_nominal_rk sedangkan rincian beban dinamis sudah ada, nol-kan mirror lama tersebut.
+        // 2) Atau jika nilainya sama dengan bebanLainnya / rawSumDetail / rawBebanLainInput.
         if (
             $bebanOperasional > 0
             && (
-                $bebanOperasional == $bebanLainnya
+                (!$hasExplicitBebanOp && ($hasRawDetailItems || $rawBebanLainInput > 0))
+                || $bebanOperasional == $bebanLainnya
                 || ($rawSumDetail > 0 && $bebanOperasional == $rawSumDetail)
                 || ($rawBebanLainInput > 0 && $bebanOperasional == $rawBebanLainInput)
             )
@@ -162,9 +173,10 @@ class LaporanKeuanganService
             $bebanOperasional = 0;
         }
 
-        // Beban Gaji Karyawan (jika ada daftar_karyawan atau beban_gaji terpisah)
+        // Beban Gaji Karyawan:
+        // Jangan tarik ulang dari daftar_karyawan (Tab 2) apabila rincian beban operasional di Tab Keuangan sudah memuat item Gaji/Upah!
         $bebanGaji = $this->cleanNumber($input['beban_gaji'] ?? 0);
-        if ($bebanGaji == 0 && !empty($input['daftar_karyawan'])) {
+        if ($bebanGaji == 0 && !$hasGajiInDetail && !empty($input['daftar_karyawan'])) {
             $karyawanList = is_array($input['daftar_karyawan'])
                 ? $input['daftar_karyawan']
                 : json_decode($input['daftar_karyawan'], true);

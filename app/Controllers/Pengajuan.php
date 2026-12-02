@@ -1038,8 +1038,9 @@ class Pengajuan extends BaseController
         $rawJd = $kredit['jenis_debitur'] ?? 'Perorangan';
         $viewFolder = (stripos($rawJd, 'badan') !== false || stripos($rawJd, 'pt') !== false || stripos($rawJd, 'cv') !== false) ? 'badan_usaha' : 'perorangan';
 
-        // Pastikan skema tabel kredit_rekening lengkap
+        // Pastikan skema tabel kredit_rekening & kredit_keuangan_dsc lengkap
         $this->ensureRekeningSchema($this->db);
+        $this->ensureKeuanganSchema($this->db);
 
         // Auto-link file_rekening jika kosong di kredit_rekening (hanya jika berkas rekening fisik benar-benar ada)
         $rekeningList = $this->rekeningModel->where('kredit_id', $id)->findAll();
@@ -1402,9 +1403,10 @@ class Pengajuan extends BaseController
                 }
             }
 
-            // Pastikan kolom detail SLIK tersedia sebelum transaksi (ALTER TABLE auto-commit)
+            // Pastikan kolom detail SLIK, rekening, & keuangan tersedia sebelum transaksi (ALTER TABLE auto-commit)
             $this->ensureSlikSchema($this->db);
             $this->ensureRekeningSchema($this->db);
+            $this->ensureKeuanganSchema($this->db);
 
             // Mulai Transaksi Database untuk menjamin ACID & integritas data multi-tabel
             $this->db->transBegin();
@@ -2018,20 +2020,24 @@ class Pengajuan extends BaseController
         $detailBebanRK = !empty($input['detail_beban_lainnya_rk']) ? $input['detail_beban_lainnya_rk'] : null;
         if ($detailBebanRK === '[]') $detailBebanRK = null;
 
-        // Jika beban lain nol tapi ada detail rincian beban dinamis, hitung akumulasinya
-        if ($blNomRK == 0 && !empty($detailBebanRK)) {
+        // Jika rincian beban dinamis tersedia, gunakan hasil penjumlahan rincian tersebut sebagai sumber utama agar selalu sinkron
+        if (!empty($detailBebanRK)) {
             $decBeban = is_array($detailBebanRK) ? $detailBebanRK : json_decode($detailBebanRK, true);
-            if (is_array($decBeban)) {
+            if (is_array($decBeban) && count($decBeban) > 0) {
+                $sumDetailBeban = 0;
                 foreach ($decBeban as $itemB) {
-                    $blNomRK += $this->cleanNumber($itemB['nominal'] ?? 0);
+                    $sumDetailBeban += $this->cleanNumber($itemB['nominal'] ?? 0);
                 }
+                $blNomRK = $sumDetailBeban;
             }
         }
 
         // Biaya hidup nominal langsung & persentase
         $bhNomRK = isset($input['biaya_hidup_nominal_rk']) ? $this->cleanNumber($input['biaya_hidup_nominal_rk']) : 0;
-        // Jika biaya hidup 0 dan beban lain terisi dari daftar dinamis, samakan agar tetap kompatibel
-        if ($bhNomRK == 0 && $blNomRK > 0) {
+        // Pada Badan Usaha, biaya_hidup_nominal_rk adalah hidden mirror dari beban operasional dinamis (hindari nilai lama tertinggal & dobel hitung)
+        if ($isBU) {
+            $bhNomRK = $blNomRK;
+        } elseif ($bhNomRK == 0 && $blNomRK > 0) {
             $bhNomRK = $blNomRK;
         }
 
@@ -2389,7 +2395,7 @@ class Pengajuan extends BaseController
             'neraca_awal_persediaan'        => $keepNum('neraca_awal_persediaan', 0.0),
             'neraca_aset_tetap_bruto'       => $keepNum('neraca_aset_tetap_bruto', 0.0),
             'neraca_akumulasi_penyusutan'   => $keepNum('neraca_akumulasi_penyusutan', 0.0),
-            'input_capex'                   => $keepNum('input_capex', 0.0),
+            'input_capex'                   => ($isBUKeu && !array_key_exists('input_capex', $input)) ? $totalNomAsetDinamis : $keepNum('input_capex', 0.0),
             'input_capex_umur_ekonomis'     => !empty($input['input_capex_umur_ekonomis']) ? (int)$input['input_capex_umur_ekonomis'] : ((int)($cek['input_capex_umur_ekonomis'] ?? 5) ?: 5),
             'beban_depresiasi'              => $keepNullableNum('beban_depresiasi'),
             'neraca_awal_aset_tetap'        => $keepNum('neraca_awal_aset_tetap', 0.0),
@@ -2464,6 +2470,8 @@ class Pengajuan extends BaseController
                 $calcKeu = array_merge($dataKeu, [
                     'pendapatan'              => $pRK ?: $pIV,
                     'hpp'                     => $hppNomRK ?: $hppNomIV,
+                    'detail_hpp_rk'           => $detailHppRK,
+                    'total_aset_hpp_rk'       => $totalNomAsetDinamis,
                     'piutang_aset'            => $input['piutang_aset'] ?? null,
                     'detail_utang_json'       => $input['detail_utang_json'] ?? null,
                     'total_baki_debet_slik'   => $input['total_baki_debet_slik'] ?? null,
