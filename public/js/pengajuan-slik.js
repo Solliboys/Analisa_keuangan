@@ -2179,11 +2179,37 @@ function hitungMetrikRingkasanSlik(listOverride = null, syncAggregate = true) {
 }
 window.hitungMetrikRingkasanSlik = hitungMetrikRingkasanSlik;
 
+function isFasilitasPengurusUntukBadanUsaha(fac) {
+    if (!window.IS_BADAN_USAHA || !fac) return false;
+    const subjekList = Array.isArray(window.daftarPermohonanSlikArray) ? window.daftarPermohonanSlikArray : [];
+    const sIdx = (fac.subjek_index !== undefined && fac.subjek_index !== null && String(fac.subjek_index).trim() !== '')
+        ? parseInt(fac.subjek_index, 10)
+        : null;
+    if (sIdx !== null && !isNaN(sIdx)) {
+        const sub = subjekList.find((s, i) => parseInt(s?.index ?? i, 10) === sIdx);
+        const ket = String(sub?.keterkaitan || '').toLowerCase();
+        if (ket && !/pemohon|badan usaha|perusahaan|pt\b|cv\b/i.test(ket)) {
+            return true;
+        }
+        if (sIdx > 0 && !ket) {
+            return true;
+        }
+    }
+    const facKet = String(fac.keterkaitan || '').toLowerCase();
+    if (facKet && /pengurus|direk|komisaris|pasangan|penjamin|suami|istri|pemegang saham/i.test(facKet)) {
+        return true;
+    }
+    return false;
+}
+
 /**
  * Sinkronisasi otomatis dari Fasilitas SLIK ke Daftar Hutang Tab 9 (Pengeluaran Cicilan Bulanan)
  */
 function sinkronkanFasilitasSlikKeDaftarUtangTab9() {
-    const list = window.slikFasilitasArray || [];
+    const rawList = window.slikFasilitasArray || [];
+    const list = window.IS_BADAN_USAHA
+        ? rawList.filter(r => !isFasilitasPengurusUntukBadanUsaha(r))
+        : rawList;
     if (!Array.isArray(window.daftarUtang)) window.daftarUtang = [];
 
     // Jika fasilitas SLIK ada, perbarui atau sinkronkan data SLIK di daftar utang

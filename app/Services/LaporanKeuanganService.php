@@ -152,42 +152,63 @@ class LaporanKeuanganService
                 ? $this->cleanNumber($input['beban_penyusutan'])
                 : 0);
 
-        $totalBebanOp = $bebanGaji + $bebanOperasional + $bebanLainnya + $penyusutanTahunan;
-        $labaOperasional = $labaKotor - $totalBebanOp;
-
-        // Badan Usaha: TIDAK ADA pendapatan lain-lain
-        $pendapatanLain = 0;
-
-        $bebanBunga = $this->cleanNumber($input['input_beban_bunga'] ?? $input['beban_bunga'] ?? 0);
-        $labaSebelumPjk = $labaOperasional + $pendapatanLain - $bebanBunga;
-
-        // Pajak Usaha Badan Usaha (jika ada input beban pajak)
-        $pajakNom = isset($input['input_beban_pajak']) && $input['input_beban_pajak'] !== ''
+        // Poin 2: Basis Laporan Badan Usaha = 12 bulan (N = 12); Tab Rasio tetap memakai nilai bulanan
+        $N = 12;
+        $pendapatanBulanan     = $pendapatan;
+        $hppBulanan            = $hppNom;
+        $bebanGajiBulanan      = $bebanGaji;
+        $bebanOpBulanan        = $bebanOperasional;
+        $bebanLainBulanan      = $bebanLainnya;
+        $penyusutanBulanan     = $penyusutanTahunan;
+        $totalBebanOpBulanan   = $bebanGajiBulanan + $bebanOpBulanan + $bebanLainBulanan + $penyusutanBulanan;
+        $labaOperasionalBulanan = $pendapatanBulanan - $hppBulanan - $totalBebanOpBulanan;
+        $bebanBungaBulanan     = $this->cleanNumber($input['input_beban_bunga'] ?? $input['beban_bunga'] ?? 0);
+        $pajakBulanan          = isset($input['input_beban_pajak']) && $input['input_beban_pajak'] !== ''
             ? $this->cleanNumber($input['input_beban_pajak'])
             : (isset($input['pajak']) && $input['pajak'] !== '' ? $this->cleanNumber($input['pajak']) : 0);
-        $labaBersih = $labaSebelumPjk - $pajakNom;
+
+        $pendapatan        = round($pendapatanBulanan * $N);
+        $hppNom            = round($hppBulanan * $N);
+        $labaKotor         = round(($pendapatanBulanan - $hppBulanan) * $N);
+        $bebanGaji         = round($bebanGajiBulanan * $N);
+        $bebanOperasional  = round($bebanOpBulanan * $N);
+        $bebanLainnya      = round($bebanLainBulanan * $N);
+        $penyusutanTahunan = round($penyusutanBulanan * $N);
+        $totalBebanOp      = round($totalBebanOpBulanan * $N);
+        $labaOperasional   = round(($pendapatanBulanan - $hppBulanan - $totalBebanOpBulanan) * $N);
+        $pendapatanLain    = 0;
+        $bebanBunga        = round($bebanBungaBulanan * $N);
+        $labaSebelumPjk    = round(($pendapatanBulanan - $hppBulanan - $totalBebanOpBulanan - $bebanBungaBulanan) * $N);
+        $pajakNom          = round($pajakBulanan * $N);
+        $labaBersih        = round(($pendapatanBulanan - $hppBulanan - $totalBebanOpBulanan - $bebanBungaBulanan - $pajakBulanan) * $N);
 
         $labaRugi = [
-            'pendapatan'           => $pendapatan,
-            'detail_pendapatan'    => $detailPendapatanList,
-            'hpp'                  => $hppNom,
-            'detail_hpp'           => $detailHppList,
-            'detail_aset'          => $detailAsetList,
-            'hpp_persen'           => $hppPct,
-            'laba_kotor'           => $labaKotor,
-            'beban_gaji'           => $bebanGaji,
-            'beban_sewa'           => $bebanSewa,
-            'beban_operasional'    => $bebanOperasional,
-            'beban_lainnya'        => $bebanLainnya,
-            'detail_beban_lainnya' => $detailBebanList,
-            'beban_penyusutan'     => $penyusutanTahunan,
-            'total_beban_op'       => $totalBebanOp,
-            'laba_operasional'     => $labaOperasional,
-            'pendapatan_lain'      => 0,
-            'beban_bunga'          => $bebanBunga,
-            'laba_sebelum_pajak'   => $labaSebelumPjk,
-            'pajak'                => $pajakNom,
-            'laba_bersih'          => $labaBersih,
+            'periode_bulan'            => $N,
+            'pendapatan'               => $pendapatan,
+            'pendapatan_bulanan'       => $pendapatanBulanan,
+            'detail_pendapatan'        => $detailPendapatanList,
+            'hpp'                      => $hppNom,
+            'hpp_bulanan'              => $hppBulanan,
+            'detail_hpp'               => $detailHppList,
+            'detail_aset'              => $detailAsetList,
+            'hpp_persen'               => $hppPct,
+            'laba_kotor'               => $labaKotor,
+            'beban_gaji'               => $bebanGaji,
+            'beban_sewa'               => $bebanSewa,
+            'beban_operasional'        => $bebanOperasional,
+            'beban_lainnya'            => $bebanLainnya,
+            'detail_beban_lainnya'     => $detailBebanList,
+            'beban_penyusutan'         => $penyusutanTahunan,
+            'total_beban_op'           => $totalBebanOp,
+            'total_beban_op_bulanan'   => $totalBebanOpBulanan,
+            'laba_operasional'         => $labaOperasional,
+            'laba_operasional_bulanan' => $labaOperasionalBulanan,
+            'pendapatan_lain'          => 0,
+            'beban_bunga'              => $bebanBunga,
+            'beban_bunga_bulanan'      => $bebanBungaBulanan,
+            'laba_sebelum_pajak'       => $labaSebelumPjk,
+            'pajak'                    => $pajakNom,
+            'laba_bersih'              => $labaBersih,
         ];
 
         // 2. ASUMSI & SALDO AWAL
@@ -264,108 +285,99 @@ class LaporanKeuanganService
 
         $asetTetapNeto = max(0, $hargaPerolehanAkhir - $akumulasiPenyusutan);
 
-        // 3. ARUS KAS (METODE TIDAK LANGSUNG)
+        // Poin 4 & 5: Flag Aset sudah dimiliki (F, default false) dan Prive bulanan (V, default 0)
+        $detailHartaArr = !empty($input['detail_harta_json'])
+            ? (is_array($input['detail_harta_json']) ? $input['detail_harta_json'] : json_decode((string)$input['detail_harta_json'], true))
+            : [];
+        $asetSudahDimiliki = !empty($input['aset_sudah_dimiliki']) || !empty($detailHartaArr['aset_sudah_dimiliki']);
+
+        // 3. ARUS KAS (12 BULAN)
         $kenaikanPiutang    = $piutangAkhir - $saldoAwalPiutang;
         $kenaikanPersediaan = $persediaanAkhir - $saldoAwalPersediaan;
         $kenaikanUtangUsaha = $utangUsahaAkhir - $saldoAwalUtangUsaha;
 
-        $kasOperasi = $labaBersih + $penyusutanTahunan
-                      - $kenaikanPiutang
-                      - $kenaikanPersediaan
-                      + $kenaikanUtangUsaha;
+        $kasOperasi = round($labaBersih + $penyusutanTahunan - $kenaikanPiutang - $kenaikanPersediaan + $kenaikanUtangUsaha);
 
-        $kasInvestasi = -$pembelianAsetTetap;
+        // Poin 4: Arus kas investasi = F ? 0 : -A
+        $nilaiCapexArusKas = $asetSudahDimiliki ? 0 : $asetTetapNeto;
+        $kasInvestasi      = $asetSudahDimiliki ? 0 : -round($asetTetapNeto);
 
-        $modalDisetor  = $this->cleanNumber($input['neraca_modal_disetor'] ?? $input['modal_disetor'] ?? 0);
-        $saldoAwalModal = isset($input['neraca_awal_modal_disetor']) || isset($input['saldo_awal_modal'])
-            ? $this->cleanNumber($input['neraca_awal_modal_disetor'] ?? $input['saldo_awal_modal'])
-            : $modalDisetor;
-        $tambahanModal = isset($input['input_setoran_modal']) && $input['input_setoran_modal'] !== ''
-            ? $this->cleanNumber($input['input_setoran_modal'])
-            : max(0, $modalDisetor - $saldoAwalModal);
+        $tambahanModal = $this->cleanNumber($input['input_setoran_modal'] ?? 0);
+        $pinjamanBaru  = $this->cleanNumber($input['input_pinjaman_baru'] ?? 0);
+        $pokokBulanan  = $this->cleanNumber($input['input_pembayaran_pokok'] ?? $input['cicilan_pokok'] ?? 0);
+        $priveBulanan  = $this->cleanNumber($input['input_prive_dividen'] ?? $input['prive_dividen'] ?? 0);
 
-        $pinjamanBaru = $this->cleanNumber($input['input_pinjaman_baru'] ?? 0);
-        $cicilanPokok = $this->cleanNumber($input['input_pembayaran_pokok'] ?? $input['cicilan_pokok'] ?? 0);
-        $priveDividen = $this->cleanNumber($input['input_prive_dividen'] ?? $input['prive_dividen'] ?? 0);
+        $cicilanPokok12Bln = round($pokokBulanan * $N);
+        $prive12Bln        = round($priveBulanan * $N);
 
-        $kasPendanaan = $tambahanModal + $pinjamanBaru - $cicilanPokok - $priveDividen;
+        // Poin 5: Kas pendanaan = -(Pokok_bulanan * N) - (V * N)
+        $kasPendanaan = round($tambahanModal + $pinjamanBaru - ($pokokBulanan * $N) - ($priveBulanan * $N));
 
-        $kenaikanBersihKas = $kasOperasi + $kasInvestasi + $kasPendanaan;
-        $kasAkhirArusKas   = $saldoAwalKas + $kenaikanBersihKas;
+        $kenaikanBersihKas = round($kasOperasi + $kasInvestasi + $kasPendanaan);
+        $kasAkhirArusKas   = round($saldoAwalKas + $kenaikanBersihKas);
 
         $arusKas = [
+            'periode_bulan'        => $N,
             'laba_bersih'          => $labaBersih,
             'penyusutan'           => $penyusutanTahunan,
             'kenaikan_piutang'     => $kenaikanPiutang,
             'kenaikan_persediaan'  => $kenaikanPersediaan,
             'kenaikan_utang_usaha' => $kenaikanUtangUsaha,
             'kas_operasional'      => $kasOperasi,
-            'pembelian_aset_tetap' => $pembelianAsetTetap,
+            'pembelian_aset_tetap' => $nilaiCapexArusKas,
+            'aset_sudah_dimiliki'  => $asetSudahDimiliki ? 1 : 0,
             'kas_investasi'        => $kasInvestasi,
             'tambahan_modal'       => $tambahanModal,
             'pinjaman_bank_baru'   => $pinjamanBaru,
-            'cicilan_pokok'        => $cicilanPokok,
-            'prive_dividen'        => $priveDividen,
+            'cicilan_pokok'        => $cicilanPokok12Bln,
+            'cicilan_pokok_bulanan'=> $pokokBulanan,
+            'prive_dividen'        => $prive12Bln,
+            'prive_bulanan'        => $priveBulanan,
             'kas_pendanaan'        => $kasPendanaan,
             'saldo_awal_kas'       => $saldoAwalKas,
             'kenaikan_bersih_kas'  => $kenaikanBersihKas,
             'kas_akhir'            => $kasAkhirArusKas,
         ];
 
-        // 4. NERACA
-        // KAS DI NERACA = kas akhir arus kas
+        // 4. NERACA TANPA ANGKA PENYEIMBANG (Poin 3 & Poin 6)
         $kasBankNeraca   = $kasAkhirArusKas;
         $asetLancarLain  = $this->cleanNumber($input['aset_lancar_lain'] ?? 0);
-        $totalAsetLancar = $kasBankNeraca + $piutangAkhir + $persediaanAkhir + $asetLancarLain;
-        $totalAset       = $totalAsetLancar + $asetTetapNeto;
+        $totalAsetLancar = round($kasBankNeraca + $piutangAkhir + $persediaanAkhir + $asetLancarLain);
+        $totalAset       = round($totalAsetLancar + $asetTetapNeto);
 
-        // Utang Bank Akhir (mengutamakan nilai sinkronisasi SLIK bila dikirim, termasuk jika 0)
-        $utangBankLancar = $this->cleanNumber($input['neraca_utang_bank_lancar'] ?? $input['utang_bank_pendek'] ?? 0);
-        $utangBankPjg    = $this->cleanNumber($input['neraca_utang_bank_panjang'] ?? $input['utang_jangka_panjang'] ?? 0);
-        $totalUtangBank  = $utangBankLancar + $utangBankPjg;
+        // Utang PT awal periode (U0) dari SLIK aktif (non-pengurus) + daftar utang PT
+        $utangBankAwalU0 = $this->cleanNumber($input['neraca_utang_bank_panjang'] ?? $input['utang_jangka_panjang'] ?? 0)
+                         + $this->cleanNumber($input['neraca_utang_bank_lancar'] ?? $input['utang_bank_pendek'] ?? 0);
 
-        // Fallback hanya jika field neraca_utang_bank_panjang tidak dikirim sama sekali
-        if (!array_key_exists('neraca_utang_bank_panjang', $input) && $totalUtangBank == 0 && ($saldoAwalUtangBank > 0 || $pinjamanBaru > 0 || $cicilanPokok > 0)) {
-            $totalUtangBank = max(0, $saldoAwalUtangBank + $pinjamanBaru - $cicilanPokok);
-            $utangBankPjg   = $totalUtangBank;
-        }
+        // Poin 3: Utang akhir = max(0, U0 - Pokok_bulanan * N)
+        $totalUtangBank = max(0, round($utangBankAwalU0 - ($pokokBulanan * $N)));
 
-        $totalLiabilitas = $utangUsahaAkhir + $totalUtangBank;
+        // Poin 6: Utang lancar = min(U0, Pokok_bulanan * 12) (+ utang usaha jika ada)
+        $utangBankLancar = min($utangBankAwalU0, round($pokokBulanan * $N));
+        $utangBankPjg    = max(0, $totalUtangBank - $utangBankLancar);
+        $totalLiabilitas = round($utangUsahaAkhir + $totalUtangBank);
 
-        // Ekuitas: modal disetor + laba ditahan akhir (laba ditahan awal + laba bersih - prive)
-        $labaDitahanAkhir = $saldoAwalLabaDitahan + $labaBersih - $priveDividen;
-        $totalEkuitas     = $modalDisetor + $labaDitahanAkhir;
-        $totalLiabEkuitas = $totalLiabilitas + $totalEkuitas;
+        // Poin 3: Modal disetor = K0 + (F ? A : 0) - U0 (atau nilai input manual jika explicitly diisi)
+        $modalInputManual = $this->cleanNumber($input['neraca_modal_disetor'] ?? $input['modal_disetor'] ?? 0);
+        $modalDisetor = ($modalInputManual > 0)
+            ? $modalInputManual
+            : round($saldoAwalKas + ($asetSudahDimiliki ? $asetTetapNeto : 0) - $utangBankAwalU0);
 
-        // Auto-balance untuk UMKM/Badan Usaha jika input aset tetap / modal disetor belum diinput terpisah
-        $selisihNeraca = round($totalAset - $totalLiabEkuitas, 2);
-        if (abs($selisihNeraca) >= 1.0) {
-            // Jika Utang + Ekuitas > Aset dan belum ada aset tetap (termasuk rincian aset Kotak 3) yang diinput manual:
-            if ($totalLiabEkuitas > $totalAset && $hargaPerolehanAset == 0 && $saldoAwalAsetTetap == 0 && $pembelianAsetTetap == 0 && empty($detailAsetList)) {
-                $selisihAset = $totalLiabEkuitas - $totalAset;
-                $asetTetapNeto += $selisihAset;
-                $hargaPerolehanAkhir += $selisihAset;
-                $totalAset = $totalAsetLancar + $asetTetapNeto;
-                $selisihNeraca = round($totalAset - $totalLiabEkuitas, 2);
-            } 
-            // Jika Aset > Utang + Ekuitas dan belum ada modal disetor yang diinput manual:
-            // Selisihnya adalah Modal Sendiri / Ekuitas Pemilik Usaha
-            elseif ($totalAset > $totalLiabEkuitas && $modalDisetor == 0 && $saldoAwalModal == 0) {
-                $selisihModal = $totalAset - $totalLiabEkuitas;
-                $modalDisetor += $selisihModal;
-                $totalEkuitas += $selisihModal;
-                $totalLiabEkuitas = $totalLiabilitas + $totalEkuitas;
-                $selisihNeraca = round($totalAset - $totalLiabEkuitas, 2);
-            }
-        }
+        // Poin 3 & 5: Laba ditahan = Laba bersih - (V * N)
+        $labaDitahanAkhir = round($saldoAwalLabaDitahan + $labaBersih - ($priveBulanan * $N));
+        $totalEkuitas     = round($modalDisetor + $labaDitahanAkhir);
+        $totalLiabEkuitas = round($totalLiabilitas + $totalEkuitas);
 
-        $statusNeraca  = (abs($selisihNeraca) < 1.0) ? 'Seimbang' : 'Tidak Seimbang';
+        // Poin 3: Selisih neraca dihitung langsung tanpa angka penyeimbang paksa
+        $selisihNeraca = round($totalAset - $totalLiabEkuitas);
+        $statusNeraca  = ($selisihNeraca == 0) ? 'Seimbang' : 'Tidak Seimbang';
         $selisihKas    = round($kasBankNeraca - $kasAkhirArusKas, 2);
         $statusKas     = (abs($selisihKas) < 1.0) ? 'Cocok' : 'Selisih';
 
-        // Rasio ringkas (HANYA margin laba bersih, current ratio, debt to equity. TIDAK ADA DSCR)
+        // Poin 6: Current Ratio = Aset lancar / Utang lancar (null bila Utang lancar = 0)
+        $utangLancarTotal = $utangUsahaAkhir + $utangBankLancar;
         $marginLabaBersih = $pendapatan > 0 ? round(($labaBersih / $pendapatan) * 100, 2) : 0;
-        $currentRatio     = $totalLiabilitas > 0 ? round($totalAsetLancar / $totalLiabilitas, 2) : null;
+        $currentRatio     = $utangLancarTotal > 0 ? round(($totalAsetLancar / $utangLancarTotal) * 100, 2) : null;
         $debtToEquity     = $totalEkuitas > 0 ? round($totalLiabilitas / $totalEkuitas, 2) : null;
 
         $neraca = [
@@ -391,7 +403,7 @@ class LaporanKeuanganService
             'modal_disetor'              => $modalDisetor,
             'laba_ditahan_awal'          => $saldoAwalLabaDitahan,
             'laba_bersih_periode'        => $labaBersih,
-            'prive_dividen'              => $priveDividen,
+            'prive_dividen'              => $prive12Bln,
             'laba_ditahan_akhir'         => $labaDitahanAkhir,
             'total_ekuitas'              => $totalEkuitas,
             'total_liabilitas_ekuitas'   => $totalLiabEkuitas,

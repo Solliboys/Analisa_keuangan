@@ -2142,8 +2142,14 @@ class Pengajuan extends BaseController
             $totalHartaEligible = max(0, $totalHartaBruto - $asetTerikat);
         }
 
-        // Tarik Data Utang Komprehensif dari SLIK OJK
+        // Tarik Data Utang Komprehensif dari SLIK OJK (Badan Usaha mengecualikan fasilitas pengurus)
+        $kreditRowKeu = $this->kreditModel->find($kreditId) ?? [];
+        $rawJdKeu = $kreditRowKeu['jenis_debitur'] ?? ($input['jenis_debitur'] ?? 'Perorangan');
+        $isBUKeu = (stripos($rawJdKeu, 'badan') !== false || stripos($rawJdKeu, 'pt') !== false || stripos($rawJdKeu, 'cv') !== false);
         $dataSlik = $this->slikModel->where('kredit_id', $kreditId)->findAll();
+        if ($isBUKeu) {
+            $dataSlik = $this->filterSlikBadanUsaha($kreditRowKeu, $dataSlik);
+        }
         $totOutSlik = 0;
         $totAngsSlik = 0;
         if (!empty($dataSlik) && is_array($dataSlik)) {
@@ -2283,7 +2289,8 @@ class Pengajuan extends BaseController
                 'der'             => $der,
                 'ltv'             => $ltv,
                 'liquidity_buffer'=> $buffer,
-            ]
+            ],
+            'aset_sudah_dimiliki' => !empty($input['aset_sudah_dimiliki']) ? 1 : 0,
         ]);
 
         $totUtangBankSlik = $hasSlikInUtangPost ? $subtotalUtangDinamis : ($totOutSlik + $subtotalUtangDinamis);
@@ -5493,6 +5500,38 @@ class Pengajuan extends BaseController
         return $isNeg ? -$num : $num;
     }
 
+    /**
+     * Kecualikan fasilitas SLIK milik pengurus/pasangan/penjamin untuk pemohon Badan Usaha.
+     */
+    private function filterSlikBadanUsaha(array $kredit, array $dataSlik): array
+    {
+        if (empty($dataSlik)) {
+            return [];
+        }
+        $subjekKetMap = [];
+        if (!empty($kredit['daftar_permohonan_slik'])) {
+            $decSub = json_decode((string)$kredit['daftar_permohonan_slik'], true);
+            if (is_array($decSub)) {
+                foreach ($decSub as $iSub => $subItem) {
+                    $sIdx = (int)($subItem['index'] ?? $iSub);
+                    $subjekKetMap[$sIdx] = strtolower(trim((string)($subItem['keterkaitan'] ?? '')));
+                }
+            }
+        }
+        $filtered = [];
+        foreach ($dataSlik as $sl) {
+            $sIdxRow = isset($sl['subjek_index']) && $sl['subjek_index'] !== '' ? (int)$sl['subjek_index'] : null;
+            if ($sIdxRow !== null) {
+                $ketRow = $subjekKetMap[$sIdxRow] ?? '';
+                if (($ketRow !== '' && !preg_match('/pemohon|badan usaha|perusahaan|\bpt\b|\bcv\b/i', $ketRow)) || ($sIdxRow > 0 && $ketRow === '')) {
+                    continue;
+                }
+            }
+            $filtered[] = $sl;
+        }
+        return $filtered;
+    }
+
     // ==========================================
     // TAHAP 10: GENERATE LAPORAN KEUANGAN ESTIMASI
     // ==========================================
@@ -5520,6 +5559,9 @@ class Pengajuan extends BaseController
         // Penarikan otomatis Bayar Pokok Pinjaman ke Bank, Utang Bank & Beban Bunga Bulanan dari SLIK (Tahap 5) & Daftar Utang Tab 9
         // Seluruh angka disamakan ke basis 1 bulan (sinkron dengan Pendapatan, HPP & Beban Bulanan di Tab 9)
         $dataSlik = $this->slikModel->where('kredit_id', $kreditId)->findAll();
+        if ($tipePemohon === 'badan_usaha') {
+            $dataSlik = $this->filterSlikBadanUsaha($kredit, $dataSlik);
+        }
         $totPokokBulan  = 0;
         $totBungaBulan  = 0;
         $totOutstanding = 0;
@@ -5630,9 +5672,7 @@ class Pengajuan extends BaseController
             }
         }
 
-        // Hapus penarikan uang pribadi / prive / dividen dan pajak usaha badan usaha
-        $mergedInput['input_prive_dividen'] = 0;
-        $mergedInput['prive_dividen']       = 0;
+        // Hapus pajak usaha badan usaha (Prive V tetap dipertahankan sesuai Poin 5)
         $mergedInput['input_beban_pajak']   = 0;
         $mergedInput['pajak']               = 0;
 
@@ -5797,6 +5837,9 @@ class Pengajuan extends BaseController
         }
 
         // Hitung pokok & bunga bulanan serta utang berjalan dari SLIK OJK (Tahap 5)
+        if ($tipePemohon === 'badan_usaha') {
+            $dataSlik = $this->filterSlikBadanUsaha($kredit, $dataSlik);
+        }
         $totSlik = 0;
         $totPokokBulanAktual = 0;
         $totBungaBulanAktual = 0;
@@ -5907,21 +5950,7 @@ class Pengajuan extends BaseController
             }
         }
 
-        // Cek tujuan pembiayaan di Tahap 1: Jika Investasi, otomatis diisi dari alokasi plafon pinjaman / nilai penambahan aset
-        $tujuanPembiayaan = $kredit['tujuan_pembiayaan'] ?? '';
-        $isInvestasi      = (stripos($tujuanPembiayaan, 'investasi') !== false);
-        if ($isInvestasi) {
-            if (empty($calcInput['input_capex']) || (float)$calcInput['input_capex'] <= 0) {
-                $plafonInvestasi = (float)($kredit['plafon_pengajuan'] ?? 0);
-                if ($plafonInvestasi > 0) {
-                    $calcInput['input_capex'] = $plafonInvestasi;
-                }
-            }
-        }
-
-        // Hapus penarikan uang pribadi / prive / dividen dan pajak usaha badan usaha
-        $calcInput['input_prive_dividen'] = 0;
-        $calcInput['prive_dividen']       = 0;
+        // Hapus pajak usaha badan usaha (Prive V tetap dipertahankan sesuai Poin 5)
         $calcInput['input_beban_pajak']   = 0;
         $calcInput['pajak']               = 0;
 
