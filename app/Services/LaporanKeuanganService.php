@@ -307,13 +307,20 @@ class LaporanKeuanganService
         $pokokBulanan  = $this->cleanNumber($input['input_pembayaran_pokok'] ?? $input['cicilan_pokok'] ?? 0);
         $priveBulanan  = $this->cleanNumber($input['input_prive_dividen'] ?? $input['prive_dividen'] ?? 0);
 
-        $cicilanPokok12Bln = round($pokokBulanan * $N);
+        // Utang PT awal periode (U0) dari SLIK aktif (non-pengurus) + daftar utang PT
+        $utangBankAwalU0 = $this->cleanNumber($input['neraca_utang_bank_panjang'] ?? $input['utang_jangka_panjang'] ?? 0)
+                         + $this->cleanNumber($input['neraca_utang_bank_lancar'] ?? $input['utang_bank_pendek'] ?? 0);
+
+        // Pembayaran pokok setahun tidak boleh melebihi pokok utang awal U0 (mencegah selisih Neraca saat utang lunas <= 12 bln atau pembulatan bulanan)
+        $cicilanPokok12Bln = ($utangBankAwalU0 > 0)
+            ? min($utangBankAwalU0, round($pokokBulanan * $N))
+            : round($pokokBulanan * $N);
         $prive12Bln        = (isset($input['prive_tahunan_mutasi']) && (float)$input['prive_tahunan_mutasi'] > 0)
             ? round((float)$input['prive_tahunan_mutasi'])
             : round($priveBulanan * $N);
 
-        // Poin 5: Kas pendanaan = -(Pokok_bulanan * N) - prive_tahunan
-        $kasPendanaan = round($tambahanModal + $pinjamanBaru - ($pokokBulanan * $N) - $prive12Bln);
+        // Poin 5: Kas pendanaan = -cicilanPokok12Bln - prive_tahunan
+        $kasPendanaan = round($tambahanModal + $pinjamanBaru - $cicilanPokok12Bln - $prive12Bln);
 
         $kenaikanBersihKas = round($kasOperasi + $kasInvestasi + $kasPendanaan);
         $kasAkhirArusKas   = round($saldoAwalKas + $kenaikanBersihKas);
@@ -347,15 +354,11 @@ class LaporanKeuanganService
         $totalAsetLancar = round($kasBankNeraca + $piutangAkhir + $persediaanAkhir + $asetLancarLain);
         $totalAset       = round($totalAsetLancar + $asetTetapNeto);
 
-        // Utang PT awal periode (U0) dari SLIK aktif (non-pengurus) + daftar utang PT
-        $utangBankAwalU0 = $this->cleanNumber($input['neraca_utang_bank_panjang'] ?? $input['utang_jangka_panjang'] ?? 0)
-                         + $this->cleanNumber($input['neraca_utang_bank_lancar'] ?? $input['utang_bank_pendek'] ?? 0);
+        // Poin 3: Utang akhir = max(0, U0 - cicilanPokok12Bln)
+        $totalUtangBank = max(0, round($utangBankAwalU0 - $cicilanPokok12Bln));
 
-        // Poin 3: Utang akhir = max(0, U0 - Pokok_bulanan * N)
-        $totalUtangBank = max(0, round($utangBankAwalU0 - ($pokokBulanan * $N)));
-
-        // Poin 6: Utang lancar = min(U0, Pokok_bulanan * 12) (+ utang usaha jika ada)
-        $utangBankLancar = min($utangBankAwalU0, round($pokokBulanan * $N));
+        // Poin 6: Utang lancar = porsi jatuh tempo <= 12 bln dari SISA utang akhir (agar utang_bank_pendek + panjang === totalUtangBank)
+        $utangBankLancar = min($totalUtangBank, round($pokokBulanan * $N));
         $utangBankPjg    = max(0, $totalUtangBank - $utangBankLancar);
         $totalLiabilitas = round($utangUsahaAkhir + $totalUtangBank);
 

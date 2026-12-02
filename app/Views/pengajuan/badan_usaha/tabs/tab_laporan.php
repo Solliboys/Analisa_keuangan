@@ -2501,10 +2501,14 @@ function hitungDataLaporanDariDOM() {
     const tambahanModal = pF(document.querySelector('[name="input_setoran_modal"]')?.value) || 0;
     const pinjamanBaru = pF(document.querySelector('[name="input_pinjaman_baru"]')?.value) || 0;
 
+    const cicilanPokok12Bln = (utangBankAwalU0 > 0)
+        ? Math.min(utangBankAwalU0, Math.round(cicilanPokok * N))
+        : Math.round(cicilanPokok * N);
+
     const kasOperasional = Math.round(labaBersih12 + penyusutan12 - (piutang - saldoAwalPiutang) - (persediaan - saldoAwalPersediaan) + (utangUsaha - saldoAwalUtangUsaha));
     const capexArusKas = asetSudahDimiliki ? 0 : Math.round(asetTetapNeto);
     const kasInvestasi = asetSudahDimiliki ? 0 : -Math.round(asetTetapNeto);
-    const kasPendanaan = Math.round(tambahanModal + pinjamanBaru - (cicilanPokok * N) - prive12Bln);
+    const kasPendanaan = Math.round(tambahanModal + pinjamanBaru - cicilanPokok12Bln - prive12Bln);
     const kenaikanBersihKas = Math.round(kasOperasional + kasInvestasi + kasPendanaan);
     const kasAkhir = Math.round(saldoAwalKas + kenaikanBersihKas);
 
@@ -2513,8 +2517,8 @@ function hitungDataLaporanDariDOM() {
     const totalAsetLancar = Math.round(kasBank + piutang + persediaan);
     const totalAset = Math.round(totalAsetLancar + asetTetapNeto);
 
-    const utangBankAkhir = Math.max(0, Math.round(utangBankAwalU0 - (cicilanPokok * N)));
-    const utangBankLancar = Math.min(utangBankAwalU0, Math.round(cicilanPokok * N));
+    const utangBankAkhir = Math.max(0, Math.round(utangBankAwalU0 - cicilanPokok12Bln));
+    const utangBankLancar = Math.min(utangBankAkhir, Math.round(cicilanPokok * N));
     const utangBankPanjangAkhir = Math.max(0, utangBankAkhir - utangBankLancar);
     const totalLiabilitas = Math.round(utangUsaha + utangBankAkhir);
 
@@ -2584,7 +2588,7 @@ function hitungDataLaporanDariDOM() {
             kas_investasi: kasInvestasi,
             tambahan_modal: tambahanModal,
             pinjaman_bank_baru: pinjamanBaru,
-            cicilan_pokok: Math.round(cicilanPokok * N),
+            cicilan_pokok: cicilanPokok12Bln,
             cicilan_pokok_bulanan: cicilanPokok,
             prive_dividen: prive12Bln,
             prive_bulanan: priveBulanan,
