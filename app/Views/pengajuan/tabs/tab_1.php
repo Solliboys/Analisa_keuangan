@@ -1,6 +1,11 @@
 <?php
 $isBu = (isset($view_folder) && $view_folder === 'badan_usaha') 
         || (isset($kredit['jenis_debitur']) && (stripos($kredit['jenis_debitur'], 'badan') !== false || stripos($kredit['jenis_debitur'], 'pt') !== false || stripos($kredit['jenis_debitur'], 'cv') !== false));
+$jenisDebiturDisplay = $isBu ? 'Badan Usaha (PT / CV / Koperasi / Firma)' : 'Perorangan / Individu';
+$jenisDebiturVal = $isBu ? 'Badan Usaha' : 'Perorangan';
+$badgeColor = $isBu ? 'text-indigo-700 border-indigo-200 bg-indigo-50/60' : 'text-blue-700 border-blue-200 bg-blue-50/60';
+$iconColor = $isBu ? 'text-indigo-600' : 'text-blue-600';
+
 // Grouping referensi dinamis dari database setting_referensi
 $refByJenis = [];
 if (!empty($referensi) && is_array($referensi)) {
@@ -8,12 +13,7 @@ if (!empty($referensi) && is_array($referensi)) {
         $refByJenis[$r['jenis_referensi']][] = $r;
     }
 }
-$listEntitas  = $refByJenis['jns_entitas'] ?? [];
-$listBentukBu = \App\Models\SettingReferensiModel::getBentukBadanUsahaOptions($referensi ?? null);
-$jenisDebiturDisplay = $isBu ? 'Badan Usaha' : 'Perorangan / Individu';
-$jenisDebiturVal = $isBu ? ($listBentukBu[0]['value'] ?? 'Badan Usaha') : 'Perorangan';
-$badgeColor = $isBu ? 'text-indigo-700 border-indigo-200 bg-indigo-50/60' : 'text-blue-700 border-blue-200 bg-blue-50/60';
-$iconColor = $isBu ? 'text-indigo-600' : 'text-blue-600';
+$listEntitas = $refByJenis['jns_entitas'] ?? [];
 $listTipeApp = $refByJenis['kre_jns'] ?? [];
 $listTujuan  = $refByJenis['kre_tujuan'] ?? [];
 $listJaminan = $refByJenis['kre_jaminan'] ?? [];
@@ -37,25 +37,7 @@ $listJaminan = $refByJenis['kre_jaminan'] ?? [];
                                 </span>
                             </div>
 
-                            <?php
-                                $isEditMode = !empty($kredit['kredit_id']) || !empty($kredit_id);
-                                $tglPermohonanVal = !empty($kredit['tanggal_permohonan']) 
-                                    ? $kredit['tanggal_permohonan'] 
-                                    : (!empty($kredit['created_at']) ? date('Y-m-d', strtotime($kredit['created_at'])) : date('Y-m-d'));
-                                $namaPengusulVal = !empty($kredit['nama_pengusul']) 
-                                    ? $kredit['nama_pengusul'] 
-                                    : (session()->get('nama_lengkap') ?: (session()->get('username') ?: 'Account Officer'));
-                                $tglDisplay = !empty($kredit['created_at']) ? date('d/m/Y', strtotime($kredit['created_at'])) : date('d/m/Y');
-                                $tglDb = !empty($kredit['created_at']) ? date('Y-m-d', strtotime($kredit['created_at'])) : date('Y-m-d');
-                            ?>
-                            <?php if ($isEditMode): ?>
-                                <!-- Saat edit data yang sudah pernah diinput, nama pengusul dan tanggal disembunyikan namun nilainya tetap dipertahankan -->
-                                <input type="hidden" name="tanggal_permohonan" id="tanggal_permohonan" value="<?= esc($tglPermohonanVal) ?>">
-                                <input type="hidden" name="nama_pengusul" id="nama_pengusul" value="<?= esc($namaPengusulVal) ?>">
-                                <input type="hidden" name="tanggal_pengajuan" value="<?= esc($tglDb) ?>">
-                            <?php endif; ?>
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-                                <?php if (!$isEditMode): ?>
                                 <!-- Tanggal Permohonan (Di Awal) -->
                                 <div>
                                     <label class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-2 flex items-center justify-between">
@@ -67,6 +49,11 @@ $listJaminan = $refByJenis['kre_jaminan'] ?? [];
                                             Tanggal Surat / Formulir
                                         </span>
                                     </label>
+                                    <?php 
+                                        $tglPermohonanVal = !empty($kredit['tanggal_permohonan']) 
+                                            ? $kredit['tanggal_permohonan'] 
+                                            : (!empty($kredit['created_at']) ? date('Y-m-d', strtotime($kredit['created_at'])) : date('Y-m-d'));
+                                    ?>
                                     <input type="date" name="tanggal_permohonan" id="tanggal_permohonan" value="<?= esc($tglPermohonanVal) ?>"
                                            class="w-full text-sm font-semibold text-slate-800 border border-slate-200 rounded-xl px-3.5 py-2.5 bg-slate-50/50 hover:bg-white focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition shadow-2xs"
                                            title="Tanggal berkas formulir permohonan kredit diajukan oleh debitur">
@@ -83,12 +70,16 @@ $listJaminan = $refByJenis['kre_jaminan'] ?? [];
                                             Account Officer
                                         </span>
                                     </label>
+                                    <?php 
+                                        $namaPengusulVal = !empty($kredit['nama_pengusul']) 
+                                            ? $kredit['nama_pengusul'] 
+                                            : (session()->get('nama_lengkap') ?: (session()->get('username') ?: 'Account Officer'));
+                                    ?>
                                     <input type="text" name="nama_pengusul" id="nama_pengusul" value="<?= esc($namaPengusulVal) ?>"
                                            placeholder="Nama lengkap Account Officer pengusul"
                                            class="w-full text-sm font-semibold text-slate-800 border border-slate-200 rounded-xl px-3.5 py-2.5 bg-slate-50/50 hover:bg-white focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition shadow-2xs"
                                            title="Nama staf Account Officer yang mengusulkan permohonan kredit ini">
                                 </div>
-                                <?php endif; ?>
 
                                 <!-- ID Pengajuan (Locked / Readonly) -->
                                 <div>
@@ -107,7 +98,6 @@ $listJaminan = $refByJenis['kre_jaminan'] ?? [];
                                            title="Nomor ID pengajuan resmi yang dibuat otomatis oleh sistem dan tidak dapat diedit">
                                 </div>
 
-                                <?php if (!$isEditMode): ?>
                                 <!-- Tanggal Sistem Registrasi (Locked / Readonly) -->
                                 <div>
                                     <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-2 flex items-center justify-between">
@@ -120,12 +110,15 @@ $listJaminan = $refByJenis['kre_jaminan'] ?? [];
                                             Terkunci
                                         </span>
                                     </label>
+                                    <?php 
+                                        $tglDisplay = !empty($kredit['created_at']) ? date('d/m/Y', strtotime($kredit['created_at'])) : date('d/m/Y');
+                                        $tglDb = !empty($kredit['created_at']) ? date('Y-m-d', strtotime($kredit['created_at'])) : date('Y-m-d');
+                                    ?>
                                     <input type="text" id="display_tanggal_pengajuan" value="<?= esc($tglDisplay) ?>" readonly tabindex="-1"
                                            class="w-full text-sm font-semibold text-slate-600 border border-slate-200 rounded-xl px-3.5 py-2.5 bg-slate-100/90 cursor-not-allowed select-all shadow-2xs focus:outline-none"
                                            title="Tanggal registrasi pengajuan dicatat otomatis oleh sistem dan tidak dapat diedit">
                                     <input type="hidden" name="tanggal_pengajuan" value="<?= esc($tglDb) ?>">
                                 </div>
-                                <?php endif; ?>
 
                                 <!-- Tipe Aplikasi -->
                                 <div>
@@ -328,20 +321,20 @@ $listJaminan = $refByJenis['kre_jaminan'] ?? [];
                                 </div>
 
                                 <!-- Kanan: Nilai Estimasi Sejajar Bersih + Tombol Eksekusi Analisa -->
-                                <div class="flex flex-wrap items-center gap-4 sm:gap-6 w-full xl:w-auto">
-                                    <div class="text-left sm:text-right min-w-0">
-                                        <div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Estimasi Balloon (Bunga/bln)</div>
-                                        <div id="boxAngsuranBalloon" class="text-lg sm:text-2xl font-extrabold text-blue-600 mt-0.5 tabular-nums">Rp 0</div>
+                                <div class="flex flex-wrap items-center gap-5 sm:gap-6 self-start xl:self-center shrink-0">
+                                    <div class="text-left sm:text-right">
+                                        <div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider whitespace-nowrap">Estimasi Balloon (Bunga/bln)</div>
+                                        <div id="boxAngsuranBalloon" class="text-xl sm:text-2xl font-extrabold text-blue-600 mt-0.5 whitespace-nowrap">Rp 0</div>
                                     </div>
                                     <div class="h-10 w-px bg-slate-200 hidden sm:block"></div>
-                                    <div class="text-left sm:text-right min-w-0">
-                                        <div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Estimasi Installment (Pokok+Bunga)</div>
-                                        <div id="boxAngsuranInstallment" class="text-lg sm:text-2xl font-extrabold text-emerald-500 mt-0.5 tabular-nums">Rp 0</div>
+                                    <div class="text-left sm:text-right">
+                                        <div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider whitespace-nowrap">Estimasi Installment (Pokok+Bunga)</div>
+                                        <div id="boxAngsuranInstallment" class="text-xl sm:text-2xl font-extrabold text-emerald-500 mt-0.5 whitespace-nowrap">Rp 0</div>
                                     </div>
                                     <div class="h-10 w-px bg-slate-200 hidden sm:block"></div>
-                                    <div class="w-full sm:w-auto">
+                                    <div>
                                         <button type="button" id="btnEksekusiAnalisa" onclick="eksekusiAnalisaKalkulasi()" 
-                                                class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-xs sm:text-sm rounded-xl shadow-xs hover:shadow-md transition-all duration-200 active:scale-95 cursor-pointer whitespace-nowrap">
+                                                class="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-xs sm:text-sm rounded-xl shadow-xs hover:shadow-md transition-all duration-200 active:scale-95 cursor-pointer whitespace-nowrap">
                                             <svg id="iconEksekusiAnalisa" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
                                             </svg>
@@ -359,41 +352,41 @@ $listJaminan = $refByJenis['kre_jaminan'] ?? [];
                                         Data Anda
                                     </div>
                                     <div class="divide-y divide-slate-100 font-medium">
-                                        <div class="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2 py-2.5 px-3.5 sm:px-4 bg-white">
-                                            <div class="sm:w-44 text-[11px] sm:text-xs text-slate-700 font-semibold sm:text-right sm:pr-2 shrink-0">Jumlah Pinjaman</div>
-                                            <div class="hidden sm:inline font-bold text-slate-400 shrink-0">:</div>
-                                            <div class="font-bold text-slate-900 min-w-0 break-words" id="tabelDataPlafon">Rp 0,00</div>
+                                        <div class="grid grid-cols-12 py-2.5 px-4 bg-white items-center">
+                                            <div class="col-span-5 sm:col-span-4 text-slate-800 font-semibold text-right pr-4">Jumlah Pinjaman</div>
+                                            <div class="col-span-1 text-center font-bold text-slate-400">:</div>
+                                            <div class="col-span-6 sm:col-span-7 font-bold text-slate-900" id="tabelDataPlafon">Rp 0,00</div>
                                         </div>
-                                        <div class="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2 py-2.5 px-3.5 sm:px-4 bg-[#f0f3fa]">
-                                            <div class="sm:w-44 text-[11px] sm:text-xs text-slate-700 font-semibold sm:text-right sm:pr-2 shrink-0">Lama Pinjaman</div>
-                                            <div class="hidden sm:inline font-bold text-slate-400 shrink-0">:</div>
-                                            <div class="font-bold text-slate-900 min-w-0">
+                                        <div class="grid grid-cols-12 py-2.5 px-4 bg-[#f0f3fa] items-center">
+                                            <div class="col-span-5 sm:col-span-4 text-slate-800 font-semibold text-right pr-4">Lama Pinjaman</div>
+                                            <div class="col-span-1 text-center font-bold text-slate-400">:</div>
+                                            <div class="col-span-6 sm:col-span-7 font-bold text-slate-900">
                                                 <span id="tabelDataTenorBulan">0 bulan</span>
                                                 <span class="block text-[11px] font-normal text-slate-500" id="tabelDataTenorTahun">(0 tahun)</span>
                                             </div>
                                         </div>
-                                        <div class="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2 py-2.5 px-3.5 sm:px-4 bg-white">
-                                            <div class="sm:w-44 text-[11px] sm:text-xs text-slate-700 font-semibold sm:text-right sm:pr-2 shrink-0">Bunga per Tahun</div>
-                                            <div class="hidden sm:inline font-bold text-slate-400 shrink-0">:</div>
-                                            <div class="font-bold text-slate-900 min-w-0">
+                                        <div class="grid grid-cols-12 py-2.5 px-4 bg-white items-center">
+                                            <div class="col-span-5 sm:col-span-4 text-slate-800 font-semibold text-right pr-4">Bunga per Tahun</div>
+                                            <div class="col-span-1 text-center font-bold text-slate-400">:</div>
+                                            <div class="col-span-6 sm:col-span-7 font-bold text-slate-900">
                                                 <span id="tabelDataBungaTahun">0 % / tahun</span>
                                                 <span class="block text-[11px] font-normal text-slate-500" id="tabelDataBungaBulan">(0 % / bulan)</span>
                                             </div>
                                         </div>
-                                        <div class="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2 py-2.5 px-3.5 sm:px-4 bg-[#f0f3fa]">
-                                            <div class="sm:w-44 text-[11px] sm:text-xs text-slate-700 font-semibold sm:text-right sm:pr-2 shrink-0">Cicilan Tiap</div>
-                                            <div class="hidden sm:inline font-bold text-slate-400 shrink-0">:</div>
-                                            <div class="font-bold text-slate-900 min-w-0">BULAN</div>
+                                        <div class="grid grid-cols-12 py-2.5 px-4 bg-[#f0f3fa] items-center">
+                                            <div class="col-span-5 sm:col-span-4 text-slate-800 font-semibold text-right pr-4">Cicilan Tiap</div>
+                                            <div class="col-span-1 text-center font-bold text-slate-400">:</div>
+                                            <div class="col-span-6 sm:col-span-7 font-bold text-slate-900">BULAN</div>
                                         </div>
-                                        <div class="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2 py-2.5 px-3.5 sm:px-4 bg-white">
-                                            <div class="sm:w-44 text-[11px] sm:text-xs text-slate-700 font-semibold sm:text-right sm:pr-2 shrink-0">Mulai Meminjam</div>
-                                            <div class="hidden sm:inline font-bold text-slate-400 shrink-0">:</div>
-                                            <div class="font-bold text-slate-900 min-w-0 break-words" id="tabelDataMulaiBulan">-</div>
+                                        <div class="grid grid-cols-12 py-2.5 px-4 bg-white items-center">
+                                            <div class="col-span-5 sm:col-span-4 text-slate-800 font-semibold text-right pr-4">Mulai Meminjam</div>
+                                            <div class="col-span-1 text-center font-bold text-slate-400">:</div>
+                                            <div class="col-span-6 sm:col-span-7 font-bold text-slate-900" id="tabelDataMulaiBulan">-</div>
                                         </div>
-                                        <div class="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2 py-2.5 px-3.5 sm:px-4 bg-[#f0f3fa]">
-                                            <div class="sm:w-44 text-[11px] sm:text-xs text-slate-700 font-semibold sm:text-right sm:pr-2 shrink-0">Perhitungan Bunga</div>
-                                            <div class="hidden sm:inline font-bold text-slate-400 shrink-0">:</div>
-                                            <div class="font-bold text-slate-900 min-w-0" id="tabelDataMetodeBunga">ANUITAS</div>
+                                        <div class="grid grid-cols-12 py-2.5 px-4 bg-[#f0f3fa] items-center">
+                                            <div class="col-span-5 sm:col-span-4 text-slate-800 font-semibold text-right pr-4">Perhitungan Bunga</div>
+                                            <div class="col-span-1 text-center font-bold text-slate-400">:</div>
+                                            <div class="col-span-6 sm:col-span-7 font-bold text-slate-900" id="tabelDataMetodeBunga">ANUITAS</div>
                                         </div>
                                     </div>
                                 </div>
@@ -403,10 +396,10 @@ $listJaminan = $refByJenis['kre_jaminan'] ?? [];
                                     <div class="bg-[#334177] text-white font-bold px-4 py-2 text-xs sm:text-sm tracking-wide">
                                         Angsuran Anda
                                     </div>
-                                    <div class="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2 py-3 px-3.5 sm:px-4 bg-white">
-                                        <div class="sm:w-44 text-[11px] sm:text-xs text-slate-700 font-semibold sm:text-right sm:pr-2 shrink-0">Angsuran per BULAN</div>
-                                        <div class="hidden sm:inline font-bold text-slate-400 shrink-0">:</div>
-                                        <div class="font-extrabold text-blue-700 text-sm sm:text-base min-w-0 break-words" id="tabelDataAngsuranBulan">Rp 0,00</div>
+                                    <div class="grid grid-cols-12 py-3 px-4 bg-white items-center">
+                                        <div class="col-span-5 sm:col-span-4 text-slate-800 font-semibold text-right pr-4">Angsuran per BULAN</div>
+                                        <div class="col-span-1 text-center font-bold text-slate-400">:</div>
+                                        <div class="col-span-6 sm:col-span-7 font-extrabold text-blue-700 text-sm sm:text-base" id="tabelDataAngsuranBulan">Rp 0,00</div>
                                     </div>
                                 </div>
 
