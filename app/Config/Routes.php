@@ -39,6 +39,7 @@ $routes->get('/audit/laporan', 'Dashboard::laporanAudit');
 $routes->group('pengajuan', ['filter' => 'auth'], static function ($routes) {
     $routes->get('/', 'Pengajuan::index');
     $routes->get('download', 'Pengajuan::download');
+    $routes->get('download-pdf', 'Pengajuan::downloadPdf');
     $routes->get('baru', 'Pengajuan::baru');
     $routes->get('edit/(:num)', 'Pengajuan::edit/$1');
     $routes->post('simpan', 'Pengajuan::simpan');

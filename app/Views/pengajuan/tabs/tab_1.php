@@ -328,20 +328,20 @@ $listJaminan = $refByJenis['kre_jaminan'] ?? [];
                                 </div>
 
                                 <!-- Kanan: Nilai Estimasi Sejajar Bersih + Tombol Eksekusi Analisa -->
-                                <div class="flex flex-wrap items-center gap-5 sm:gap-6 self-start xl:self-center shrink-0">
-                                    <div class="text-left sm:text-right">
-                                        <div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider whitespace-nowrap">Estimasi Balloon (Bunga/bln)</div>
-                                        <div id="boxAngsuranBalloon" class="text-xl sm:text-2xl font-extrabold text-blue-600 mt-0.5 whitespace-nowrap">Rp 0</div>
+                                <div class="flex flex-wrap items-center gap-4 sm:gap-6 w-full xl:w-auto">
+                                    <div class="text-left sm:text-right min-w-0">
+                                        <div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Estimasi Balloon (Bunga/bln)</div>
+                                        <div id="boxAngsuranBalloon" class="text-lg sm:text-2xl font-extrabold text-blue-600 mt-0.5 tabular-nums">Rp 0</div>
                                     </div>
                                     <div class="h-10 w-px bg-slate-200 hidden sm:block"></div>
-                                    <div class="text-left sm:text-right">
-                                        <div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider whitespace-nowrap">Estimasi Installment (Pokok+Bunga)</div>
-                                        <div id="boxAngsuranInstallment" class="text-xl sm:text-2xl font-extrabold text-emerald-500 mt-0.5 whitespace-nowrap">Rp 0</div>
+                                    <div class="text-left sm:text-right min-w-0">
+                                        <div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Estimasi Installment (Pokok+Bunga)</div>
+                                        <div id="boxAngsuranInstallment" class="text-lg sm:text-2xl font-extrabold text-emerald-500 mt-0.5 tabular-nums">Rp 0</div>
                                     </div>
                                     <div class="h-10 w-px bg-slate-200 hidden sm:block"></div>
-                                    <div>
+                                    <div class="w-full sm:w-auto">
                                         <button type="button" id="btnEksekusiAnalisa" onclick="eksekusiAnalisaKalkulasi()" 
-                                                class="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-xs sm:text-sm rounded-xl shadow-xs hover:shadow-md transition-all duration-200 active:scale-95 cursor-pointer whitespace-nowrap">
+                                                class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-xs sm:text-sm rounded-xl shadow-xs hover:shadow-md transition-all duration-200 active:scale-95 cursor-pointer whitespace-nowrap">
                                             <svg id="iconEksekusiAnalisa" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
                                             </svg>
@@ -359,41 +359,41 @@ $listJaminan = $refByJenis['kre_jaminan'] ?? [];
                                         Data Anda
                                     </div>
                                     <div class="divide-y divide-slate-100 font-medium">
-                                        <div class="grid grid-cols-12 py-2.5 px-4 bg-white items-center">
-                                            <div class="col-span-5 sm:col-span-4 text-slate-800 font-semibold text-right pr-4">Jumlah Pinjaman</div>
-                                            <div class="col-span-1 text-center font-bold text-slate-400">:</div>
-                                            <div class="col-span-6 sm:col-span-7 font-bold text-slate-900" id="tabelDataPlafon">Rp 0,00</div>
+                                        <div class="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2 py-2.5 px-3.5 sm:px-4 bg-white">
+                                            <div class="sm:w-44 text-[11px] sm:text-xs text-slate-700 font-semibold sm:text-right sm:pr-2 shrink-0">Jumlah Pinjaman</div>
+                                            <div class="hidden sm:inline font-bold text-slate-400 shrink-0">:</div>
+                                            <div class="font-bold text-slate-900 min-w-0 break-words" id="tabelDataPlafon">Rp 0,00</div>
                                         </div>
-                                        <div class="grid grid-cols-12 py-2.5 px-4 bg-[#f0f3fa] items-center">
-                                            <div class="col-span-5 sm:col-span-4 text-slate-800 font-semibold text-right pr-4">Lama Pinjaman</div>
-                                            <div class="col-span-1 text-center font-bold text-slate-400">:</div>
-                                            <div class="col-span-6 sm:col-span-7 font-bold text-slate-900">
+                                        <div class="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2 py-2.5 px-3.5 sm:px-4 bg-[#f0f3fa]">
+                                            <div class="sm:w-44 text-[11px] sm:text-xs text-slate-700 font-semibold sm:text-right sm:pr-2 shrink-0">Lama Pinjaman</div>
+                                            <div class="hidden sm:inline font-bold text-slate-400 shrink-0">:</div>
+                                            <div class="font-bold text-slate-900 min-w-0">
                                                 <span id="tabelDataTenorBulan">0 bulan</span>
                                                 <span class="block text-[11px] font-normal text-slate-500" id="tabelDataTenorTahun">(0 tahun)</span>
                                             </div>
                                         </div>
-                                        <div class="grid grid-cols-12 py-2.5 px-4 bg-white items-center">
-                                            <div class="col-span-5 sm:col-span-4 text-slate-800 font-semibold text-right pr-4">Bunga per Tahun</div>
-                                            <div class="col-span-1 text-center font-bold text-slate-400">:</div>
-                                            <div class="col-span-6 sm:col-span-7 font-bold text-slate-900">
+                                        <div class="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2 py-2.5 px-3.5 sm:px-4 bg-white">
+                                            <div class="sm:w-44 text-[11px] sm:text-xs text-slate-700 font-semibold sm:text-right sm:pr-2 shrink-0">Bunga per Tahun</div>
+                                            <div class="hidden sm:inline font-bold text-slate-400 shrink-0">:</div>
+                                            <div class="font-bold text-slate-900 min-w-0">
                                                 <span id="tabelDataBungaTahun">0 % / tahun</span>
                                                 <span class="block text-[11px] font-normal text-slate-500" id="tabelDataBungaBulan">(0 % / bulan)</span>
                                             </div>
                                         </div>
-                                        <div class="grid grid-cols-12 py-2.5 px-4 bg-[#f0f3fa] items-center">
-                                            <div class="col-span-5 sm:col-span-4 text-slate-800 font-semibold text-right pr-4">Cicilan Tiap</div>
-                                            <div class="col-span-1 text-center font-bold text-slate-400">:</div>
-                                            <div class="col-span-6 sm:col-span-7 font-bold text-slate-900">BULAN</div>
+                                        <div class="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2 py-2.5 px-3.5 sm:px-4 bg-[#f0f3fa]">
+                                            <div class="sm:w-44 text-[11px] sm:text-xs text-slate-700 font-semibold sm:text-right sm:pr-2 shrink-0">Cicilan Tiap</div>
+                                            <div class="hidden sm:inline font-bold text-slate-400 shrink-0">:</div>
+                                            <div class="font-bold text-slate-900 min-w-0">BULAN</div>
                                         </div>
-                                        <div class="grid grid-cols-12 py-2.5 px-4 bg-white items-center">
-                                            <div class="col-span-5 sm:col-span-4 text-slate-800 font-semibold text-right pr-4">Mulai Meminjam</div>
-                                            <div class="col-span-1 text-center font-bold text-slate-400">:</div>
-                                            <div class="col-span-6 sm:col-span-7 font-bold text-slate-900" id="tabelDataMulaiBulan">-</div>
+                                        <div class="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2 py-2.5 px-3.5 sm:px-4 bg-white">
+                                            <div class="sm:w-44 text-[11px] sm:text-xs text-slate-700 font-semibold sm:text-right sm:pr-2 shrink-0">Mulai Meminjam</div>
+                                            <div class="hidden sm:inline font-bold text-slate-400 shrink-0">:</div>
+                                            <div class="font-bold text-slate-900 min-w-0 break-words" id="tabelDataMulaiBulan">-</div>
                                         </div>
-                                        <div class="grid grid-cols-12 py-2.5 px-4 bg-[#f0f3fa] items-center">
-                                            <div class="col-span-5 sm:col-span-4 text-slate-800 font-semibold text-right pr-4">Perhitungan Bunga</div>
-                                            <div class="col-span-1 text-center font-bold text-slate-400">:</div>
-                                            <div class="col-span-6 sm:col-span-7 font-bold text-slate-900" id="tabelDataMetodeBunga">ANUITAS</div>
+                                        <div class="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2 py-2.5 px-3.5 sm:px-4 bg-[#f0f3fa]">
+                                            <div class="sm:w-44 text-[11px] sm:text-xs text-slate-700 font-semibold sm:text-right sm:pr-2 shrink-0">Perhitungan Bunga</div>
+                                            <div class="hidden sm:inline font-bold text-slate-400 shrink-0">:</div>
+                                            <div class="font-bold text-slate-900 min-w-0" id="tabelDataMetodeBunga">ANUITAS</div>
                                         </div>
                                     </div>
                                 </div>
@@ -403,10 +403,10 @@ $listJaminan = $refByJenis['kre_jaminan'] ?? [];
                                     <div class="bg-[#334177] text-white font-bold px-4 py-2 text-xs sm:text-sm tracking-wide">
                                         Angsuran Anda
                                     </div>
-                                    <div class="grid grid-cols-12 py-3 px-4 bg-white items-center">
-                                        <div class="col-span-5 sm:col-span-4 text-slate-800 font-semibold text-right pr-4">Angsuran per BULAN</div>
-                                        <div class="col-span-1 text-center font-bold text-slate-400">:</div>
-                                        <div class="col-span-6 sm:col-span-7 font-extrabold text-blue-700 text-sm sm:text-base" id="tabelDataAngsuranBulan">Rp 0,00</div>
+                                    <div class="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2 py-3 px-3.5 sm:px-4 bg-white">
+                                        <div class="sm:w-44 text-[11px] sm:text-xs text-slate-700 font-semibold sm:text-right sm:pr-2 shrink-0">Angsuran per BULAN</div>
+                                        <div class="hidden sm:inline font-bold text-slate-400 shrink-0">:</div>
+                                        <div class="font-extrabold text-blue-700 text-sm sm:text-base min-w-0 break-words" id="tabelDataAngsuranBulan">Rp 0,00</div>
                                     </div>
                                 </div>
 

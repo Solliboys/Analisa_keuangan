@@ -27,17 +27,17 @@ $valNamaUsaha = $kredit['nama_usaha'] ?? ($kredit['nama_debitur'] ?? '');
     <!-- ========================================== -->
     <div class="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs">
         <!-- Section Header 2 -->
-        <div class="flex items-center justify-between pb-5 border-b border-slate-100 mb-6">
-            <div class="flex items-center gap-3">
-                <div class="w-8 h-8 rounded-xl bg-blue-600 text-white font-extrabold flex items-center justify-center text-xs shadow-xs">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-slate-100 mb-6">
+            <div class="flex items-start sm:items-center gap-3 min-w-0">
+                <div class="w-8 h-8 rounded-xl bg-blue-600 text-white font-extrabold flex items-center justify-center text-xs shadow-xs shrink-0">
                     2
                 </div>
-                <div>
+                <div class="min-w-0">
                     <h3 class="text-xs sm:text-sm font-bold text-slate-800 tracking-wider uppercase">LEGALITAS & PROFIL PERUSAHAAN (INFO USAHA)</h3>
                     <p class="text-[11px] text-slate-500">Profil badan usaha, perizinan berusaha, akta pendirian, dan operasional bisnis utama</p>
                 </div>
             </div>
-            <span class="px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-500 bg-slate-100 border border-slate-200">
+            <span class="px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-500 bg-slate-100 border border-slate-200 shrink-0">
                 Wajib Diisi
             </span>
         </div>
@@ -183,7 +183,7 @@ $valNamaUsaha = $kredit['nama_usaha'] ?? ($kredit['nama_debitur'] ?? '');
 
             <!-- Tombol Tambah Karyawan -->
             <button type="button" onclick="tambahBarisKaryawan()" 
-                    class="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition shadow-xs hover:shadow-sm cursor-pointer shrink-0">
+                    class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition shadow-xs hover:shadow-sm cursor-pointer shrink-0">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4v16m8-8H4"></path></svg>
                 <span>Tambah Pengurus / Karyawan</span>
             </button>
@@ -193,10 +193,10 @@ $valNamaUsaha = $kredit['nama_usaha'] ?? ($kredit['nama_debitur'] ?? '');
         <div id="containerKaryawan" class="space-y-6">
             <?php foreach ($listKaryawan as $idx => $k): ?>
                 <?php $isFirst = ($idx === 0); ?>
-                <div class="card-karyawan-item bg-slate-50/60 hover:bg-slate-50/90 border border-slate-200 rounded-2xl p-5 sm:p-6 transition relative" data-index="<?= $idx ?>">
+                <div class="card-karyawan-item bg-slate-50/60 hover:bg-slate-50/90 border border-slate-200 rounded-2xl p-4 sm:p-6 transition relative" data-index="<?= $idx ?>">
                     
                     <!-- Top Bar Card Karyawan -->
-                    <div class="flex items-center justify-between pb-4 mb-5 border-b border-slate-200/80">
+                    <div class="flex flex-wrap items-center justify-between gap-2.5 pb-4 mb-5 border-b border-slate-200/80">
                         <div class="flex items-center gap-2.5">
                             <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-indigo-100 text-indigo-700 font-bold text-xs">
                                 <span class="karyawan-num"><?= $idx + 1 ?></span>
@@ -319,8 +319,8 @@ $valNamaUsaha = $kredit['nama_usaha'] ?? ($kredit['nama_debitur'] ?? '');
 
 <!-- Template HTML untuk Baris Karyawan Baru -->
 <template id="templateKaryawan">
-    <div class="card-karyawan-item bg-slate-50/60 hover:bg-slate-50/90 border border-slate-200 rounded-2xl p-5 sm:p-6 transition relative" data-index="__INDEX__">
-        <div class="flex items-center justify-between pb-4 mb-5 border-b border-slate-200/80">
+    <div class="card-karyawan-item bg-slate-50/60 hover:bg-slate-50/90 border border-slate-200 rounded-2xl p-4 sm:p-6 transition relative" data-index="__INDEX__">
+        <div class="flex flex-wrap items-center justify-between gap-2.5 pb-4 mb-5 border-b border-slate-200/80">
             <div class="flex items-center gap-2.5">
                 <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-indigo-100 text-indigo-700 font-bold text-xs">
                     <span class="karyawan-num">__NUM__</span>

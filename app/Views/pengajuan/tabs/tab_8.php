@@ -345,7 +345,7 @@ $isBuTab8 = (!empty($view_folder) && $view_folder === 'badan_usaha');
                         <span id="modCekSaldo" class="font-bold text-emerald-700 text-xs">Cocok</span>
                     </div>
                 </div>
-                <div class="max-h-72 overflow-y-auto">
+                <div class="overflow-x-auto max-h-72 overflow-y-auto">
                     <table class="w-full text-[11px] text-left border-collapse min-w-[640px]">
                         <thead class="bg-slate-100 text-slate-600 uppercase font-bold sticky top-0 z-10">
                             <tr>
@@ -364,12 +364,12 @@ $isBuTab8 = (!empty($view_folder) && $view_folder === 'badan_usaha');
                  TABEL SPREADSHEET REKAPITULASI MUTASI (FORMAT GAMBAR 2)
             ========================================================== -->
             <div class="border border-slate-300 rounded-2xl bg-white shadow-sm overflow-hidden">
-                <div class="px-4 py-2.5 bg-slate-100 border-b border-slate-300 flex items-center justify-between">
-                    <div class="flex items-center gap-2">
-                        <span class="w-2.5 h-2.5 rounded-full bg-slate-500 inline-block"></span>
+                <div class="px-4 py-2.5 bg-slate-100 border-b border-slate-300 flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="w-2.5 h-2.5 rounded-full bg-slate-500 inline-block shrink-0"></span>
                         <span class="text-xs font-bold text-slate-800 uppercase tracking-wider">Matriks Rekapitulasi Mutasi Bulanan (Format Perbankan)</span>
                     </div>
-                    <span class="text-[11px] font-semibold text-slate-500">Mata Uang: IDR (Rupiah)</span>
+                    <span class="text-[11px] font-semibold text-slate-500 whitespace-nowrap">Mata Uang: IDR (Rupiah)</span>
                 </div>
                 
                 <div class="overflow-x-auto" id="containerSpreadsheetRekening">
@@ -390,8 +390,8 @@ $isBuTab8 = (!empty($view_folder) && $view_folder === 'badan_usaha');
                     <span class="text-blue-600 text-[11px] font-semibold underline">Buka / Tutup Log</span>
                 </summary>
                 <div class="mt-3 border border-slate-200 rounded-xl overflow-hidden bg-white shadow-2xs">
-                    <div class="max-h-64 overflow-y-auto">
-                        <table class="w-full text-[11px] text-left border-collapse">
+                    <div class="overflow-x-auto max-h-64 overflow-y-auto">
+                        <table class="w-full text-[11px] text-left border-collapse" style="min-width: 540px;">
                             <thead class="bg-slate-100 text-slate-600 uppercase font-bold sticky top-0">
                                 <tr>
                                     <th class="py-2 px-3 w-10 text-center">No</th>

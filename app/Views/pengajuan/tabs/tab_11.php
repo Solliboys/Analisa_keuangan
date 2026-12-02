@@ -24,19 +24,19 @@ if (!empty($disbursement['rincian_biaya_lain'])) {
         </span>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8">
         <!-- Left: Input Biaya -->
         <div class="space-y-4">
             <!-- Provisi -->
-            <div class="grid grid-cols-3 gap-3">
-                <div class="col-span-1">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="sm:col-span-1">
                     <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">Provisi (%)</label>
                     <input type="number" step="0.1" name="provisi_persen" id="provisi_persen" 
                            value="<?= esc($disbursement['provisi_persen'] ?? 7) ?>" 
                            class="w-full text-xs font-bold text-slate-800 text-center border border-slate-200 rounded-xl px-2 py-2 bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition shadow-2xs h-[38px]" 
                            oninput="hitungDisbursement();">
                 </div>
-                <div class="col-span-2">
+                <div class="sm:col-span-2">
                     <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">Nominal Provisi</label>
                     <div class="w-full text-xs font-bold text-slate-800 bg-slate-50/80 border border-slate-200 rounded-xl px-3 py-2 flex items-center shadow-2xs h-[38px]">
                         <span id="nomProvisi" class="font-bold text-slate-800">Rp 0</span>
@@ -45,15 +45,15 @@ if (!empty($disbursement['rincian_biaya_lain'])) {
             </div>
 
             <!-- Admin Fee -->
-            <div class="grid grid-cols-3 gap-3">
-                <div class="col-span-1">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="sm:col-span-1">
                     <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">Admin Fee (%)</label>
                     <input type="number" step="0.1" name="admin_persen" id="admin_persen" 
                            value="<?= esc($disbursement['admin_persen'] ?? 1) ?>" 
                            class="w-full text-xs font-bold text-slate-800 text-center border border-slate-200 rounded-xl px-2 py-2 bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition shadow-2xs h-[38px]" 
                            oninput="hitungDisbursement();">
                 </div>
-                <div class="col-span-2">
+                <div class="sm:col-span-2">
                     <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">Nominal Admin Fee</label>
                     <div class="w-full text-xs font-bold text-slate-800 bg-slate-50/80 border border-slate-200 rounded-xl px-3 py-2 flex items-center shadow-2xs h-[38px]">
                         <span id="nomAdmin" class="font-bold text-slate-800">Rp 0</span>
@@ -63,12 +63,12 @@ if (!empty($disbursement['rincian_biaya_lain'])) {
 
             <!-- Dynamic Biaya / Potongan Lainnya (Keterangan & Nominal) -->
             <div class="pt-3 border-t border-slate-100 space-y-3">
-                <div class="flex items-center justify-between">
+                <div class="flex flex-wrap items-center justify-between gap-2.5">
                     <div>
                         <label class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider">Potongan & Biaya Lainnya</label>
                         <p class="text-[11px] text-slate-400">Komponen biaya potongan muka tambahan</p>
                     </div>
-                    <button type="button" onclick="tambahBarisBiayaLain()" class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition shadow-2xs cursor-pointer">
+                    <button type="button" onclick="tambahBarisBiayaLain()" class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition shadow-2xs cursor-pointer">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"></path></svg>
                         <span>Tambah Biaya</span>
                     </button>
@@ -82,16 +82,18 @@ if (!empty($disbursement['rincian_biaya_lain'])) {
                         </div>
                     <?php else: ?>
                         <?php foreach ($biayaLainList as $idx => $biaya): ?>
-                            <div class="baris-biaya-lain flex items-center gap-2.5 p-2.5 bg-slate-50/70 border border-slate-200 rounded-xl transition hover:border-slate-300">
-                                <div class="flex-1">
+                            <div class="baris-biaya-lain flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-2.5 p-2.5 bg-slate-50/70 border border-slate-200 rounded-xl transition hover:border-slate-300">
+                                <div class="w-full sm:flex-1 min-w-0">
                                     <input type="text" name="biaya_lain[<?= $idx ?>][keterangan]" value="<?= esc($biaya['keterangan'] ?? '') ?>" placeholder="Keterangan (misal: Biaya Notaris, Asuransi, dll)" class="w-full text-xs font-semibold text-slate-800 border border-slate-200 rounded-lg px-3 py-2 bg-white focus:border-blue-500 focus:outline-none h-[38px]">
                                 </div>
-                                <div class="w-40 sm:w-48">
-                                    <input type="text" name="biaya_lain[<?= $idx ?>][nominal]" value="<?= number_format((float)($biaya['nominal'] ?? 0), 0, ',', '.') ?>" placeholder="Rp 0" class="biaya-lain-nominal w-full text-xs font-bold text-slate-800 text-right border border-slate-200 rounded-lg px-3 py-2 bg-white focus:border-blue-500 focus:outline-none rupiah-input h-[38px]" oninput="formatRupiah(this); hitungDisbursement();">
+                                <div class="flex items-center gap-2 w-full sm:w-auto shrink-0">
+                                    <div class="flex-1 sm:w-48 min-w-0">
+                                        <input type="text" name="biaya_lain[<?= $idx ?>][nominal]" value="<?= number_format((float)($biaya['nominal'] ?? 0), 0, ',', '.') ?>" placeholder="Rp 0" class="biaya-lain-nominal w-full text-xs font-bold text-slate-800 text-right border border-slate-200 rounded-lg px-3 py-2 bg-white focus:border-blue-500 focus:outline-none rupiah-input h-[38px]" oninput="formatRupiah(this); hitungDisbursement();">
+                                    </div>
+                                    <button type="button" onclick="hapusBarisBiayaLain(this)" class="w-9 h-[38px] flex items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition cursor-pointer shrink-0" title="Hapus Biaya">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                    </button>
                                 </div>
-                                <button type="button" onclick="hapusBarisBiayaLain(this)" class="w-9 h-[38px] flex items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition cursor-pointer shrink-0" title="Hapus Biaya">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                                </button>
                             </div>
                         <?php endforeach; ?>
                     <?php endif; ?>
@@ -135,9 +137,9 @@ if (!empty($disbursement['rincian_biaya_lain'])) {
                         <div class="text-[11px] text-blue-100 font-medium">Dana riil masuk ke rekening debitur</div>
                     </div>
                 </div>
-                <div class="pt-3 border-t border-blue-500/50 flex justify-between items-baseline">
+                <div class="pt-3 border-t border-blue-500/50 flex flex-wrap justify-between items-baseline gap-2">
                     <span class="text-xs text-blue-100 font-semibold">Total Bersih:</span>
-                    <span id="disbDanaBersih" class="text-2xl sm:text-3xl font-black text-white tracking-tight whitespace-nowrap">Rp 0</span>
+                    <span id="disbDanaBersih" class="text-xl sm:text-3xl font-black text-white tracking-tight break-words">Rp 0</span>
                 </div>
             </div>
         </div>

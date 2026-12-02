@@ -184,22 +184,33 @@ select:not([multiple]):not([size]):disabled {
    UNIVERSAL MOBILE RESPONSIVENESS LAYER (< 640px)
    Applies across ALL 12 tabs (Perorangan & Badan Usaha)
    ======================================================== */
-@media (max-width: 639px) {
-    html, body {
-        overflow-x: hidden !important;
-        max-width: 100vw !important;
-    }
+html, body {
+    overflow-x: clip;
+    max-width: 100%;
+}
 
+@media (max-width: 639px) {
     /* Compact card padding on narrow phone screens */
     #camForm .tab-panel {
+        padding: 0.875rem !important;
+    }
+
+    #camForm .tab-panel > div[class*="p-6"],
+    #camForm .tab-panel > div[class*="p-7"],
+    #camForm .tab-panel > div[class*="p-8"] {
         padding: 1rem !important;
     }
 
-    /* Prevent header rows (title + action buttons/badges) from overflowing right edge */
-    #camForm .flex.items-center.justify-between.border-b,
-    #camForm .flex.justify-between.items-center.border-b {
+    /* Prevent header & summary rows (title + action buttons/badges) from overflowing right edge */
+    #camForm .flex.justify-between:not(.nowrap-keep),
+    .fixed .flex.justify-between:not(.nowrap-keep) {
         flex-wrap: wrap !important;
-        gap: 0.625rem !important;
+        gap: 0.5rem !important;
+    }
+
+    /* Keep dropdown narasi menus within mobile viewport */
+    .dropdown-narasi-menu {
+        max-width: calc(100vw - 2.5rem) !important;
     }
 
     /* Never squish square step-number or icon boxes inside flex rows */
@@ -212,9 +223,18 @@ select:not([multiple]):not([size]):disabled {
         flex-shrink: 0 !important;
     }
 
-    /* Ensure flex children can shrink & wrap text instead of overflowing horizontally */
-    #camForm .flex > div {
+    /* Ensure flex/grid children can shrink & wrap text instead of overflowing horizontally */
+    #camForm .flex > *,
+    #camForm .grid > * {
         min-width: 0;
+    }
+
+    #camForm h2,
+    #camForm h3,
+    #camForm h4,
+    #camForm p,
+    #camForm label {
+        overflow-wrap: anywhere;
     }
 
     /* Collapse raw 3/4-column grids on narrow phones */
@@ -227,6 +247,14 @@ select:not([multiple]):not([size]):disabled {
     #camForm .overflow-x-auto {
         -webkit-overflow-scrolling: touch;
         max-width: 100%;
+    }
+}
+
+@media (min-width: 640px) {
+    #toastMessage {
+        left: auto !important;
+        right: 1.5rem !important;
+        max-width: 24rem;
     }
 }
 

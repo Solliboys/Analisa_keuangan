@@ -1109,9 +1109,11 @@ function goToTab(tabIndex) {
     const maxSteps = getTotalStepsCount();
     const tah = document.getElementById('sidebarTahapNum');
     const bad = document.getElementById('sidebarTahapBadge');
+    const mobBadge = document.getElementById('mobileHeaderStepBadge');
     const prog = document.getElementById('progressBarFill');
     if (tah) tah.innerText = dispNum;
     if (bad) bad.innerText = dispNum + '/' + maxSteps;
+    if (mobBadge) mobBadge.innerText = `Tahap ${dispNum}/${maxSteps}`;
     if (prog) prog.style.width = ((dispNum / maxSteps) * 100).toFixed(1) + '%';
 
     // Sinkronisasi status visual seluruh stepper
@@ -1125,10 +1127,10 @@ function goToTab(tabIndex) {
     const nxt = document.getElementById('btnNext');
     if (nxt) {
         if (dispNum === maxSteps) {
-            nxt.className = 'px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-sm flex items-center gap-1.5 cursor-pointer';
-            nxt.innerHTML = 'Simpan & Selesai Pengajuan &check;';
+            nxt.className = 'px-3.5 sm:px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-sm flex items-center gap-1.5 cursor-pointer whitespace-nowrap';
+            nxt.innerHTML = '<span class="hidden sm:inline">Simpan &amp; Selesai Pengajuan</span><span class="sm:hidden">Selesai</span> &check;';
         } else {
-            nxt.className = 'px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-sm flex items-center gap-1.5 cursor-pointer';
+            nxt.className = 'px-3.5 sm:px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-sm flex items-center gap-1.5 cursor-pointer whitespace-nowrap';
             nxt.innerHTML = 'Selanjutnya &rarr;';
         }
     }
@@ -6247,17 +6249,19 @@ function tambahBarisBiayaLain(keterangan = '', nominal = 0) {
     const nomStr = nominal > 0 ? new Intl.NumberFormat('id-ID').format(nominal) : '';
 
     const row = document.createElement('div');
-    row.className = 'baris-biaya-lain flex items-center gap-2.5 p-2.5 bg-slate-50/70 border border-slate-200 rounded-xl transition hover:border-slate-300 animate-in fade-in duration-150';
+    row.className = 'baris-biaya-lain flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-2.5 p-2.5 bg-slate-50/70 border border-slate-200 rounded-xl transition hover:border-slate-300 animate-in fade-in duration-150';
     row.innerHTML = `
-                <div class="flex-1">
+                <div class="w-full sm:flex-1 min-w-0">
                     <input type="text" name="biaya_lain[${escapeHtml(idx)}][keterangan]" value="${escapeHtml(keterangan)}" placeholder="Keterangan (misal: Biaya Notaris, Asuransi, dll)" class="w-full text-xs font-semibold text-slate-800 border border-slate-200 rounded-lg px-3 py-2 bg-white focus:border-blue-500 focus:outline-none h-[38px]">
                 </div>
-                <div class="w-40 sm:w-48">
-                    <input type="text" name="biaya_lain[${escapeHtml(idx)}][nominal]" value="${escapeHtml(nomStr)}" placeholder="Rp 0" class="biaya-lain-nominal w-full text-xs font-bold text-slate-800 text-right border border-slate-200 rounded-lg px-3 py-2 bg-white focus:border-blue-500 focus:outline-none rupiah-input h-[38px]" oninput="formatRupiah(this); hitungDisbursement();">
+                <div class="flex items-center gap-2 w-full sm:w-auto shrink-0">
+                    <div class="flex-1 sm:w-48 min-w-0">
+                        <input type="text" name="biaya_lain[${escapeHtml(idx)}][nominal]" value="${escapeHtml(nomStr)}" placeholder="Rp 0" class="biaya-lain-nominal w-full text-xs font-bold text-slate-800 text-right border border-slate-200 rounded-lg px-3 py-2 bg-white focus:border-blue-500 focus:outline-none rupiah-input h-[38px]" oninput="formatRupiah(this); hitungDisbursement();">
+                    </div>
+                    <button type="button" onclick="hapusBarisBiayaLain(this)" class="w-9 h-[38px] flex items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition cursor-pointer shrink-0" title="Hapus Biaya">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                    </button>
                 </div>
-                <button type="button" onclick="hapusBarisBiayaLain(this)" class="w-9 h-[38px] flex items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition cursor-pointer shrink-0" title="Hapus Biaya">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                </button>
             `;
     container.appendChild(row);
 

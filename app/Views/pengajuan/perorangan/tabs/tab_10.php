@@ -155,7 +155,7 @@ if (!empty($dokumen) && is_array($dokumen)) {
                                     $ukuranKb = number_format(($doc['ukuran_file_bytes'] ?? 0) / 1024, 1);
                                     $namaFileDisplay = $doc['nama_file_asli'] ?? 'Bukti OTS';
                                 ?>
-                                <div id="otsDocRow_<?= $doc['dokumen_id'] ?>" class="ots-doc-item flex items-center justify-between p-2.5 bg-white border border-slate-200 rounded-xl hover:border-blue-300 transition shadow-2xs text-xs">
+                                <div id="otsDocRow_<?= $doc['dokumen_id'] ?>" class="ots-doc-item flex flex-wrap items-center justify-between gap-2 p-2.5 bg-white border border-slate-200 rounded-xl hover:border-blue-300 transition shadow-2xs text-xs">
                                     <div class="flex items-center gap-2.5 min-w-0">
                                         <div class="w-7 h-7 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
                                             <?php if ($isImg): ?>

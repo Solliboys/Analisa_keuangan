@@ -11,13 +11,13 @@
     <script src="<?= base_url('libs/sweetalert2/sweetalert2.all.min.js') ?>"></script>
     <link rel="stylesheet" href="<?= asset_versioned_url('css/pengajuan-form.css') ?>">
 </head>
-<body class="bg-slate-50 text-slate-900 antialiased min-h-screen flex flex-col pb-24 overflow-x-hidden">
+<body class="bg-slate-50 text-slate-900 antialiased min-h-screen flex flex-col pb-24">
 
     <!-- Sticky Header -->
     <header class="bg-white border-t-2 border-t-blue-700 border-b border-slate-200 sticky top-0 z-30">
         <div class="w-full px-3 sm:px-6 lg:px-8">
             <div class="flex justify-between h-14 items-center gap-2">
-                <div class="flex items-center gap-2.5 min-w-0">
+                <div class="flex items-center gap-2 min-w-0">
                     <!-- Tombol Garis 3 (Hamburger Menu) untuk Mobile/Tablet -->
                     <button type="button" onclick="toggleFormStepperDrawer()" class="lg:hidden inline-flex items-center justify-center w-8 h-8 rounded-md text-slate-700 hover:text-blue-700 bg-white hover:bg-blue-50 border border-slate-200 transition cursor-pointer shrink-0" title="Buka Menu Tahapan Pengajuan" aria-label="Buka Menu Tahapan">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
@@ -26,6 +26,9 @@
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
                         <span>Kembali</span>
                     </a>
+                    <span id="mobileHeaderStepBadge" class="lg:hidden inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200 tabular-nums shrink-0">
+                        Tahap 1/11
+                    </span>
                 </div>
 
                 <div class="flex items-center gap-2 sm:gap-3 shrink-0">
@@ -227,19 +230,19 @@
     </main>
 
     <!-- Bottom Sticky Navigation Controls -->
-    <div class="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 py-3 z-20">
-        <div class="w-full px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
-            <button type="button" onclick="tabNav(-1)" id="btnPrev" class="px-3.5 sm:px-4 py-2 border border-slate-300 bg-white text-slate-700 rounded-md text-xs font-semibold hover:bg-slate-50 transition cursor-pointer shrink-0">
+    <div class="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 py-2.5 sm:py-3 z-20">
+        <div class="w-full px-2.5 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-3 nowrap-keep">
+            <button type="button" onclick="tabNav(-1)" id="btnPrev" class="px-3 sm:px-4 py-2 border border-slate-300 bg-white text-slate-700 rounded-md text-xs font-semibold hover:bg-slate-50 transition cursor-pointer shrink-0 whitespace-nowrap">
                 Sebelumnya
             </button>
             <div class="hidden md:flex items-center">
                 <span id="tabStepLabel" class="text-xs font-medium text-slate-500 tabular-nums">Langkah 1 dari 11</span>
             </div>
-            <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
-                <button type="button" id="btnSimpanDraft" onclick="simpanForm(false, true, true)" class="px-3.5 sm:px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 rounded-md text-xs font-semibold transition cursor-pointer">
+            <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+                <button type="button" id="btnSimpanDraft" onclick="simpanForm(false, true, true)" class="px-3 sm:px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap">
                     Simpan Draft
                 </button>
-                <button type="button" onclick="tabNav(1)" id="btnNext" class="px-4 sm:px-5 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-md text-xs font-semibold transition cursor-pointer">
+                <button type="button" onclick="tabNav(1)" id="btnNext" class="px-3.5 sm:px-5 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap">
                     Selanjutnya
                 </button>
             </div>
@@ -247,8 +250,8 @@
     </div>
 
     <!-- Toast Notification -->
-    <div id="toastMessage" class="fixed top-20 right-6 z-50 transform translate-y-[-100px] opacity-0 transition-all duration-300 pointer-events-none">
-        <div class="p-4 rounded-xl shadow-lg border text-xs font-semibold flex items-center gap-2" id="toastBox">
+    <div id="toastMessage" class="fixed top-20 left-3 right-3 z-50 max-w-sm sm:max-w-md transform translate-y-[-100px] opacity-0 transition-all duration-300 pointer-events-none">
+        <div class="p-3.5 sm:p-4 rounded-xl shadow-lg border text-xs font-semibold flex items-center gap-2" id="toastBox">
             <span id="toastText">Pesan</span>
         </div>
     </div>
@@ -269,26 +272,26 @@
     <div id="modalCekPerkaraMa" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
         <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full overflow-hidden flex flex-col my-auto animate-in fade-in zoom-in-95 duration-150">
             <!-- Modal Header -->
-            <div class="px-5 py-4 bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-950 text-white flex items-center justify-between">
-                <div class="flex items-center gap-3">
+            <div class="px-4 sm:px-5 py-3.5 sm:py-4 bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-950 text-white flex items-start sm:items-center justify-between gap-2.5">
+                <div class="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0">
                     <div class="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-amber-400 border border-white/10 shrink-0 text-lg">
                         ⚖️
                     </div>
-                    <div>
-                        <h3 class="text-sm font-bold tracking-tight text-white flex items-center gap-2">
+                    <div class="min-w-0">
+                        <h3 class="text-xs sm:text-sm font-bold tracking-tight text-white flex flex-wrap items-center gap-1.5">
                             <span>Penelusuran Perkara Mahkamah Agung RI</span>
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-500/30 text-blue-200 border border-blue-400/30">Direktori Putusan MA</span>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-500/30 text-blue-200 border border-blue-400/30 whitespace-nowrap">Direktori Putusan MA</span>
                         </h3>
-                        <p class="text-[11px] text-slate-300">Pemeriksaan perkara perdata, wanprestasi perbankan, dan kepailitan/PKPU</p>
+                        <p class="text-[11px] text-slate-300 mt-0.5">Pemeriksaan perkara perdata, wanprestasi perbankan, dan kepailitan/PKPU</p>
                     </div>
                 </div>
-                <button type="button" onclick="tutupModalCekMa()" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white flex items-center justify-center transition cursor-pointer font-bold">
+                <button type="button" onclick="tutupModalCekMa()" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white flex items-center justify-center transition cursor-pointer font-bold shrink-0">
                     ✕
                 </button>
             </div>
 
             <!-- Modal Body -->
-            <div class="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
+            <div class="p-4 sm:p-5 space-y-4 max-h-[70vh] overflow-y-auto">
                 <!-- Info UU PDP Badge -->
                 <div class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 text-xs flex items-start gap-2.5">
                     <span class="text-base leading-none">ℹ️</span>
@@ -363,11 +366,11 @@
             </div>
 
             <!-- Modal Footer -->
-            <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3">
-                <button type="button" onclick="tutupModalCekMa()" class="px-4 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold border border-slate-200 transition cursor-pointer">
+            <div class="px-4 sm:px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
+                <button type="button" onclick="tutupModalCekMa()" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold border border-slate-200 transition cursor-pointer text-center">
                     Tutup
                 </button>
-                <button type="button" id="btnTerapkanMa" onclick="terapkanHasilMaKeForm()" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-xs flex items-center gap-1.5 cursor-pointer">
+                <button type="button" id="btnTerapkanMa" onclick="terapkanHasilMaKeForm()" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-xs flex items-center justify-center gap-1.5 cursor-pointer">
                     <span>✅ Terapkan Hasil ke Kolom SIPP</span>
                 </button>
             </div>
@@ -375,26 +378,26 @@
     </div>
 
     <!-- Modal Interaktif: AI Web Check & Background Screening (5 Aspek) -->
-    <div id="modalAiWebcheck" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+    <div id="modalAiWebcheck" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-5 overflow-y-auto">
         <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-3xl w-full overflow-hidden flex flex-col my-auto animate-in fade-in zoom-in-95 duration-150 max-h-[92vh]">
             <!-- Header Modal -->
-            <div class="px-5 py-4 bg-gradient-to-r from-blue-700 via-indigo-700 to-blue-800 text-white flex items-center justify-between shrink-0">
-                <div class="flex items-center gap-3">
+            <div class="px-4 sm:px-5 py-3.5 sm:py-4 bg-gradient-to-r from-blue-700 via-indigo-700 to-blue-800 text-white flex items-start sm:items-center justify-between gap-2.5 shrink-0">
+                <div class="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0">
                     <div class="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-amber-300 border border-white/20 shrink-0 text-lg">
                         ⚡
                     </div>
-                    <div>
-                        <h3 class="text-sm font-bold tracking-wide">AI Web Check & Background Screening (5 Aspek)</h3>
-                        <p class="text-[11px] text-blue-100/90">Audit reputasi terintegrasi: Peradilan (SIPP/MA), Adverse Media, APU-PPT, Lelang KPKNL & Kroscek Lingkungan</p>
+                    <div class="min-w-0">
+                        <h3 class="text-xs sm:text-sm font-bold tracking-wide">AI Web Check & Background Screening (5 Aspek)</h3>
+                        <p class="text-[11px] text-blue-100/90 mt-0.5">Audit reputasi terintegrasi: Peradilan (SIPP/MA), Adverse Media, APU-PPT, Lelang KPKNL & Kroscek Lingkungan</p>
                     </div>
                 </div>
-                <button type="button" onclick="tutupModalAiWebcheck()" class="text-white/80 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition cursor-pointer">
+                <button type="button" onclick="tutupModalAiWebcheck()" class="text-white/80 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition cursor-pointer shrink-0">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                 </button>
             </div>
 
             <!-- Body Scrollable -->
-            <div class="p-5 overflow-y-auto space-y-4">
+            <div class="p-3.5 sm:p-5 overflow-y-auto space-y-4">
                 <!-- STEP 1: Parameter & Data yang Akan Diproses -->
                 <div class="bg-blue-50/60 border border-blue-200/80 rounded-xl p-4 space-y-3">
                     <div class="flex items-center justify-between">
@@ -529,9 +532,9 @@
                     </div>
 
                     <!-- Tombol Eksekusi AI -->
-                    <div class="pt-1 flex items-center justify-between">
+                    <div class="pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                         <span class="text-[11px] text-slate-500 italic">Pastikan data & bukti sudah sesuai sebelum memproses.</span>
-                        <button type="button" id="btnMulaiScanWebcheck" onclick="eksekusiAiWebcheckModal()" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition shadow-xs hover:shadow-md flex items-center gap-2 cursor-pointer">
+                        <button type="button" id="btnMulaiScanWebcheck" onclick="eksekusiAiWebcheckModal()" class="w-full sm:w-auto px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition shadow-xs hover:shadow-md flex items-center justify-center gap-2 cursor-pointer">
                             <svg class="w-4 h-4 text-amber-300 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
                             <span>🚀 Mulai Investigasi AI (5 Aspek)</span>
                         </button>
@@ -638,11 +641,11 @@
             </div>
 
             <!-- Footer Modal -->
-            <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
-                <button type="button" onclick="tutupModalAiWebcheck()" class="px-4 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold border border-slate-200 transition cursor-pointer">
+            <div class="px-4 sm:px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+                <button type="button" onclick="tutupModalAiWebcheck()" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold border border-slate-200 transition cursor-pointer text-center">
                     Batal / Tutup
                 </button>
-                <button type="button" id="btnTerapkanSemuaWebcheck" onclick="terapkanSemuaHasilWebcheck()" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                <button type="button" id="btnTerapkanSemuaWebcheck" onclick="terapkanSemuaHasilWebcheck()" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed" disabled>
                     <span>✅ Terapkan Semua Hasil ke Form (Tab 7)</span>
                 </button>
             </div>

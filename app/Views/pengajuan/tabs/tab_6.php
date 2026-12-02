@@ -812,7 +812,7 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
 
         <div class="space-y-3.5 py-4" id="modalLihatDokumenBody">
             <!-- Dokumen Identitas Card -->
-            <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-3">
+            <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-3 min-w-0">
                     <div class="w-10 h-10 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center shrink-0 font-bold text-xs">
                         ID
@@ -828,7 +828,7 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
             </div>
 
             <!-- Dokumen Permohonan Card -->
-            <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-3">
+            <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-3 min-w-0">
                     <div class="w-10 h-10 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 font-bold text-xs">
                         REQ
@@ -872,7 +872,7 @@ $canEditSlik = ($isPetugasSlikRole || ($petugasSlikAktif === 0));
             </div>
         </div>
 
-        <div class="flex-1 overflow-auto py-3 flex items-center justify-center min-h-[350px] bg-slate-50/70 rounded-xl mt-3" id="previewDocContainer">
+        <div class="flex-1 overflow-auto py-3 flex items-center justify-center min-h-[280px] sm:min-h-[350px] bg-slate-50/70 rounded-xl mt-3" id="previewDocContainer">
             <!-- Konten Pratinjau Dokumen -->
         </div>
 

@@ -461,7 +461,9 @@ class Dashboard extends BaseController
     {
         helper('status');
 
-        $semuaKredit = $kreditModel->where('status_pengajuan !=', 'Draft')
+        $semuaKredit = $kreditModel->where('status_pengajuan IS NOT NULL', null, false)
+                                   ->where('status_pengajuan !=', '')
+                                   ->where('status_pengajuan !=', 'Draft')
                                    ->where('status_pengajuan !=', 'draft')
                                    ->orderBy('created_at', 'DESC')
                                    ->orderBy('kredit_id', 'DESC')

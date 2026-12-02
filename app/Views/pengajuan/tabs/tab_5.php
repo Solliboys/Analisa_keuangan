@@ -541,14 +541,14 @@ document.addEventListener('keydown', function(e) {
         </div>
 
         <!-- Body Preview -->
-        <div class="flex-1 overflow-auto py-2 flex items-center justify-center min-h-[380px] bg-slate-50/70 rounded-xl mt-3 border border-slate-100" id="previewGlobalBody">
+        <div class="flex-1 overflow-auto py-2 flex items-center justify-center min-h-[280px] sm:min-h-[350px] bg-slate-50/70 rounded-xl mt-3 border border-slate-100" id="previewGlobalBody">
             <!-- Dynamic content (img / iframe / message) -->
         </div>
 
         <!-- Footer -->
-        <div class="flex items-center justify-between pt-3 border-t border-slate-100 shrink-0 mt-3 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-slate-100 shrink-0 mt-3 text-xs">
             <span class="text-[11px] text-slate-400">Tekan tombol Esc atau klik Tutup untuk kembali ke formulir</span>
-            <button type="button" onclick="tutupModalPreviewDokumen()" class="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer">
+            <button type="button" onclick="tutupModalPreviewDokumen()" class="w-full sm:w-auto px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer">
                 Tutup
             </button>
         </div>

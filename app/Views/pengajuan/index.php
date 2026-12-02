@@ -10,6 +10,11 @@
     <link rel="stylesheet" href="<?= base_url('fonts/plus-jakarta-sans/plus-jakarta-sans.css') ?>">
     <style>
         body { font-family: 'Plus Jakarta Sans', sans-serif; }
+        @media print {
+            body > *:not(#printPreviewSheet) { display: none !important; }
+            #printPreviewSheet { display: block !important; background: #fff !important; color: #0f172a !important; }
+            @page { size: A4 landscape; margin: 10mm; }
+        }
     </style>
     <link rel="shortcut icon" type="image/png" href="<?= base_url('img/logo-oap.png?v=2') ?>">
     <link rel="stylesheet" href="<?= asset_versioned_url('css/otw-portal.css') ?>">
@@ -27,9 +32,10 @@
     $isPengusul    = strtolower(trim($jabatan ?? '')) === 'pengusul';
     $roleBadgeText = $isPengusul ? 'Petugas Pengusul' : esc($jabatan);
 
-    // Hak akses tombol hapus: Hanya untuk CEO / Direktur / Superadmin, Reviewer TIDAK ADA
+    // Hak akses tombol hapus & visibilitas Draft per peran
     $userRole = strtolower(trim($jabatan ?? session()->get('jabatan') ?? ''));
     $canDelete = (strpos($userRole, 'ceo') !== false || strpos($userRole, 'direk') !== false || $userRole === 'superadmin' || $userRole === 'admin');
+    $hideDraftRole = isset($hide_draft_role) ? (bool)$hide_draft_role : (strpos($userRole, 'review') !== false || isCeoOrDirekturJabatan($userRole));
 
     // Inisial dinamis
     $words = preg_split("/[\s,_-]+/", trim($namaWeb));
@@ -143,28 +149,31 @@
         </div>
 
         <!-- Action Header -->
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
-            <div>
-                <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Daftar Pengajuan Kredit (CAM)</h1>
-                <p class="text-sm text-slate-500 mt-1">Kelola data pembiayaan, evaluasi profil risiko, dan cetak credit memo.</p>
+        <div class="flex flex-col lg:flex-row lg:items-center sm:justify-between gap-4 mb-6 sm:mb-8">
+            <div class="min-w-0">
+                <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Daftar Pengajuan Kredit (CAM)</h1>
+                <p class="text-xs sm:text-sm text-slate-500 mt-1">Kelola data pembiayaan, evaluasi profil risiko, dan cetak credit memo.</p>
             </div>
-            <!-- Tombol Download & Dropdown Filter Rentang Waktu -->
-            <div class="flex flex-wrap items-center gap-2.5">
-                <!-- Tombol Download CSV/Excel -->
-                <a href="<?= base_url('pengajuan/download') ?>" 
-                   class="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white border border-slate-300 hover:bg-slate-50 text-emerald-700 font-bold text-xs rounded-xl shadow-xs transition" title="Download Ekspor Data Pengajuan (CSV/Excel)">
-                    <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
-                    <span>Download</span>
-                </a>
+            <!-- Tombol Preview / Download PDF & Filter Rentang Waktu -->
+            <div class="flex flex-wrap items-center gap-2.5 w-full lg:w-auto sm:justify-end">
+                <!-- Tombol Preview & Download PDF -->
+                <button type="button" onclick="bukaPreviewPdfPengajuan()"
+                        class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-white border border-rose-200 hover:bg-rose-50 text-rose-700 font-bold text-xs rounded-xl shadow-xs transition cursor-pointer shrink-0"
+                        title="Lihat Preview & Download Laporan PDF">
+                    <svg class="w-4 h-4 text-rose-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path>
+                    </svg>
+                    <span>Download PDF</span>
+                </button>
 
                 <!-- Dropdown Filter Rentang Waktu -->
-                <div class="relative min-w-[200px]">
+                <div class="relative flex-1 sm:flex-none min-w-[200px]">
                     <div class="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none text-blue-600">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
                         </svg>
                     </div>
-                    <select id="filterRentangWaktu" onchange="filterTabelPengajuan()" 
+                    <select id="filterRentangWaktu" onchange="filterTabelPengajuan(true)"
                             class="w-full pl-10 pr-9 py-2.5 text-xs font-bold text-slate-800 bg-white border border-slate-300 rounded-xl appearance-none shadow-xs focus:ring-2 focus:ring-blue-100 focus:border-blue-500 transition outline-none cursor-pointer">
                         <option value="semua">Semua Rentang Waktu</option>
                         <option value="hari_ini">Hari Ini</option>
@@ -180,11 +189,21 @@
                     </div>
                 </div>
 
-                <!-- Input Kustom Rentang Tanggal -->
-                <div id="customDateRangeBox" class="hidden flex items-center gap-1.5 bg-white border border-slate-300 rounded-xl px-2.5 py-1.5 shadow-xs">
-                    <input type="date" id="tglMulai" onchange="filterTabelPengajuan()" class="text-xs font-semibold text-slate-700 outline-none border-none bg-transparent cursor-pointer" title="Tanggal Mulai">
-                    <span class="text-xs text-slate-400 font-bold">&ndash;</span>
-                    <input type="date" id="tglSelesai" onchange="filterTabelPengajuan()" class="text-xs font-semibold text-slate-700 outline-none border-none bg-transparent cursor-pointer" title="Tanggal Selesai">
+                <!-- Input Kustom Rentang Tanggal (Responsif tanpa konflik class hidden + flex) -->
+                <div id="customDateRangeBox" class="hidden w-full sm:w-auto">
+                    <div class="flex flex-wrap sm:flex-nowrap items-center gap-1.5 bg-white border border-slate-300 rounded-xl px-2.5 py-1.5 shadow-xs">
+                        <span class="text-[11px] font-bold text-slate-400 px-1">Dari</span>
+                        <input type="date" id="tglMulai" onchange="filterTabelPengajuan(true)"
+                               class="text-xs font-semibold text-slate-700 outline-none border border-slate-200 rounded-lg px-2 py-1 bg-slate-50/70 focus:border-blue-500 focus:bg-white cursor-pointer flex-1 sm:flex-none"
+                               title="Tanggal Mulai">
+                        <span class="text-xs text-slate-400 font-bold">&ndash;</span>
+                        <input type="date" id="tglSelesai" onchange="filterTabelPengajuan(true)"
+                               class="text-xs font-semibold text-slate-700 outline-none border border-slate-200 rounded-lg px-2 py-1 bg-slate-50/70 focus:border-blue-500 focus:bg-white cursor-pointer flex-1 sm:flex-none"
+                               title="Tanggal Selesai">
+                        <button type="button" onclick="resetCustomDateRange()"
+                                class="px-2 py-1 text-[11px] font-bold text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                                title="Bersihkan Tanggal Kustom">&times;</button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -194,55 +213,173 @@
             $totalPengajuan = count($daftar_kredit);
             $totalPlafon = 0;
             $approvedCount = 0;
-            $draftCount = 0;
-            foreach ($daftar_kredit as $k) {
-                $totalPlafon += (float)($k['plafon_pengajuan'] ?? 0);
-                $stMetaK = getStatusPengajuanMeta($k);
-                if (in_array($stMetaK['key'], ['disetujui', 'bersyarat'], true)) $approvedCount++;
-                if (in_array($stMetaK['key'], ['draft', 'diajukan', 'menunggu_ceo', 'revisi'], true)) $draftCount++;
+            $processCount = 0;
+            $processKeys = $hideDraftRole ? ['diajukan', 'menunggu_ceo', 'revisi'] : ['draft', 'diajukan', 'menunggu_ceo', 'revisi'];
+
+            $roleUser = strtolower(session()->get('jabatan') ?? '');
+            $currentUserId = (int)session()->get('user_id');
+            $isCeoOrDirektur = isCeoOrDirekturJabatan($roleUser);
+            $isExecutiveOrAdmin = ($roleUser === 'superadmin' || $roleUser === 'admin' || $isCeoOrDirektur);
+            $isSlikUser = (strpos($roleUser, 'slik') !== false);
+            $isReviewerRole = (strpos($roleUser, 'review') !== false);
+
+            $preparedRows = [];
+            foreach ($daftar_kredit as $row) {
+                $totalPlafon += (float)($row['plafon_pengajuan'] ?? 0);
+                $stMeta = $row['status_meta'] ?? getStatusPengajuanMeta($row);
+                $stKey  = $stMeta['key'];
+                if (in_array($stKey, ['disetujui', 'bersyarat'], true)) {
+                    $approvedCount++;
+                }
+                if (in_array($stKey, $processKeys, true)) {
+                    $processCount++;
+                }
+
+                $jdRaw = $row['jenis_debitur'] ?? '';
+                $tipeKey = $row['tipe_debitur_key'] ?? ((!empty($jdRaw) && (stripos($jdRaw, 'badan') !== false || stripos($jdRaw, 'pt') !== false || stripos($jdRaw, 'cv') !== false || stripos($jdRaw, 'koperasi') !== false || stripos($jdRaw, 'yayasan') !== false || stripos($jdRaw, 'firma') !== false)) ? 'badan_usaha' : 'perorangan');
+                $isBadan = ($tipeKey === 'badan_usaha');
+
+                $rawCreated = !empty($row['created_at']) ? (string)$row['created_at'] : '';
+                $tsCreated  = $rawCreated !== '' ? strtotime($rawCreated) : false;
+                $tglIso     = $row['tanggal_iso'] ?? ($tsCreated !== false ? date('Y-m-d', $tsCreated) : '');
+                $tglDisplay = $row['tanggal_display'] ?? ($tsCreated !== false ? date('d M Y', $tsCreated) : '-');
+
+                $isPengusulOwner = (strpos($roleUser, 'pengusul') !== false || strpos($roleUser, 'ao') !== false) && (!empty($row['user_id']) ? (int)$row['user_id'] === $currentUserId : true);
+                $isLockedFinal = isPengajuanTerkunciUntukPengusul($row);
+                $isLockedForPengusul = !$isExecutiveOrAdmin && !$isReviewerRole && $isLockedFinal;
+                $canDeleteRow = $isLockedFinal ? $isCeoOrDirektur : ($isExecutiveOrAdmin || $isPengusulOwner);
+
+                $plafonStr = 'Rp ' . number_format((float)($row['plafon_pengajuan'] ?? 0), 0, ',', '.');
+                $searchHaystack = $row['search_haystack'] ?? strtolower(implode(' ', [
+                    $tglDisplay,
+                    $row['nomor_aplikasi'] ?? '',
+                    $row['tipe_aplikasi'] ?? 'Fasilitas Baru',
+                    $row['nama_debitur'] ?? '',
+                    $row['nama_usaha'] ?? '',
+                    $row['jenis_debitur'] ?? '',
+                    $isBadan ? 'Badan Usaha' : 'Perorangan',
+                    $plafonStr,
+                    $row['skema_pembayaran'] ?? 'Balloon',
+                    (string)($row['tenor_bulan'] ?? 12) . ' Bulan',
+                    $row['jenis_jaminan'] ?? 'On Hand',
+                    $stMeta['label'],
+                ]));
+
+                $preparedRows[] = [
+                    'raw'                   => $row,
+                    'kredit_id'             => (int)$row['kredit_id'],
+                    'st_meta'               => $stMeta,
+                    'st_key'                => $stKey,
+                    'is_badan'              => $isBadan,
+                    'tipe_key'              => $tipeKey,
+                    'tgl_iso'               => $tglIso,
+                    'tgl_display'           => $tglDisplay,
+                    'plafon_num'            => (float)($row['plafon_pengajuan'] ?? 0),
+                    'plafon_str'            => $plafonStr,
+                    'is_locked_for_pengusul'=> $isLockedForPengusul,
+                    'can_delete'            => $canDeleteRow,
+                    'search_haystack'       => $searchHaystack,
+                ];
             }
+
+            $renderActionButtons = static function (array $item) use ($isSlikUser, $isReviewerRole): string {
+                $row = $item['raw'];
+                $kid = $item['kredit_id'];
+                $statusLabel = $item['st_meta']['label'];
+                ob_start();
+                ?>
+                <?php if ($isSlikUser): ?>
+                    <a href="<?= base_url('slik/verifikasi/' . $kid) ?>"
+                       class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition shadow-2xs"
+                       title="Verifikasi SLIK Debitur">
+                        <svg class="w-3.5 h-3.5 text-blue-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                        <span>Verifikasi SLIK</span>
+                    </a>
+                <?php else: ?>
+                    <button type="button"
+                            onclick="bukaModalHasilReview(<?= $kid ?>)"
+                            class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-purple-50 text-purple-700 hover:bg-purple-100 hover:text-purple-800 border border-purple-200/70 text-xs font-bold rounded-lg transition shadow-2xs cursor-pointer"
+                            title="Lihat Keputusan & Catatan Reviewer">
+                        <svg class="w-3.5 h-3.5 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                        <span>Review</span>
+                    </button>
+
+                    <?php if ($isReviewerRole): ?>
+                        <a href="<?= base_url('reviewer/review/' . $kid) ?>"
+                           class="inline-flex items-center px-2.5 py-1.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-bold rounded-lg transition border border-indigo-200/70"
+                           title="Buka Halaman Review Komite">
+                            Review
+                        </a>
+                    <?php elseif ($item['is_locked_for_pengusul']): ?>
+                        <span class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-100 text-slate-500 text-xs font-semibold rounded-lg border border-slate-200 select-none"
+                              title="Pengajuan sudah diputuskan <?= esc($statusLabel) ?> oleh CEO dan tidak dapat diedit lagi">
+                            <svg class="w-3 h-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                            <span>Terkunci</span>
+                        </span>
+                    <?php else: ?>
+                        <a href="<?= base_url('pengajuan/edit/' . $kid) ?>"
+                           class="inline-flex items-center px-2.5 py-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-bold rounded-lg transition border border-blue-200/50"
+                           title="Buka / Edit Analisa">
+                            Edit Form
+                        </a>
+                    <?php endif; ?>
+                <?php endif; ?>
+
+                <?php if ($item['can_delete']): ?>
+                    <button type="button"
+                            onclick="hapusPengajuan(<?= $kid ?>, '<?= esc($row['nomor_aplikasi'], 'js') ?>')"
+                            class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                            title="Hapus">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                    </button>
+                <?php endif; ?>
+                <?php
+                return (string)ob_get_clean();
+            };
         ?>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 mb-6 sm:mb-8">
+            <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
                 <div class="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Aplikasi</div>
-                <div class="text-2xl font-extrabold text-slate-900 mt-1"><?= number_format($totalPengajuan) ?></div>
-                <div class="text-xs text-slate-400 mt-1">Berkas terdaftar di sistem</div>
+                <div class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1 tabular-nums" id="statTotalAplikasi"><?= number_format($totalPengajuan, 0, ',', '.') ?></div>
+                <div class="text-xs text-slate-400 mt-1" id="statTotalAplikasiSub">Berkas terdaftar di sistem</div>
             </div>
-            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm min-w-0">
                 <div class="text-xs font-bold text-blue-600 uppercase tracking-wider">Total Plafon Diajukan</div>
-                <div class="text-2xl font-extrabold text-blue-700 mt-1">Rp <?= number_format($totalPlafon, 0, ',', '.') ?></div>
-                <div class="text-xs text-slate-400 mt-1">Akumulasi seluruh aplikasi</div>
+                <div class="text-lg sm:text-2xl font-extrabold text-blue-700 mt-1 tabular-nums break-words" id="statTotalPlafon">Rp <?= number_format($totalPlafon, 0, ',', '.') ?></div>
+                <div class="text-xs text-slate-400 mt-1">Akumulasi aplikasi tampil</div>
             </div>
-            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
                 <div class="text-xs font-bold text-emerald-600 uppercase tracking-wider">Disetujui Komite</div>
-                <div class="text-2xl font-extrabold text-emerald-700 mt-1"><?= number_format($approvedCount) ?></div>
+                <div class="text-xl sm:text-2xl font-extrabold text-emerald-700 mt-1 tabular-nums" id="statDisetujuiKomite"><?= number_format($approvedCount, 0, ',', '.') ?></div>
                 <div class="text-xs text-slate-400 mt-1">Siap proses akad & pencairan</div>
             </div>
-            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-                <div class="text-xs font-bold text-amber-600 uppercase tracking-wider">Draft / Dalam Analisa</div>
-                <div class="text-2xl font-extrabold text-amber-700 mt-1"><?= number_format($draftCount) ?></div>
-                <div class="text-xs text-slate-400 mt-1">Menunggu finalisasi data</div>
+            <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <div class="text-xs font-bold text-amber-600 uppercase tracking-wider"><?= $hideDraftRole ? 'Dalam Analisa / Proses' : 'Draft / Dalam Analisa' ?></div>
+                <div class="text-xl sm:text-2xl font-extrabold text-amber-700 mt-1 tabular-nums" id="statDalamProses"><?= number_format($processCount, 0, ',', '.') ?></div>
+                <div class="text-xs text-slate-400 mt-1"><?= $hideDraftRole ? 'Diajukan, menunggu CEO, atau revisi' : 'Menunggu finalisasi data' ?></div>
             </div>
         </div>
 
-        <!-- Table Card -->
+        <!-- Table / Responsive Card Container -->
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full lg:w-auto">
                     <!-- Search Box -->
                     <div class="relative w-full sm:w-72">
-                        <input type="text" id="searchInput" placeholder="Cari nomor CAM, debitur, usaha..." 
+                        <input type="search" id="searchInput" placeholder="Cari nomor CAM, debitur, usaha..."
                                class="w-full pl-9 pr-3 py-2 text-xs font-medium border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500 transition shadow-2xs">
                         <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                     </div>
 
                     <!-- Dropdown Filter Tipe Debitur -->
                     <div class="relative w-full sm:w-56 shrink-0">
-                        <select id="filterTipeDebitur" onchange="filterTabelPengajuan()"
+                        <select id="filterTipeDebitur" onchange="filterTabelPengajuan(true)"
                                 class="w-full appearance-none pl-9 pr-9 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500 transition shadow-2xs cursor-pointer">
                             <option value="semua">Semua Tipe Debitur</option>
-                            <option value="perorangan">👤 Perorangan</option>
-                            <option value="badan_usaha">🏢 Badan Usaha</option>
+                            <option value="perorangan">Perorangan</option>
+                            <option value="badan_usaha">Badan Usaha</option>
                         </select>
                         <div class="absolute left-3 top-2.5 pointer-events-none text-slate-400">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"></path></svg>
@@ -253,12 +390,20 @@
                     </div>
                 </div>
 
-                <div class="text-xs text-slate-500 font-medium">
-                    Menampilkan <span id="countDisplay" class="font-bold text-slate-800"><?= count($daftar_kredit) ?></span> pengajuan
+                <div class="flex flex-wrap items-center justify-between sm:justify-end gap-2 text-xs text-slate-500 font-medium">
+                    <span id="activeRentangBadge" class="hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-bold"></span>
+                    <button type="button" id="btnResetSemuaFilter" onclick="resetSemuaFilterPengajuan()"
+                            class="hidden px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition cursor-pointer">
+                        Reset Filter
+                    </button>
+                    <div>
+                        Menampilkan <span id="countDisplay" class="font-bold text-slate-800"><?= count($daftar_kredit) ?></span> pengajuan
+                    </div>
                 </div>
             </div>
 
-            <div class="w-full overflow-x-auto" style="-webkit-overflow-scrolling: touch;">
+            <!-- Desktop & Tablet Table -->
+            <div class="hidden md:block w-full overflow-x-auto" style="-webkit-overflow-scrolling: touch;">
                 <table class="w-full min-w-[900px] text-left text-sm text-slate-600" id="tabelPengajuan">
                     <thead class="bg-slate-50 text-xs font-bold text-slate-700 uppercase tracking-wider border-b border-slate-200">
                         <tr>
@@ -274,26 +419,32 @@
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 font-normal">
-                        <?php if (empty($daftar_kredit)): ?>
+                        <?php if (empty($preparedRows)): ?>
                             <tr>
                                 <td colspan="9" class="text-center py-12 text-slate-400">
                                     <div class="w-12 h-12 mx-auto mb-3 text-slate-300">
                                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                                     </div>
-                                    <p class="font-medium text-slate-600">Belum ada pengajuan kredit yang diinput.</p>
-                                    <p class="text-xs text-slate-400 mt-1">Belum ada data pengajuan kredit yang tercatat di sistem.</p>
+                                    <p class="font-medium text-slate-600">Belum ada pengajuan kredit yang tersedia.</p>
+                                    <p class="text-xs text-slate-400 mt-1">Belum ada data pengajuan kredit yang dapat ditampilkan pada akun ini.</p>
                                 </td>
                             </tr>
                         <?php else: ?>
-                            <?php foreach ($daftar_kredit as $row): ?>
+                            <?php foreach ($preparedRows as $item): ?>
                                 <?php
-                                    $jdRaw = $row['jenis_debitur'] ?? '';
-                                    $isBadan = (!empty($jdRaw) && (stripos($jdRaw, 'badan') !== false || stripos($jdRaw, 'pt') !== false || stripos($jdRaw, 'cv') !== false));
-                                    $tipeKey = $isBadan ? 'badan_usaha' : 'perorangan';
+                                    $row = $item['raw'];
+                                    $stMeta = $item['st_meta'];
                                 ?>
-                                <tr class="hover:bg-slate-50 transition" id="row-kredit-<?= $row['kredit_id'] ?>" data-jenis-debitur="<?= $tipeKey ?>" data-tanggal="<?= date('Y-m-d', strtotime($row['created_at'])) ?>">
+                                <tr class="pengajuan-data-row hover:bg-slate-50 transition"
+                                    id="row-kredit-<?= $item['kredit_id'] ?>"
+                                    data-kredit-id="<?= $item['kredit_id'] ?>"
+                                    data-jenis-debitur="<?= esc($item['tipe_key']) ?>"
+                                    data-tanggal="<?= esc($item['tgl_iso']) ?>"
+                                    data-plafon="<?= esc((string)$item['plafon_num']) ?>"
+                                    data-status-key="<?= esc($item['st_key']) ?>"
+                                    data-search="<?= esc($item['search_haystack']) ?>">
                                     <td class="py-3.5 px-4 text-xs text-slate-600 whitespace-nowrap font-medium">
-                                        <?= date('d M Y', strtotime($row['created_at'])) ?>
+                                        <?= esc($item['tgl_display']) ?>
                                     </td>
                                     <td class="py-3.5 px-4 font-bold text-slate-900 whitespace-nowrap">
                                         <?= esc($row['nomor_aplikasi']) ?>
@@ -304,7 +455,7 @@
                                         <div class="text-xs text-slate-500"><?= esc($row['nama_usaha'] ?: ($row['jenis_debitur'] ?? 'Individu')) ?></div>
                                     </td>
                                     <td class="py-3.5 px-4 whitespace-nowrap">
-                                        <?php if ($isBadan): ?>
+                                        <?php if ($item['is_badan']): ?>
                                             <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/80 shadow-2xs">
                                                 <svg class="w-3.5 h-3.5 text-indigo-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
                                                 Badan Usaha
@@ -317,7 +468,7 @@
                                         <?php endif; ?>
                                     </td>
                                     <td class="py-3.5 px-4 font-bold text-blue-700 whitespace-nowrap">
-                                        Rp <?= number_format((float)($row['plafon_pengajuan'] ?? 0), 0, ',', '.') ?>
+                                        <?= esc($item['plafon_str']) ?>
                                     </td>
                                     <td class="py-3.5 px-4 whitespace-nowrap">
                                         <div class="font-semibold text-slate-800"><?= esc($row['skema_pembayaran'] ?? 'Balloon') ?></div>
@@ -328,99 +479,107 @@
                                             <?= esc($row['jenis_jaminan'] ?? 'On Hand') ?>
                                         </span>
                                     </td>
-                                    <!-- Status Pengajuan -->
                                     <td class="py-3.5 px-4 text-center whitespace-nowrap">
-                                        <?php
-                                            $stMeta      = getStatusPengajuanMeta($row);
-                                            $badgeClass  = $stMeta['badge'];
-                                            $dotClass    = $stMeta['dot'];
-                                            $statusLabel = $stMeta['label'];
-                                        ?>
-                                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border <?= $badgeClass ?> shadow-2xs">
-                                            <span class="w-1.5 h-1.5 rounded-full <?= $dotClass ?>"></span>
-                                            <span><?= esc($statusLabel) ?></span>
+                                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border <?= $stMeta['badge'] ?> shadow-2xs">
+                                            <span class="w-1.5 h-1.5 rounded-full <?= $stMeta['dot'] ?>"></span>
+                                            <span><?= esc($stMeta['label']) ?></span>
                                         </span>
                                     </td>
-                                    <!-- Aksi (Hasil Review, Edit Form, Hapus khusus Admin/CEO) -->
                                     <td class="py-3.5 px-4 text-center whitespace-nowrap">
                                         <div class="inline-flex items-center gap-1.5">
-                                            <?php 
-                                                $roleUser = strtolower(session()->get('jabatan') ?? '');
-                                                $currentUserId = (int)session()->get('user_id');
-                                                $isCeoOrDirektur = isCeoOrDirekturJabatan($roleUser);
-                                                $isExecutiveOrAdmin = ($roleUser === 'superadmin' || $roleUser === 'admin' || $isCeoOrDirektur);
-                                                $isPengusulOwner = (strpos($roleUser, 'pengusul') !== false || strpos($roleUser, 'ao') !== false) && (!empty($row['user_id']) ? (int)$row['user_id'] === $currentUserId : true);
-                                                $isSlikUser = (strpos($roleUser, 'slik') !== false);
-                                                $isLockedFinal = isPengajuanTerkunciUntukPengusul($row);
-                                                $isLockedForPengusul = !$isExecutiveOrAdmin && (strpos($roleUser, 'review') === false) && $isLockedFinal;
-                                                // Berkas final (Disetujui / Ditolak) hanya boleh dihapus melalui akun CEO / Direktur
-                                                $canDeleteRow = $isLockedFinal
-                                                    ? $isCeoOrDirektur
-                                                    : ($isExecutiveOrAdmin || $isPengusulOwner);
-                                            ?>
-
-                                            <?php if ($isSlikUser): ?>
-                                                <!-- Tombol Khusus Petugas SLIK -->
-                                                <a href="<?= base_url('slik/verifikasi/' . $row['kredit_id']) ?>" 
-                                                   class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition shadow-2xs" 
-                                                   title="Verifikasi SLIK Debitur">
-                                                    <svg class="w-3.5 h-3.5 text-blue-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
-                                                    <span>Verifikasi SLIK</span>
-                                                </a>
-                                            <?php else: ?>
-                                                <!-- Tombol Hasil Review / Keputusan Reviewer -->
-                                                <button type="button" 
-                                                        onclick="bukaModalHasilReview(<?= $row['kredit_id'] ?>)" 
-                                                        class="inline-flex items-center gap-1 px-2.5 py-1 bg-purple-50 text-purple-700 hover:bg-purple-100 hover:text-purple-800 border border-purple-200/70 text-xs font-bold rounded-lg transition shadow-2xs cursor-pointer" 
-                                                        title="Lihat Keputusan & Catatan Reviewer">
-                                                    <svg class="w-3.5 h-3.5 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                                                    </svg>
-                                                    <span>Review</span>
-                                                </button>
-
-                                                <?php if (strpos($roleUser, 'review') !== false): ?>
-                                                    <a href="<?= base_url('reviewer/review/' . $row['kredit_id']) ?>" 
-                                                       class="px-2.5 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-bold rounded-lg transition border border-indigo-200/70" 
-                                                       title="Buka Halaman Review Komite">
-                                                        Review
-                                                    </a>
-                                                <?php elseif ($isLockedForPengusul): ?>
-                                                    <span class="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 text-slate-500 text-xs font-semibold rounded-lg border border-slate-200 select-none"
-                                                          title="Pengajuan sudah diputuskan <?= esc($statusLabel) ?> oleh CEO dan tidak dapat diedit lagi">
-                                                        <svg class="w-3 h-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
-                                                        <span>Terkunci</span>
-                                                    </span>
-                                                <?php else: ?>
-                                                    <a href="<?= base_url('pengajuan/edit/' . $row['kredit_id']) ?>" 
-                                                       class="px-2.5 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-bold rounded-lg transition border border-blue-200/50" 
-                                                       title="Buka / Edit Analisa">
-                                                        Edit Form
-                                                    </a>
-                                                <?php endif; ?>
-                                            <?php endif; ?>
-
-                                            <?php if ($canDeleteRow): ?>
-                                            <button type="button" 
-                                                    onclick="hapusPengajuan(<?= $row['kredit_id'] ?>, '<?= esc($row['nomor_aplikasi']) ?>')"
-                                                    class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer" 
-                                                    title="Hapus">
-                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                                            </button>
-                                            <?php endif; ?>
+                                            <?= $renderActionButtons($item) ?>
                                         </div>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
+                            <tr id="emptyFilterRow" class="hidden">
+                                <td colspan="9" class="text-center py-12 px-4 text-slate-400">
+                                    <p class="font-bold text-slate-600 text-sm">Tidak ada pengajuan yang sesuai dengan filter atau rentang waktu.</p>
+                                    <p class="text-xs text-slate-400 mt-1">Ubah rentang tanggal, tipe debitur, atau kata kunci pencarian Anda.</p>
+                                    <button type="button" onclick="resetSemuaFilterPengajuan()"
+                                            class="mt-3 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition cursor-pointer">
+                                        Tampilkan Semua Data
+                                    </button>
+                                </td>
+                            </tr>
                         <?php endif; ?>
                     </tbody>
                 </table>
             </div>
 
+            <!-- Mobile Responsive Cards (< 768px) -->
+            <div id="mobileCardsPengajuan" class="md:hidden divide-y divide-slate-100">
+                <?php if (empty($preparedRows)): ?>
+                    <div class="text-center py-10 px-4 text-slate-400">
+                        <p class="font-semibold text-slate-600 text-sm">Belum ada pengajuan kredit yang tersedia.</p>
+                        <p class="text-xs text-slate-400 mt-1">Belum ada data pengajuan kredit yang dapat ditampilkan pada akun ini.</p>
+                    </div>
+                <?php else: ?>
+                    <?php foreach ($preparedRows as $item): ?>
+                        <?php
+                            $row = $item['raw'];
+                            $stMeta = $item['st_meta'];
+                        ?>
+                        <div class="pengajuan-mobile-card p-4 space-y-3 bg-white"
+                             id="card-kredit-<?= $item['kredit_id'] ?>"
+                             data-kredit-id="<?= $item['kredit_id'] ?>">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <div class="text-[11px] font-semibold text-slate-400"><?= esc($item['tgl_display']) ?> &bull; <?= esc($row['tipe_aplikasi'] ?? 'Fasilitas Baru') ?></div>
+                                    <div class="text-sm font-extrabold text-slate-900 truncate"><?= esc($row['nomor_aplikasi']) ?></div>
+                                </div>
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border <?= $stMeta['badge'] ?> shrink-0">
+                                    <span class="w-1.5 h-1.5 rounded-full <?= $stMeta['dot'] ?>"></span>
+                                    <span><?= esc($stMeta['label']) ?></span>
+                                </span>
+                            </div>
+
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <div class="font-bold text-slate-900 text-sm break-words"><?= esc($row['nama_debitur'] ?: '-') ?></div>
+                                    <div class="text-xs text-slate-500 break-words"><?= esc($row['nama_usaha'] ?: ($row['jenis_debitur'] ?? 'Individu')) ?></div>
+                                </div>
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-bold shrink-0 border <?= $item['is_badan'] ? 'bg-indigo-50 text-indigo-700 border-indigo-200/80' : 'bg-blue-50 text-blue-700 border-blue-200/80' ?>">
+                                    <?= $item['is_badan'] ? 'Badan Usaha' : 'Perorangan' ?>
+                                </span>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs">
+                                <div>
+                                    <div class="text-[10px] font-bold text-slate-400 uppercase">Plafon</div>
+                                    <div class="font-extrabold text-blue-700 mt-0.5 break-words"><?= esc($item['plafon_str']) ?></div>
+                                </div>
+                                <div>
+                                    <div class="text-[10px] font-bold text-slate-400 uppercase">Skema & Tenor</div>
+                                    <div class="font-semibold text-slate-800 mt-0.5"><?= esc($row['skema_pembayaran'] ?? 'Balloon') ?></div>
+                                    <div class="text-[11px] text-slate-500"><?= (int)($row['tenor_bulan'] ?? 12) ?> Bln (<?= (float)($row['bunga_per_bulan'] ?? 0) ?>%/bln)</div>
+                                </div>
+                                <div class="col-span-2">
+                                    <div class="text-[10px] font-bold text-slate-400 uppercase">Jaminan</div>
+                                    <div class="text-xs font-medium text-slate-700 mt-0.5"><?= esc($row['jenis_jaminan'] ?? 'On Hand') ?></div>
+                                </div>
+                            </div>
+
+                            <div class="flex flex-wrap items-center justify-end gap-1.5 pt-1">
+                                <?= $renderActionButtons($item) ?>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                    <div id="mobileEmptyFilterCard" class="hidden text-center py-10 px-4 text-slate-400">
+                        <p class="font-bold text-slate-600 text-sm">Tidak ada pengajuan yang sesuai filter.</p>
+                        <p class="text-xs text-slate-400 mt-1">Coba ubah rentang waktu atau kata kunci pencarian.</p>
+                        <button type="button" onclick="resetSemuaFilterPengajuan()"
+                                class="mt-3 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition cursor-pointer">
+                            Tampilkan Semua Data
+                        </button>
+                    </div>
+                <?php endif; ?>
+            </div>
+
             <!-- Bar Paginasi Pengajuan (Default 10 per halaman) -->
-            <div id="pengajuanPaginationBar" class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+            <div id="pengajuanPaginationBar" class="px-4 sm:px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
                 <div id="pengajuanPaginationInfo" class="tabular-nums text-center sm:text-left">
-                    Menampilkan <span id="pengajuanInfoShowingStart" class="font-bold text-slate-800">1</span> &minus; <span id="pengajuanInfoShowingEnd" class="font-bold text-slate-800"><?= min(10, count($daftar_kredit ?? [])) ?></span> dari <span id="pengajuanInfoTotalCount" class="font-bold text-slate-800"><?= count($daftar_kredit ?? []) ?></span> pengajuan
+                    Menampilkan <span id="pengajuanInfoShowingStart" class="font-bold text-slate-800"><?= count($preparedRows) === 0 ? '0' : '1' ?></span> &minus; <span id="pengajuanInfoShowingEnd" class="font-bold text-slate-800"><?= min(10, count($preparedRows)) ?></span> dari <span id="pengajuanInfoTotalCount" class="font-bold text-slate-800"><?= count($preparedRows) ?></span> pengajuan
                 </div>
                 <div class="inline-flex items-center gap-1 flex-wrap justify-center sm:justify-end" id="pengajuanPaginationControls">
                     <!-- Tombol paginasi pengajuan via JS -->
@@ -436,201 +595,6 @@
             &copy; <?= date('Y') ?> <?= esc($namaWeb) ?>. Keamanan data terenkripsi & tersimpan permanen di database.
         </div>
     </footer>
-
-        <script>
-        let pengajuanCurrentPage = 1;
-        const pengajuanPerPage = 10;
-
-        // Logika Filter Terpadu: Rentang Waktu, Tipe Debitur, & Pencarian Kata Kunci dengan Paginasi
-        function filterTabelPengajuan() {
-            const rentang = document.getElementById('filterRentangWaktu')?.value || 'semua';
-            const customBox = document.getElementById('customDateRangeBox');
-            
-            if (rentang === 'custom') {
-                customBox?.classList.remove('hidden');
-            } else {
-                customBox?.classList.add('hidden');
-            }
-
-            const now = new Date();
-            const padZero = (n) => String(n).padStart(2, '0');
-            const todayStr = `${now.getFullYear()}-${padZero(now.getMonth() + 1)}-${padZero(now.getDate())}`;
-
-            let startDate = null;
-            let endDate = null;
-
-            if (rentang === 'hari_ini') {
-                startDate = todayStr;
-                endDate = todayStr;
-            } else if (rentang === '7_hari') {
-                const d = new Date();
-                d.setDate(d.getDate() - 7);
-                startDate = `${d.getFullYear()}-${padZero(d.getMonth() + 1)}-${padZero(d.getDate())}`;
-                endDate = todayStr;
-            } else if (rentang === '30_hari') {
-                const d = new Date();
-                d.setDate(d.getDate() - 30);
-                startDate = `${d.getFullYear()}-${padZero(d.getMonth() + 1)}-${padZero(d.getDate())}`;
-                endDate = todayStr;
-            } else if (rentang === 'bulan_ini') {
-                const y = now.getFullYear();
-                const m = padZero(now.getMonth() + 1);
-                startDate = `${y}-${m}-01`;
-                const lastDay = new Date(y, now.getMonth() + 1, 0).getDate();
-                endDate = `${y}-${m}-${padZero(lastDay)}`;
-            } else if (rentang === 'bulan_lalu') {
-                const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-                const y = prev.getFullYear();
-                const m = padZero(prev.getMonth() + 1);
-                startDate = `${y}-${m}-01`;
-                const lastDay = new Date(y, prev.getMonth() + 1, 0).getDate();
-                endDate = `${y}-${m}-${padZero(lastDay)}`;
-            } else if (rentang === 'tahun_ini') {
-                const y = now.getFullYear();
-                startDate = `${y}-01-01`;
-                endDate = `${y}-12-31`;
-            } else if (rentang === 'custom') {
-                const tglM = document.getElementById('tglMulai')?.value;
-                const tglS = document.getElementById('tglSelesai')?.value;
-                if (tglM) startDate = tglM;
-                if (tglS) endDate = tglS;
-            }
-
-            const filterSelect = document.getElementById('filterTipeDebitur');
-            const selectedTipe = filterSelect ? filterSelect.value : 'semua';
-            const searchInput = document.getElementById('searchInput');
-            const term = (searchInput?.value || '').toLowerCase().trim();
-            const rows = Array.from(document.querySelectorAll('#tabelPengajuan tbody tr[data-tanggal]'));
-
-            const filtered = rows.filter(row => {
-                const rowDate = row.getAttribute('data-tanggal');
-                const rowTipe = row.getAttribute('data-jenis-debitur') || '';
-                const rowText = row.innerText.toLowerCase();
-
-                let matchDate = true;
-                if (startDate && rowDate && rowDate < startDate) matchDate = false;
-                if (endDate && rowDate && rowDate > endDate) matchDate = false;
-
-                const matchTipe = (selectedTipe === 'semua' || rowTipe === selectedTipe);
-                const matchSearch = (!term || rowText.includes(term));
-
-                return matchDate && matchTipe && matchSearch;
-            });
-
-            // Sembunyikan semua baris terlebih dahulu
-            rows.forEach(r => r.style.display = 'none');
-
-            const total = filtered.length;
-            const totalPages = Math.ceil(total / pengajuanPerPage) || 1;
-            if (pengajuanCurrentPage > totalPages) pengajuanCurrentPage = totalPages;
-            if (pengajuanCurrentPage < 1) pengajuanCurrentPage = 1;
-
-            const startIndex = (pengajuanCurrentPage - 1) * pengajuanPerPage;
-            const endIndex = Math.min(startIndex + pengajuanPerPage, total);
-
-            for (let i = startIndex; i < endIndex; i++) {
-                filtered[i].style.display = '';
-            }
-
-            const countDisplay = document.getElementById('countDisplay');
-            if (countDisplay) {
-                countDisplay.innerText = total === 0 ? '0' : `${startIndex + 1} - ${endIndex} dari ${total}`;
-            }
-
-            const infoStart = document.getElementById('pengajuanInfoShowingStart');
-            const infoEnd = document.getElementById('pengajuanInfoShowingEnd');
-            const infoTotal = document.getElementById('pengajuanInfoTotalCount');
-            if (infoStart) infoStart.innerText = total === 0 ? '0' : (startIndex + 1);
-            if (infoEnd) infoEnd.innerText = endIndex;
-            if (infoTotal) infoTotal.innerText = total;
-
-            renderPengajuanPaginationControls(totalPages);
-        }
-
-        function renderPengajuanPaginationControls(totalPages) {
-            const container = document.getElementById('pengajuanPaginationControls');
-            if (!container) return;
-            container.innerHTML = '';
-
-            if (totalPages <= 1) return;
-
-            // Tombol Prev
-            const prevBtn = document.createElement('button');
-            prevBtn.type = 'button';
-            prevBtn.innerText = 'Sebelumnya';
-            prevBtn.disabled = (pengajuanCurrentPage === 1);
-            prevBtn.className = `px-2.5 py-1 text-xs rounded-md border border-slate-200 font-semibold transition ${pengajuanCurrentPage === 1 ? 'opacity-40 cursor-not-allowed bg-slate-100 text-slate-400' : 'bg-white hover:bg-slate-50 text-slate-700 cursor-pointer shadow-2xs'}`;
-            prevBtn.onclick = () => {
-                if (pengajuanCurrentPage > 1) {
-                    pengajuanCurrentPage--;
-                    filterTabelPengajuan();
-                    document.getElementById('tabelPengajuan')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }
-            };
-            container.appendChild(prevBtn);
-
-            // Tombol Halaman
-            for (let i = 1; i <= totalPages; i++) {
-                if (i === 1 || i === totalPages || (i >= pengajuanCurrentPage - 1 && i <= pengajuanCurrentPage + 1)) {
-                    const pageBtn = document.createElement('button');
-                    pageBtn.type = 'button';
-                    pageBtn.innerText = i;
-                    pageBtn.className = `min-w-[28px] h-7 px-1.5 text-xs rounded-md font-bold transition ${i === pengajuanCurrentPage ? 'bg-blue-600 text-white shadow-2xs' : 'bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer'}`;
-                    pageBtn.onclick = () => {
-                        pengajuanCurrentPage = i;
-                        filterTabelPengajuan();
-                        document.getElementById('tabelPengajuan')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    };
-                    container.appendChild(pageBtn);
-                } else if (i === pengajuanCurrentPage - 2 || i === pengajuanCurrentPage + 2) {
-                    const dots = document.createElement('span');
-                    dots.className = 'px-1 text-slate-400 font-bold';
-                    dots.innerText = '...';
-                    container.appendChild(dots);
-                }
-            }
-
-            // Tombol Next
-            const nextBtn = document.createElement('button');
-            nextBtn.type = 'button';
-            nextBtn.innerText = 'Selanjutnya';
-            nextBtn.disabled = (pengajuanCurrentPage === totalPages);
-            nextBtn.className = `px-2.5 py-1 text-xs rounded-md border border-slate-200 font-semibold transition ${pengajuanCurrentPage === totalPages ? 'opacity-40 cursor-not-allowed bg-slate-100 text-slate-400' : 'bg-white hover:bg-slate-50 text-slate-700 cursor-pointer shadow-2xs'}`;
-            nextBtn.onclick = () => {
-                if (pengajuanCurrentPage < totalPages) {
-                    pengajuanCurrentPage++;
-                    filterTabelPengajuan();
-                    document.getElementById('tabelPengajuan')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }
-            };
-            container.appendChild(nextBtn);
-        }
-
-        document.addEventListener('DOMContentLoaded', function() {
-            filterTabelPengajuan();
-        });
-
-        const searchInput = document.getElementById('searchInput');
-        if (searchInput) {
-            searchInput.addEventListener('keyup', filterTabelPengajuan);
-        }
-
-        // Dropdown Profil
-        function toggleProfileDropdown(e) {
-            e.stopPropagation();
-            const menu = document.getElementById('dropdownMenuProfil');
-            if (menu) menu.classList.toggle('hidden');
-        }
-
-        // Tutup dropdown saat klik di luar
-        document.addEventListener('click', function(e) {
-            const dropdown = document.getElementById('userProfileDropdown');
-            const menu = document.getElementById('dropdownMenuProfil');
-            if (dropdown && !dropdown.contains(e.target) && menu) {
-                menu.classList.add('hidden');
-            }
-        });
-    </script>
 
     <!-- Modal Pop-up Laporan Analisa AI & Rekomendasi Komite Kredit -->
     <div id="modalHasilAI" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-1.5 sm:p-5 transition-all">
@@ -804,11 +768,640 @@
         </div>
     </div>
 
-    <script>
-        // Data pengajuan yang dikirim dari controller untuk modal cepat
-        const pengajuanDataStore = <?= json_encode($daftar_kredit ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+    <!-- Modal Preview PDF Daftar Pengajuan Kredit (Responsif Desktop & Mobile) -->
+    <div id="modalPreviewPdfPengajuan" class="fixed inset-0 z-[200] hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 lg:p-6 transition-all">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-6xl max-h-[94vh] flex flex-col overflow-hidden border border-slate-200">
+            <!-- Header Modal Preview -->
+            <div class="px-3.5 sm:px-5 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-8 h-8 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path>
+                        </svg>
+                    </div>
+                    <div class="min-w-0">
+                        <h3 class="text-xs sm:text-sm font-extrabold text-slate-900 truncate">Preview Laporan PDF Daftar Pengajuan</h3>
+                        <p class="text-[11px] text-slate-500 truncate" id="previewPdfMetaSubtitle">Tinjau data sebelum mengunduh file PDF</p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
+                    <button type="button" onclick="cetakPreviewPdfPengajuan()"
+                            class="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold rounded-xl transition cursor-pointer">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path>
+                        </svg>
+                        <span>Cetak</span>
+                    </button>
+                    <button type="button" onclick="unduhPdfPengajuan()" id="btnConfirmDownloadPdf"
+                            class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-xs transition cursor-pointer">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                        </svg>
+                        <span>Download PDF</span>
+                    </button>
+                    <button type="button" onclick="tutupPreviewPdfPengajuan()"
+                            class="w-8 h-8 rounded-xl bg-white hover:bg-slate-200 text-slate-500 hover:text-slate-800 border border-slate-200 flex items-center justify-center transition cursor-pointer"
+                            title="Tutup Preview">&times;</button>
+                </div>
+            </div>
 
-        // Modal Hasil AI (Menampilkan Dokumen Laporan CAM Sesuai Screenshot)
+            <!-- Body Modal Preview (Responsif) -->
+            <div class="flex-1 overflow-y-auto bg-slate-100 p-2.5 sm:p-5">
+                <div id="previewPdfPaper" class="bg-white rounded-2xl border border-slate-200 shadow-sm max-w-6xl mx-auto p-3.5 sm:p-6 space-y-4">
+                    <!-- Kop Dokumen -->
+                    <div class="rounded-xl bg-slate-900 text-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-l-4 border-blue-500">
+                        <div class="min-w-0">
+                            <div class="text-sm sm:text-base font-extrabold tracking-tight">LAPORAN REKAPITULASI PENGAJUAN KREDIT (CAM)</div>
+                            <div class="text-xs text-blue-200 mt-0.5 truncate"><?= esc($namaWeb) ?> &bull; <?= esc($namaLembaga) ?></div>
+                        </div>
+                        <div class="text-[11px] text-slate-300 sm:text-right shrink-0">
+                            <div>Oleh: <span class="font-bold text-white"><?= esc($nama_lengkap) ?></span> (<?= $roleBadgeText ?>)</div>
+                            <div id="previewPdfTimestamp">-</div>
+                        </div>
+                    </div>
+
+                    <!-- Filter Aktif -->
+                    <div class="flex flex-wrap items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px]" id="previewPdfFilterBar"></div>
+
+                    <!-- KPI Ringkasan Preview -->
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3" id="previewPdfKpiGrid"></div>
+
+                    <!-- Tabel Preview Desktop/Tablet -->
+                    <div class="hidden md:block overflow-x-auto border border-slate-200 rounded-xl">
+                        <table class="w-full text-left text-xs text-slate-700">
+                            <thead class="bg-slate-800 text-white text-[11px] uppercase tracking-wider">
+                                <tr>
+                                    <th class="py-2.5 px-3 text-center w-10">No</th>
+                                    <th class="py-2.5 px-3">Tanggal Buat</th>
+                                    <th class="py-2.5 px-3">No. Aplikasi</th>
+                                    <th class="py-2.5 px-3">Nama Debitur & Usaha</th>
+                                    <th class="py-2.5 px-3">Tipe</th>
+                                    <th class="py-2.5 px-3 text-right">Plafon Pinjaman</th>
+                                    <th class="py-2.5 px-3">Skema & Tenor</th>
+                                    <th class="py-2.5 px-3">Jaminan</th>
+                                    <th class="py-2.5 px-3 text-center">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="previewPdfTableBody" class="divide-y divide-slate-100"></tbody>
+                            <tfoot id="previewPdfTableFoot" class="bg-blue-50/80 border-t-2 border-blue-200 font-extrabold text-blue-900"></tfoot>
+                        </table>
+                    </div>
+
+                    <!-- Kartu Preview Mobile (< 768px) -->
+                    <div id="previewPdfMobileBody" class="md:hidden space-y-2.5"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Area Cetak Khusus Print Browser -->
+    <div id="printPreviewSheet" class="hidden"></div>
+
+    <script>
+        // Data pengajuan yang dikirim dari controller untuk modal cepat & preview PDF
+        const pengajuanDataStore = <?= json_encode($daftar_kredit ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+        const hideDraftRoleFlag = <?= $hideDraftRole ? 'true' : 'false' ?>;
+        const previewAppMeta = {
+            namaWeb: <?= json_encode((string)$namaWeb, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>,
+            namaLembaga: <?= json_encode((string)$namaLembaga, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>,
+            namaUser: <?= json_encode((string)$nama_lengkap, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>,
+            roleLabel: <?= json_encode(strip_tags((string)$roleBadgeText), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>
+        };
+
+        let pengajuanCurrentPage = 1;
+        const pengajuanPerPage = 10;
+
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, function (ch) {
+                return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch];
+            });
+        }
+
+        function formatRupiahJS(amount) {
+            const num = Number(amount || 0);
+            return 'Rp ' + new Intl.NumberFormat('id-ID').format(Number.isFinite(num) ? num : 0);
+        }
+
+        function formatTanggalPendek(isoDate) {
+            if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return '-';
+            const [y, m, d] = isoDate.split('-').map(Number);
+            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+            return `${String(d).padStart(2, '0')} ${months[(m - 1)] || ''} ${y}`;
+        }
+
+        function resolveRentangFilterInfo() {
+            const rentang = document.getElementById('filterRentangWaktu')?.value || 'semua';
+            const tipeSelect = document.getElementById('filterTipeDebitur');
+            const selectedTipe = tipeSelect ? tipeSelect.value : 'semua';
+            const searchInput = document.getElementById('searchInput');
+            const term = (searchInput?.value || '').toLowerCase().trim();
+
+            const now = new Date();
+            const padZero = (n) => String(n).padStart(2, '0');
+            const toIso = (dt) => `${dt.getFullYear()}-${padZero(dt.getMonth() + 1)}-${padZero(dt.getDate())}`;
+            const todayStr = toIso(now);
+
+            let startDate = null;
+            let endDate = null;
+            let baseLabel = 'Semua Rentang Waktu';
+
+            if (rentang === 'hari_ini') {
+                startDate = todayStr;
+                endDate = todayStr;
+                baseLabel = 'Hari Ini';
+            } else if (rentang === '7_hari') {
+                const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7);
+                startDate = toIso(d);
+                endDate = todayStr;
+                baseLabel = '7 Hari Terakhir';
+            } else if (rentang === '30_hari') {
+                const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30);
+                startDate = toIso(d);
+                endDate = todayStr;
+                baseLabel = '30 Hari Terakhir';
+            } else if (rentang === 'bulan_ini') {
+                const y = now.getFullYear();
+                const m = padZero(now.getMonth() + 1);
+                const lastDay = new Date(y, now.getMonth() + 1, 0).getDate();
+                startDate = `${y}-${m}-01`;
+                endDate = `${y}-${m}-${padZero(lastDay)}`;
+                baseLabel = 'Bulan Ini';
+            } else if (rentang === 'bulan_lalu') {
+                const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+                const y = prev.getFullYear();
+                const m = padZero(prev.getMonth() + 1);
+                const lastDay = new Date(y, prev.getMonth() + 1, 0).getDate();
+                startDate = `${y}-${m}-01`;
+                endDate = `${y}-${m}-${padZero(lastDay)}`;
+                baseLabel = 'Bulan Lalu';
+            } else if (rentang === 'tahun_ini') {
+                const y = now.getFullYear();
+                startDate = `${y}-01-01`;
+                endDate = `${y}-12-31`;
+                baseLabel = 'Tahun Ini';
+            } else if (rentang === 'custom') {
+                const tglM = document.getElementById('tglMulai')?.value || '';
+                const tglS = document.getElementById('tglSelesai')?.value || '';
+                if (tglM) startDate = tglM;
+                if (tglS) endDate = tglS;
+                baseLabel = 'Kustom Tanggal';
+            }
+
+            if (startDate && endDate && startDate > endDate) {
+                const swapped = startDate;
+                startDate = endDate;
+                endDate = swapped;
+            }
+
+            let fullLabel = baseLabel;
+            if (startDate && endDate) {
+                fullLabel += ` (${formatTanggalPendek(startDate)} - ${formatTanggalPendek(endDate)})`;
+            } else if (startDate) {
+                fullLabel += ` (Mulai ${formatTanggalPendek(startDate)})`;
+            } else if (endDate) {
+                fullLabel += ` (Sampai ${formatTanggalPendek(endDate)})`;
+            }
+
+            const tipeLabel = selectedTipe === 'badan_usaha'
+                ? 'Badan Usaha'
+                : (selectedTipe === 'perorangan' ? 'Perorangan' : 'Semua Tipe Debitur');
+
+            return {
+                rentang,
+                startDate,
+                endDate,
+                baseLabel,
+                fullLabel,
+                selectedTipe,
+                tipeLabel,
+                term,
+                rawSearch: (searchInput?.value || '').trim()
+            };
+        }
+
+        function getFilteredDomContext() {
+            const info = resolveRentangFilterInfo();
+            const hasDateBound = Boolean(info.startDate || info.endDate);
+            const rows = Array.from(document.querySelectorAll('#tabelPengajuan tbody tr.pengajuan-data-row'));
+
+            const filtered = rows.filter(row => {
+                const rowDate = row.getAttribute('data-tanggal') || '';
+                const rowTipe = row.getAttribute('data-jenis-debitur') || '';
+                const rowSearch = row.getAttribute('data-search') || row.innerText.toLowerCase();
+
+                let matchDate = true;
+                if (hasDateBound) {
+                    if (!rowDate) {
+                        matchDate = false;
+                    } else {
+                        if (info.startDate && rowDate < info.startDate) matchDate = false;
+                        if (info.endDate && rowDate > info.endDate) matchDate = false;
+                    }
+                }
+
+                const matchTipe = (info.selectedTipe === 'semua' || rowTipe === info.selectedTipe);
+                const matchSearch = (!info.term || rowSearch.includes(info.term));
+
+                return matchDate && matchTipe && matchSearch;
+            });
+
+            return { info, rows, filtered };
+        }
+
+        function updateSummaryCardsFromRows(filteredRows) {
+            let totalPlafon = 0;
+            let approvedCount = 0;
+            let processCount = 0;
+            const processKeys = hideDraftRoleFlag
+                ? ['diajukan', 'menunggu_ceo', 'revisi']
+                : ['draft', 'diajukan', 'menunggu_ceo', 'revisi'];
+
+            filteredRows.forEach(row => {
+                totalPlafon += parseFloat(row.getAttribute('data-plafon') || '0') || 0;
+                const stKey = (row.getAttribute('data-status-key') || '').toLowerCase();
+                if (stKey === 'disetujui' || stKey === 'bersyarat') {
+                    approvedCount++;
+                }
+                if (processKeys.includes(stKey)) {
+                    processCount++;
+                }
+            });
+
+            const elTotal = document.getElementById('statTotalAplikasi');
+            const elPlafon = document.getElementById('statTotalPlafon');
+            const elApp = document.getElementById('statDisetujuiKomite');
+            const elProc = document.getElementById('statDalamProses');
+
+            if (elTotal) elTotal.innerText = new Intl.NumberFormat('id-ID').format(filteredRows.length);
+            if (elPlafon) elPlafon.innerText = formatRupiahJS(totalPlafon);
+            if (elApp) elApp.innerText = new Intl.NumberFormat('id-ID').format(approvedCount);
+            if (elProc) elProc.innerText = new Intl.NumberFormat('id-ID').format(processCount);
+        }
+
+        function filterTabelPengajuan(resetPage = true) {
+            const customBox = document.getElementById('customDateRangeBox');
+            const { info, rows, filtered } = getFilteredDomContext();
+
+            if (info.rentang === 'custom') {
+                customBox?.classList.remove('hidden');
+            } else {
+                customBox?.classList.add('hidden');
+            }
+
+            if (resetPage === true) {
+                pengajuanCurrentPage = 1;
+            }
+
+            // Sinkronisasi kartu statistik KPI dan lencana filter aktif
+            updateSummaryCardsFromRows(filtered);
+
+            const activeRentangBadge = document.getElementById('activeRentangBadge');
+            const btnResetFilter = document.getElementById('btnResetSemuaFilter');
+            const hasAnyFilter = (info.rentang !== 'semua' || info.selectedTipe !== 'semua' || info.term !== '');
+            if (activeRentangBadge) {
+                if (info.rentang !== 'semua') {
+                    activeRentangBadge.innerText = info.fullLabel;
+                    activeRentangBadge.classList.remove('hidden');
+                } else {
+                    activeRentangBadge.classList.add('hidden');
+                }
+            }
+            if (btnResetFilter) {
+                btnResetFilter.classList.toggle('hidden', !hasAnyFilter);
+            }
+
+            // Sembunyikan seluruh baris desktop & kartu mobile
+            rows.forEach(r => r.style.display = 'none');
+            document.querySelectorAll('#mobileCardsPengajuan .pengajuan-mobile-card').forEach(c => c.classList.add('hidden'));
+
+            const total = filtered.length;
+            const totalPages = Math.ceil(total / pengajuanPerPage) || 1;
+            if (pengajuanCurrentPage > totalPages) pengajuanCurrentPage = totalPages;
+            if (pengajuanCurrentPage < 1) pengajuanCurrentPage = 1;
+
+            const startIndex = (pengajuanCurrentPage - 1) * pengajuanPerPage;
+            const endIndex = Math.min(startIndex + pengajuanPerPage, total);
+
+            for (let i = startIndex; i < endIndex; i++) {
+                const row = filtered[i];
+                row.style.display = '';
+                const kid = row.getAttribute('data-kredit-id');
+                if (kid) {
+                    const mobileCard = document.getElementById('card-kredit-' + kid);
+                    if (mobileCard) mobileCard.classList.remove('hidden');
+                }
+            }
+
+            const emptyRow = document.getElementById('emptyFilterRow');
+            const mobileEmptyCard = document.getElementById('mobileEmptyFilterCard');
+            const showEmptyFiltered = (rows.length > 0 && total === 0);
+            if (emptyRow) emptyRow.classList.toggle('hidden', !showEmptyFiltered);
+            if (mobileEmptyCard) mobileEmptyCard.classList.toggle('hidden', !showEmptyFiltered);
+
+            const countDisplay = document.getElementById('countDisplay');
+            if (countDisplay) {
+                countDisplay.innerText = total === 0 ? '0' : `${startIndex + 1} - ${endIndex} dari ${total}`;
+            }
+
+            const infoStart = document.getElementById('pengajuanInfoShowingStart');
+            const infoEnd = document.getElementById('pengajuanInfoShowingEnd');
+            const infoTotal = document.getElementById('pengajuanInfoTotalCount');
+            if (infoStart) infoStart.innerText = total === 0 ? '0' : String(startIndex + 1);
+            if (infoEnd) infoEnd.innerText = String(endIndex);
+            if (infoTotal) infoTotal.innerText = String(total);
+
+            renderPengajuanPaginationControls(totalPages);
+        }
+
+        function renderPengajuanPaginationControls(totalPages) {
+            const container = document.getElementById('pengajuanPaginationControls');
+            if (!container) return;
+            container.innerHTML = '';
+
+            if (totalPages <= 1) return;
+
+            const prevBtn = document.createElement('button');
+            prevBtn.type = 'button';
+            prevBtn.innerText = 'Sebelumnya';
+            prevBtn.disabled = (pengajuanCurrentPage === 1);
+            prevBtn.className = `px-2.5 py-1 text-xs rounded-md border border-slate-200 font-semibold transition ${pengajuanCurrentPage === 1 ? 'opacity-40 cursor-not-allowed bg-slate-100 text-slate-400' : 'bg-white hover:bg-slate-50 text-slate-700 cursor-pointer shadow-2xs'}`;
+            prevBtn.onclick = () => {
+                if (pengajuanCurrentPage > 1) {
+                    pengajuanCurrentPage--;
+                    filterTabelPengajuan(false);
+                }
+            };
+            container.appendChild(prevBtn);
+
+            for (let i = 1; i <= totalPages; i++) {
+                if (i === 1 || i === totalPages || (i >= pengajuanCurrentPage - 1 && i <= pengajuanCurrentPage + 1)) {
+                    const pageBtn = document.createElement('button');
+                    pageBtn.type = 'button';
+                    pageBtn.innerText = String(i);
+                    pageBtn.className = `min-w-[28px] h-7 px-1.5 text-xs rounded-md font-bold transition ${i === pengajuanCurrentPage ? 'bg-blue-600 text-white shadow-2xs' : 'bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer'}`;
+                    pageBtn.onclick = () => {
+                        pengajuanCurrentPage = i;
+                        filterTabelPengajuan(false);
+                    };
+                    container.appendChild(pageBtn);
+                } else if (i === pengajuanCurrentPage - 2 || i === pengajuanCurrentPage + 2) {
+                    const dots = document.createElement('span');
+                    dots.className = 'px-1 text-slate-400 font-bold';
+                    dots.innerText = '...';
+                    container.appendChild(dots);
+                }
+            }
+
+            const nextBtn = document.createElement('button');
+            nextBtn.type = 'button';
+            nextBtn.innerText = 'Selanjutnya';
+            nextBtn.disabled = (pengajuanCurrentPage === totalPages);
+            nextBtn.className = `px-2.5 py-1 text-xs rounded-md border border-slate-200 font-semibold transition ${pengajuanCurrentPage === totalPages ? 'opacity-40 cursor-not-allowed bg-slate-100 text-slate-400' : 'bg-white hover:bg-slate-50 text-slate-700 cursor-pointer shadow-2xs'}`;
+            nextBtn.onclick = () => {
+                if (pengajuanCurrentPage < totalPages) {
+                    pengajuanCurrentPage++;
+                    filterTabelPengajuan(false);
+                }
+            };
+            container.appendChild(nextBtn);
+        }
+
+        function resetCustomDateRange() {
+            const tM = document.getElementById('tglMulai');
+            const tS = document.getElementById('tglSelesai');
+            if (tM) tM.value = '';
+            if (tS) tS.value = '';
+            filterTabelPengajuan(true);
+        }
+
+        function resetSemuaFilterPengajuan() {
+            const selRentang = document.getElementById('filterRentangWaktu');
+            const selTipe = document.getElementById('filterTipeDebitur');
+            const searchInput = document.getElementById('searchInput');
+            const tM = document.getElementById('tglMulai');
+            const tS = document.getElementById('tglSelesai');
+            if (selRentang) selRentang.value = 'semua';
+            if (selTipe) selTipe.value = 'semua';
+            if (searchInput) searchInput.value = '';
+            if (tM) tM.value = '';
+            if (tS) tS.value = '';
+            filterTabelPengajuan(true);
+        }
+
+        function getPreviewFilteredItems() {
+            const { info, filtered } = getFilteredDomContext();
+            const mapById = new Map();
+            (pengajuanDataStore || []).forEach(it => mapById.set(String(it.kredit_id), it));
+
+            const items = filtered
+                .map(row => mapById.get(String(row.getAttribute('data-kredit-id'))))
+                .filter(Boolean);
+
+            return { info, items };
+        }
+
+        function bukaPreviewPdfPengajuan() {
+            const { info, items } = getPreviewFilteredItems();
+            const modal = document.getElementById('modalPreviewPdfPengajuan');
+            const subtitle = document.getElementById('previewPdfMetaSubtitle');
+            const tsElem = document.getElementById('previewPdfTimestamp');
+            const filterBar = document.getElementById('previewPdfFilterBar');
+            const kpiGrid = document.getElementById('previewPdfKpiGrid');
+            const tbody = document.getElementById('previewPdfTableBody');
+            const tfoot = document.getElementById('previewPdfTableFoot');
+            const mobileBody = document.getElementById('previewPdfMobileBody');
+            const printSheet = document.getElementById('printPreviewSheet');
+
+            if (subtitle) {
+                subtitle.innerText = `${items.length} pengajuan • ${info.fullLabel}`;
+            }
+            if (tsElem) {
+                const nowStr = new Intl.DateTimeFormat('id-ID', {
+                    day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+                }).format(new Date());
+                tsElem.innerText = 'Waktu Cetak: ' + nowStr;
+            }
+
+            if (filterBar) {
+                const searchBadge = info.rawSearch
+                    ? `<span class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 font-semibold">Kata Kunci: "${escapeHtml(info.rawSearch)}"</span>`
+                    : '';
+                filterBar.innerHTML = `
+                    <span class="font-bold text-slate-600">Filter Aktif:</span>
+                    <span class="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 font-semibold">${escapeHtml(info.fullLabel)}</span>
+                    <span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold">${escapeHtml(info.tipeLabel)}</span>
+                    ${searchBadge}
+                `;
+            }
+
+            let totalPlafon = 0;
+            let approvedCount = 0;
+            let processCount = 0;
+            const processKeys = hideDraftRoleFlag
+                ? ['diajukan', 'menunggu_ceo', 'revisi']
+                : ['draft', 'diajukan', 'menunggu_ceo', 'revisi'];
+
+            items.forEach(it => {
+                totalPlafon += parseFloat(it.plafon_pengajuan || 0) || 0;
+                const stKey = (it.status_key || '').toLowerCase();
+                if (stKey === 'disetujui' || stKey === 'bersyarat') approvedCount++;
+                if (processKeys.includes(stKey)) processCount++;
+            });
+
+            if (kpiGrid) {
+                const procTitle = hideDraftRoleFlag ? 'Dalam Analisa / Proses' : 'Draft / Dalam Analisa';
+                kpiGrid.innerHTML = `
+                    <div class="p-3 rounded-xl border border-slate-200 bg-white">
+                        <div class="text-[10px] font-bold text-slate-500 uppercase">Total Aplikasi</div>
+                        <div class="text-base sm:text-lg font-extrabold text-slate-900 mt-0.5">${items.length}</div>
+                    </div>
+                    <div class="p-3 rounded-xl border border-blue-200 bg-blue-50/50">
+                        <div class="text-[10px] font-bold text-blue-700 uppercase">Total Plafon</div>
+                        <div class="text-sm sm:text-base font-extrabold text-blue-800 mt-0.5 break-words">${escapeHtml(formatRupiahJS(totalPlafon))}</div>
+                    </div>
+                    <div class="p-3 rounded-xl border border-emerald-200 bg-emerald-50/50">
+                        <div class="text-[10px] font-bold text-emerald-700 uppercase">Disetujui Komite</div>
+                        <div class="text-base sm:text-lg font-extrabold text-emerald-800 mt-0.5">${approvedCount}</div>
+                    </div>
+                    <div class="p-3 rounded-xl border border-amber-200 bg-amber-50/50">
+                        <div class="text-[10px] font-bold text-amber-700 uppercase">${procTitle}</div>
+                        <div class="text-base sm:text-lg font-extrabold text-amber-800 mt-0.5">${processCount}</div>
+                    </div>
+                `;
+            }
+
+            if (items.length === 0) {
+                if (tbody) {
+                    tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-slate-400">Tidak ada data pengajuan yang sesuai filter aktif.</td></tr>`;
+                }
+                if (tfoot) tfoot.innerHTML = '';
+                if (mobileBody) {
+                    mobileBody.innerHTML = `<div class="p-6 text-center rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-500">Tidak ada data pengajuan yang sesuai filter aktif.</div>`;
+                }
+            } else {
+                const tableRowsHtml = items.map((it, idx) => {
+                    const stMeta = it.status_meta || { label: it.status_label || it.status_pengajuan || '-', badge: 'bg-slate-100 text-slate-700 border-slate-200' };
+                    const isBadan = (it.tipe_debitur_key === 'badan_usaha');
+                    const tipeText = isBadan ? 'Badan Usaha' : 'Perorangan';
+                    const plafonText = formatRupiahJS(it.plafon_pengajuan || 0);
+                    return `
+                        <tr class="${idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'}">
+                            <td class="py-2.5 px-3 text-center font-bold text-slate-500">${idx + 1}</td>
+                            <td class="py-2.5 px-3 whitespace-nowrap">${escapeHtml(it.tanggal_display || '-')}</td>
+                            <td class="py-2.5 px-3 whitespace-nowrap">
+                                <div class="font-bold text-slate-900">${escapeHtml(it.nomor_aplikasi || '-')}</div>
+                                <div class="text-[10px] text-slate-400">${escapeHtml(it.tipe_aplikasi || 'Fasilitas Baru')}</div>
+                            </td>
+                            <td class="py-2.5 px-3">
+                                <div class="font-bold text-slate-900">${escapeHtml(it.nama_debitur || '-')}</div>
+                                <div class="text-[11px] text-slate-500">${escapeHtml(it.nama_usaha || it.jenis_debitur || 'Individu')}</div>
+                            </td>
+                            <td class="py-2.5 px-3 whitespace-nowrap font-semibold ${isBadan ? 'text-indigo-700' : 'text-blue-700'}">${tipeText}</td>
+                            <td class="py-2.5 px-3 text-right whitespace-nowrap font-bold text-blue-700">${escapeHtml(plafonText)}</td>
+                            <td class="py-2.5 px-3 whitespace-nowrap">
+                                <div class="font-semibold text-slate-800">${escapeHtml(it.skema_pembayaran || 'Balloon')}</div>
+                                <div class="text-[10px] text-slate-500">${parseInt(it.tenor_bulan || 12, 10)} Bln (${parseFloat(it.bunga_per_bulan || 0)}%/bln)</div>
+                            </td>
+                            <td class="py-2.5 px-3">${escapeHtml(it.jenis_jaminan || 'On Hand')}</td>
+                            <td class="py-2.5 px-3 text-center whitespace-nowrap">
+                                <span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold border ${stMeta.badge || ''}">${escapeHtml(stMeta.label || '-')}</span>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+
+                if (tbody) tbody.innerHTML = tableRowsHtml;
+                if (tfoot) {
+                    tfoot.innerHTML = `
+                        <tr>
+                            <td colspan="5" class="py-2.5 px-3 text-xs">TOTAL AKUMULASI (${items.length} PENGAJUAN)</td>
+                            <td class="py-2.5 px-3 text-right whitespace-nowrap text-xs">${escapeHtml(formatRupiahJS(totalPlafon))}</td>
+                            <td colspan="3"></td>
+                        </tr>
+                    `;
+                }
+
+                if (mobileBody) {
+                    mobileBody.innerHTML = items.map((it, idx) => {
+                        const stMeta = it.status_meta || { label: it.status_label || it.status_pengajuan || '-', badge: 'bg-slate-100 text-slate-700 border-slate-200' };
+                        const isBadan = (it.tipe_debitur_key === 'badan_usaha');
+                        return `
+                            <div class="p-3 rounded-xl border border-slate-200 bg-white space-y-2 text-xs">
+                                <div class="flex items-start justify-between gap-2">
+                                    <div class="min-w-0">
+                                        <span class="text-[10px] font-bold text-slate-400">#${idx + 1} &bull; ${escapeHtml(it.tanggal_display || '-')}</span>
+                                        <div class="font-extrabold text-slate-900 truncate">${escapeHtml(it.nomor_aplikasi || '-')}</div>
+                                    </div>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${stMeta.badge || ''} shrink-0">${escapeHtml(stMeta.label || '-')}</span>
+                                </div>
+                                <div>
+                                    <div class="font-bold text-slate-800">${escapeHtml(it.nama_debitur || '-')}</div>
+                                    <div class="text-[11px] text-slate-500">${escapeHtml(it.nama_usaha || it.jenis_debitur || 'Individu')} &bull; <span class="font-semibold ${isBadan ? 'text-indigo-700' : 'text-blue-700'}">${isBadan ? 'Badan Usaha' : 'Perorangan'}</span></div>
+                                </div>
+                                <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                                    <div>
+                                        <span class="text-[10px] text-slate-400 block">Plafon Pinjaman</span>
+                                        <span class="font-extrabold text-blue-700">${escapeHtml(formatRupiahJS(it.plafon_pengajuan || 0))}</span>
+                                    </div>
+                                    <div class="text-right">
+                                        <span class="text-[10px] text-slate-400 block">${escapeHtml(it.skema_pembayaran || 'Balloon')}</span>
+                                        <span class="font-semibold text-slate-700">${parseInt(it.tenor_bulan || 12, 10)} Bln &bull; ${escapeHtml(it.jenis_jaminan || 'On Hand')}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+                }
+            }
+
+            if (printSheet) {
+                const paperClone = document.getElementById('previewPdfPaper')?.cloneNode(true);
+                if (paperClone) {
+                    const hiddenDesk = paperClone.querySelector('.hidden.md\\:block');
+                    const mobOnly = paperClone.querySelector('.md\\:hidden');
+                    if (hiddenDesk) {
+                        hiddenDesk.classList.remove('hidden', 'md:block');
+                    }
+                    if (mobOnly) {
+                        mobOnly.remove();
+                    }
+                    printSheet.innerHTML = '';
+                    printSheet.appendChild(paperClone);
+                }
+            }
+
+            if (modal) {
+                modal.classList.remove('hidden');
+                document.body.classList.add('overflow-hidden');
+            }
+        }
+
+        function tutupPreviewPdfPengajuan() {
+            const modal = document.getElementById('modalPreviewPdfPengajuan');
+            if (modal) {
+                modal.classList.add('hidden');
+                document.body.classList.remove('overflow-hidden');
+            }
+        }
+
+        function unduhPdfPengajuan() {
+            const info = resolveRentangFilterInfo();
+            const params = new URLSearchParams();
+            params.set('rentang', info.rentang || 'semua');
+            if (info.startDate) params.set('tgl_mulai', info.startDate);
+            if (info.endDate) params.set('tgl_selesai', info.endDate);
+            if (info.selectedTipe && info.selectedTipe !== 'semua') params.set('tipe', info.selectedTipe);
+            if (info.rawSearch) params.set('q', info.rawSearch);
+
+            const url = '<?= base_url('pengajuan/download-pdf') ?>?' + params.toString();
+            window.location.assign(url);
+        }
+
+        function cetakPreviewPdfPengajuan() {
+            window.print();
+        }
+
+        // Data pengajuan yang dikirim dari controller untuk modal cepat
         function bukaModalHasilAI(kreditId) {
             const item = (pengajuanDataStore || []).find(x => x.kredit_id == kreditId);
             const judul = item ? `Laporan Hasil AI (CAM) - ${item.nomor_aplikasi || ''}` : 'Laporan Hasil AI (CAM)';
@@ -1012,6 +1605,16 @@
             }
         }
 
+        document.addEventListener('DOMContentLoaded', function() {
+            filterTabelPengajuan(false);
+            const searchInput = document.getElementById('searchInput');
+            if (searchInput) {
+                searchInput.addEventListener('input', function() {
+                    filterTabelPengajuan(true);
+                });
+            }
+        });
+
         // Dropdown Profil
         function toggleProfileDropdown(e) {
             e.stopPropagation();
@@ -1039,6 +1642,10 @@
             if (mSK && e.target === mSK) {
                 tutupModalSuratKeputusanPengusul();
             }
+            const mPdf = document.getElementById('modalPreviewPdfPengajuan');
+            if (mPdf && e.target === mPdf) {
+                tutupPreviewPdfPengajuan();
+            }
         });
 
         document.addEventListener('keydown', function(e) {
@@ -1046,11 +1653,13 @@
                 tutupModalHasilAI();
                 tutupModalHasilReview();
                 tutupModalSuratKeputusanPengusul();
+                tutupPreviewPdfPengajuan();
             }
         });
 
         function hapusPengajuan(id, nomor) {
             const tr = document.getElementById(`row-kredit-${id}`);
+            const mobileCard = document.getElementById(`card-kredit-${id}`);
             window.OtwSlikSync.confirmDeletePengajuan({
                 id: id,
                 nomor: nomor,
@@ -1064,13 +1673,17 @@
                     if (idx !== -1) {
                         pengajuanDataStore.splice(idx, 1);
                     }
-                    if (tr) {
-                        tr.remove();
+                    if (tr) tr.remove();
+                    if (mobileCard) mobileCard.remove();
+
+                    filterTabelPengajuan(false);
+                    const tbody = document.querySelector('#tabelPengajuan tbody');
+                    if (tbody && tbody.querySelectorAll('tr.pengajuan-data-row').length === 0) {
+                        tbody.innerHTML = `<tr><td colspan="9" class="text-center py-12 text-slate-400"><p class="font-medium text-slate-600">Belum ada pengajuan kredit yang tersedia.</p></td></tr>`;
                     }
-                    filterTabelPengajuan();
-                    const tbody = document.querySelector('#tabelPengajuan tbody') || document.querySelector('table tbody');
-                    if (tbody && tbody.querySelectorAll('tr[id^="row-kredit-"]').length === 0) {
-                        tbody.innerHTML = `<tr><td colspan="9" class="text-center py-12 text-slate-400"><p class="font-medium text-slate-600">Belum ada pengajuan kredit yang diinput.</p></td></tr>`;
+                    const mobWrap = document.getElementById('mobileCardsPengajuan');
+                    if (mobWrap && mobWrap.querySelectorAll('.pengajuan-mobile-card').length === 0) {
+                        mobWrap.innerHTML = `<div class="text-center py-10 px-4 text-slate-400"><p class="font-semibold text-slate-600 text-sm">Belum ada pengajuan kredit yang tersedia.</p></div>`;
                     }
                 }
             });

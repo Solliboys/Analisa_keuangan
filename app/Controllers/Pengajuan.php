@@ -497,22 +497,149 @@ class Pengajuan extends BaseController
         return $str;
     }
 
-    public function index()
+    private function isRoleExcludedDraft(string $jabatan): bool
     {
-        if ($redirect = $this->cekAuth()) return $redirect;
+        helper('status');
+        $role = strtolower(trim($jabatan));
+        return strpos($role, 'review') !== false || isCeoOrDirekturJabatan($role);
+    }
 
-        $userId  = session()->get('user_id');
-        $jabatan = strtolower(session()->get('jabatan') ?? '');
+    private function classifyTipeDebiturKey(?string $jenisDebitur): string
+    {
+        $jdRaw = trim((string)($jenisDebitur ?? ''));
+        if ($jdRaw === '') {
+            return 'perorangan';
+        }
+        $isBadan = (
+            stripos($jdRaw, 'badan') !== false
+            || stripos($jdRaw, 'pt') !== false
+            || stripos($jdRaw, 'cv') !== false
+            || stripos($jdRaw, 'koperasi') !== false
+            || stripos($jdRaw, 'yayasan') !== false
+            || stripos($jdRaw, 'firma') !== false
+        );
+        return $isBadan ? 'badan_usaha' : 'perorangan';
+    }
 
-        // Query daftar pengajuan berdasarkan peran
-        if ($jabatan === 'superadmin' || strpos($jabatan, 'review') !== false || strpos($jabatan, 'ceo') !== false || strpos($jabatan, 'direk') !== false) {
-            // Superadmin, Reviewer & CEO: Tampilkan seluruh riwayat pengajuan (termasuk yang sedang diajukan dan draft)
+    /**
+     * Resolusi batas tanggal & label rentang waktu untuk filter/ekspor agar konsisten dengan frontend.
+     *
+     * @return array{rentang: string, start: ?string, end: ?string, label: string}
+     */
+    private function resolveDateRangeFilter(string $rentang = 'semua', ?string $tglMulai = null, ?string $tglSelesai = null): array
+    {
+        $rentang = strtolower(trim($rentang)) ?: 'semua';
+        $isIso   = static fn (?string $d): bool => is_string($d) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) === 1;
+
+        $explicitStart = $isIso($tglMulai) ? $tglMulai : null;
+        $explicitEnd   = $isIso($tglSelesai) ? $tglSelesai : null;
+
+        $today      = date('Y-m-d');
+        $start      = null;
+        $end        = null;
+        $baseLabel  = 'Semua Rentang Waktu';
+
+        switch ($rentang) {
+            case 'hari_ini':
+                $start     = $explicitStart ?? $today;
+                $end       = $explicitEnd ?? $today;
+                $baseLabel = 'Hari Ini';
+                break;
+            case '7_hari':
+                $start     = $explicitStart ?? date('Y-m-d', strtotime('-7 days'));
+                $end       = $explicitEnd ?? $today;
+                $baseLabel = '7 Hari Terakhir';
+                break;
+            case '30_hari':
+                $start     = $explicitStart ?? date('Y-m-d', strtotime('-30 days'));
+                $end       = $explicitEnd ?? $today;
+                $baseLabel = '30 Hari Terakhir';
+                break;
+            case 'bulan_ini':
+                $start     = $explicitStart ?? date('Y-m-01');
+                $end       = $explicitEnd ?? date('Y-m-t');
+                $baseLabel = 'Bulan Ini';
+                break;
+            case 'bulan_lalu':
+                $firstPrev = date('Y-m-01', strtotime('first day of last month'));
+                $start     = $explicitStart ?? $firstPrev;
+                $end       = $explicitEnd ?? date('Y-m-t', strtotime($firstPrev));
+                $baseLabel = 'Bulan Lalu';
+                break;
+            case 'tahun_ini':
+                $y         = date('Y');
+                $start     = $explicitStart ?? ($y . '-01-01');
+                $end       = $explicitEnd ?? ($y . '-12-31');
+                $baseLabel = 'Tahun Ini';
+                break;
+            case 'custom':
+                $start     = $explicitStart;
+                $end       = $explicitEnd;
+                $baseLabel = 'Kustom Rentang Tanggal';
+                break;
+            default:
+                $rentang   = 'semua';
+                $start     = null;
+                $end       = null;
+                $baseLabel = 'Semua Rentang Waktu';
+                break;
+        }
+
+        if ($start !== null && $end !== null && $start > $end) {
+            [$start, $end] = [$end, $start];
+        }
+
+        $label = $baseLabel;
+        if ($start !== null && $end !== null) {
+            $label .= ' (' . date('d M Y', strtotime($start)) . ' s/d ' . date('d M Y', strtotime($end)) . ')';
+        } elseif ($start !== null) {
+            $label .= ' (Mulai ' . date('d M Y', strtotime($start)) . ')';
+        } elseif ($end !== null) {
+            $label .= ' (Sampai ' . date('d M Y', strtotime($end)) . ')';
+        }
+
+        return [
+            'rentang' => $rentang,
+            'start'   => $start,
+            'end'     => $end,
+            'label'   => $label,
+        ];
+    }
+
+    /**
+     * Ambil & perkaya daftar pengajuan sesuai hak akses peran serta filter opsional.
+     * Pengusul tetap melihat pengajuan Draft miliknya; CEO & Reviewer tidak pernah melihat Draft.
+     *
+     * @return array{rows: array, filter: array, hide_draft_role: bool}
+     */
+    private function fetchDaftarKreditByRole(
+        string $rentang = 'semua',
+        ?string $tglMulai = null,
+        ?string $tglSelesai = null,
+        string $tipeDebitur = 'semua',
+        string $search = ''
+    ): array {
+        helper('status');
+
+        $userId          = session()->get('user_id');
+        $jabatan         = strtolower(trim((string)(session()->get('jabatan') ?? '')));
+        $hideDraftRole   = $this->isRoleExcludedDraft($jabatan);
+        $isSuperadmin    = ($jabatan === 'superadmin');
+
+        if ($isSuperadmin) {
             $daftarKredit = $this->kreditModel->orderBy('created_at', 'DESC')->findAll();
+        } elseif ($hideDraftRole) {
+            $daftarKredit = $this->kreditModel
+                ->where('status_pengajuan IS NOT NULL', null, false)
+                ->where('status_pengajuan !=', '')
+                ->where('status_pengajuan !=', 'Draft')
+                ->where('status_pengajuan !=', 'draft')
+                ->orderBy('created_at', 'DESC')
+                ->findAll();
         } elseif (strpos($jabatan, 'slik') !== false) {
             $pengaturan = $this->db->table('pengaturan_sistem')->where('id', 1)->get()->getRowArray() ?? [];
             $ijinSlik = (int)($pengaturan['ijin_pengusul_isi_slik'] ?? 1);
             if ($ijinSlik === 0) {
-                // Jika fitur upload sendiri ditutup: masuk ketika pencet tombol setuju di slik (status_slik = Menunggu Pengecekan / Terbit) atau status diajukan
                 $daftarKredit = $this->kreditModel->groupStart()
                                                   ->whereIn('status_slik', ['Menunggu Pengecekan', 'Terbit'])
                                                   ->orWhere('status_pengajuan !=', 'Draft')
@@ -522,13 +649,13 @@ class Pengajuan extends BaseController
                 $daftarKredit = $this->kreditModel->orderBy('created_at', 'DESC')->findAll();
             }
         } else {
-            // Pengusul hanya melihat pengajuan miliknya
+            // Pengusul hanya melihat pengajuan miliknya (termasuk Draft)
             $daftarKredit = $this->kreditModel->where('user_id', $userId)->orderBy('created_at', 'DESC')->findAll();
         }
 
-        $kreditIds = !empty($daftarKredit) ? array_column($daftarKredit, 'kredit_id') : [];
-        $mapAnalisa = [];
-        $mapKomite  = [];
+        $kreditIds      = !empty($daftarKredit) ? array_column($daftarKredit, 'kredit_id') : [];
+        $mapAnalisa     = [];
+        $komiteByKredit = [];
 
         if (!empty($kreditIds)) {
             $semuaAnalisa = $this->analisaModel->whereIn('kredit_id', $kreditIds)->findAll();
@@ -537,18 +664,22 @@ class Pengajuan extends BaseController
             }
 
             $semuaKomite = $this->komiteModel->whereIn('kredit_id', $kreditIds)->orderBy('komite_id', 'DESC')->findAll();
-            $komiteByKredit = [];
             foreach ($semuaKomite as $km) {
                 $komiteByKredit[$km['kredit_id']][] = $km;
             }
         }
 
         $statusFinalList = ['Disetujui', 'Disetujui Bersyarat', 'Bersyarat', 'Ditolak', 'Revisi', 'Kembalikan untuk Revisi'];
+        $dateFilter      = $this->resolveDateRangeFilter($rentang, $tglMulai, $tglSelesai);
+        $tipeDebiturNorm = strtolower(trim($tipeDebitur)) ?: 'semua';
+        $searchTerm      = strtolower(trim($search));
+        $hasDateBound    = ($dateFilter['start'] !== null || $dateFilter['end'] !== null);
 
-        foreach ($daftarKredit as &$k) {
+        $filteredRows = [];
+        foreach ($daftarKredit as $k) {
             $listKm = $komiteByKredit[$k['kredit_id']] ?? [];
-            $ceoKm = null;
-            $revKm = null;
+            $ceoKm  = null;
+            $revKm  = null;
 
             foreach ($listKm as $itemKm) {
                 $roleAp = strtolower($itemKm['role_approver'] ?? '');
@@ -559,7 +690,7 @@ class Pengajuan extends BaseController
                 }
             }
 
-            $isStatusFinal = in_array($k['status_pengajuan'] ?? '', $statusFinalList);
+            $isStatusFinal = in_array($k['status_pengajuan'] ?? '', $statusFinalList, true);
 
             if ($ceoKm) {
                 $k['status_komite']    = $ceoKm['status_approval'];
@@ -591,19 +722,92 @@ class Pengajuan extends BaseController
                 $k['is_ceo_decision']  = false;
             }
 
-            $k['sudah_ada_sk'] = in_array($k['status_komite'], $statusFinalList) || $isStatusFinal;
+            $k['sudah_ada_sk'] = in_array($k['status_komite'], $statusFinalList, true) || $isStatusFinal;
 
-            if (!empty($k['status_komite']) && in_array($k['status_komite'], $statusFinalList)) {
+            if (!empty($k['status_komite']) && in_array($k['status_komite'], $statusFinalList, true)) {
                 $k['status_pengajuan'] = $k['status_komite'];
             }
 
+            $stMeta = getStatusPengajuanMeta($k);
+
+            // Penjagaan berlapis: CEO dan Reviewer tidak pernah melihat berkas berstatus Draft
+            if ($hideDraftRole && ($stMeta['key'] === 'draft' || strtolower(trim((string)($k['status_pengajuan'] ?? ''))) === 'draft')) {
+                continue;
+            }
+
             $an = $mapAnalisa[$k['kredit_id']] ?? null;
-            $k['skor_ai']              = !empty($an['skor_kelayakan_ai']) ? (int)$an['skor_kelayakan_ai'] : null;
-            $k['rekomendasi_ai']       = !empty($an['rekomendasi_keputusan_ai']) ? $an['rekomendasi_keputusan_ai'] : '';
+            $k['skor_ai']               = !empty($an['skor_kelayakan_ai']) ? (int)$an['skor_kelayakan_ai'] : null;
+            $k['rekomendasi_ai']        = !empty($an['rekomendasi_keputusan_ai']) ? $an['rekomendasi_keputusan_ai'] : '';
             $k['rekomendasi_plafon_ai'] = !empty($an['rekomendasi_plafon_ai']) ? (float)$an['rekomendasi_plafon_ai'] : null;
-            $k['analisis_risiko_ai']   = !empty($an['analisis_risiko_ai']) ? $an['analisis_risiko_ai'] : '';
+            $k['analisis_risiko_ai']    = !empty($an['analisis_risiko_ai']) ? $an['analisis_risiko_ai'] : '';
+
+            $rawCreated = !empty($k['created_at']) ? (string)$k['created_at'] : '';
+            $tsCreated  = $rawCreated !== '' ? strtotime($rawCreated) : false;
+            $tglIso     = $tsCreated !== false ? date('Y-m-d', $tsCreated) : '';
+            $tglDisplay = $tsCreated !== false ? date('d M Y', $tsCreated) : '-';
+
+            $tipeKey            = $this->classifyTipeDebiturKey($k['jenis_debitur'] ?? '');
+            $k['tanggal_iso']     = $tglIso;
+            $k['tanggal_display'] = $tglDisplay;
+            $k['tipe_debitur_key'] = $tipeKey;
+            $k['status_meta']     = $stMeta;
+            $k['status_key']      = $stMeta['key'];
+            $k['status_label']    = $stMeta['label'];
+
+            $plafonFormatted = 'Rp ' . number_format((float)($k['plafon_pengajuan'] ?? 0), 0, ',', '.');
+            $tipeLabelText   = ($tipeKey === 'badan_usaha') ? 'Badan Usaha' : 'Perorangan';
+            $searchHaystack  = strtolower(implode(' ', [
+                $tglDisplay,
+                $k['nomor_aplikasi'] ?? '',
+                $k['tipe_aplikasi'] ?? 'Fasilitas Baru',
+                $k['nama_debitur'] ?? '',
+                $k['nama_usaha'] ?? '',
+                $k['jenis_debitur'] ?? '',
+                $tipeLabelText,
+                $plafonFormatted,
+                $k['skema_pembayaran'] ?? 'Balloon',
+                (string)($k['tenor_bulan'] ?? 12) . ' Bulan',
+                $k['jenis_jaminan'] ?? 'On Hand',
+                $stMeta['label'],
+            ]));
+            $k['search_haystack'] = $searchHaystack;
+
+            if ($hasDateBound) {
+                if ($tglIso === '') {
+                    continue;
+                }
+                if ($dateFilter['start'] !== null && $tglIso < $dateFilter['start']) {
+                    continue;
+                }
+                if ($dateFilter['end'] !== null && $tglIso > $dateFilter['end']) {
+                    continue;
+                }
+            }
+
+            if ($tipeDebiturNorm !== 'semua' && $tipeKey !== $tipeDebiturNorm) {
+                continue;
+            }
+
+            if ($searchTerm !== '' && strpos($searchHaystack, $searchTerm) === false) {
+                continue;
+            }
+
+            $filteredRows[] = $k;
         }
-        unset($k);
+
+        return [
+            'rows'            => $filteredRows,
+            'filter'          => $dateFilter,
+            'hide_draft_role' => $hideDraftRole,
+        ];
+    }
+
+    public function index()
+    {
+        if ($redirect = $this->cekAuth()) return $redirect;
+
+        $dataset      = $this->fetchDaftarKreditByRole();
+        $daftarKredit = $dataset['rows'];
 
         $db = \Config\Database::connect();
         $pengaturanSistem = $db->table('pengaturan_sistem')->where('id', 1)->get()->getRowArray() ?? [
@@ -617,6 +821,8 @@ class Pengajuan extends BaseController
             'nama_lengkap'      => session()->get('nama_lengkap'),
             'jabatan'           => session()->get('jabatan'),
             'daftar_kredit'     => $daftarKredit,
+            'hide_draft_role'   => $dataset['hide_draft_role'],
+            'server_today'      => date('Y-m-d'),
             'referensi'         => $this->referensiModel->where('is_active', 1)->orderBy('urutan', 'ASC')->findAll(),
             'pengaturan_sistem' => $pengaturanSistem,
             'laporan_keuangan'  => [],
@@ -626,36 +832,91 @@ class Pengajuan extends BaseController
     }
 
     /**
-     * Download Ekspor Data Pengajuan Kredit ke CSV/Excel
+     * Download Ekspor PDF Daftar Pengajuan Kredit (menghormati filter aktif & aturan Draft per peran)
+     */
+    public function downloadPdf()
+    {
+        if ($redirect = $this->cekAuth()) return $redirect;
+
+        $rentang    = (string)($this->request->getGet('rentang') ?? 'semua');
+        $tglMulai   = $this->request->getGet('tgl_mulai');
+        $tglSelesai = $this->request->getGet('tgl_selesai');
+        $tipe       = (string)($this->request->getGet('tipe') ?? 'semua');
+        $search     = (string)($this->request->getGet('q') ?? '');
+
+        $dataset      = $this->fetchDaftarKreditByRole(
+            $rentang,
+            is_string($tglMulai) ? $tglMulai : null,
+            is_string($tglSelesai) ? $tglSelesai : null,
+            $tipe,
+            $search
+        );
+        $daftarKredit = $dataset['rows'];
+        $filterInfo   = $dataset['filter'];
+
+        $pengaturanSistem = $this->db->table('pengaturan_sistem')->where('id', 1)->get()->getRowArray() ?? [
+            'nama_aplikasi' => 'OTW Kredit',
+            'nama_lembaga'  => 'Lembaga Pembiayaan',
+        ];
+
+        $jabatanRaw   = (string)(session()->get('jabatan') ?? '');
+        $jabatanLabel = (strtolower(trim($jabatanRaw)) === 'pengusul') ? 'Petugas Pengusul' : ($jabatanRaw ?: '-');
+        $tipeLabels   = [
+            'semua'       => 'Semua Tipe Debitur',
+            'perorangan'  => 'Perorangan',
+            'badan_usaha' => 'Badan Usaha',
+        ];
+        $tipeNorm = strtolower(trim($tipe)) ?: 'semua';
+
+        $pdfLib = new \App\Libraries\DaftarPengajuanPdf($daftarKredit, [
+            'nama_aplikasi'   => $pengaturanSistem['nama_aplikasi'] ?? 'OTW Kredit',
+            'nama_lembaga'    => $pengaturanSistem['nama_lembaga'] ?? 'Lembaga Pembiayaan',
+            'dicetak_oleh'    => (string)(session()->get('nama_lengkap') ?? '-'),
+            'jabatan_label'   => $jabatanLabel,
+            'printed_at'      => date('d M Y H:i'),
+            'rentang_label'   => $filterInfo['label'],
+            'tipe_label'      => $tipeLabels[$tipeNorm] ?? 'Semua Tipe Debitur',
+            'search_query'    => trim($search),
+            'hide_draft_role' => $dataset['hide_draft_role'],
+        ]);
+
+        $pdfContent = $pdfLib->generate();
+        $filename   = 'Daftar_Pengajuan_Kredit_' . date('Ymd_His') . '.pdf';
+
+        return $this->response
+            ->setHeader('Content-Type', 'application/pdf')
+            ->setHeader('Content-Disposition', 'attachment; filename="' . $filename . '"')
+            ->setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+            ->setHeader('Pragma', 'no-cache')
+            ->setHeader('Content-Length', (string)strlen($pdfContent))
+            ->setBody($pdfContent);
+    }
+
+    /**
+     * Download Ekspor Data Pengajuan Kredit ke PDF (?format=pdf) atau CSV (default untuk backup Superadmin)
      */
     public function download()
     {
         if ($redirect = $this->cekAuth()) return $redirect;
 
-        $userId  = session()->get('user_id');
-        $jabatan = strtolower(session()->get('jabatan') ?? '');
-
-        if ($jabatan === 'superadmin') {
-            $daftarKredit = $this->kreditModel->orderBy('created_at', 'DESC')->findAll();
-        } elseif (strpos($jabatan, 'review') !== false || strpos($jabatan, 'ceo') !== false || strpos($jabatan, 'direk') !== false) {
-            $daftarKredit = $this->kreditModel->where('status_pengajuan !=', 'Draft')
-                                              ->where('status_pengajuan !=', 'draft')
-                                              ->orderBy('created_at', 'DESC')->findAll();
-        } elseif (strpos($jabatan, 'slik') !== false) {
-            $pengaturan = $this->db->table('pengaturan_sistem')->where('id', 1)->get()->getRowArray() ?? [];
-            $ijinSlik = (int)($pengaturan['ijin_pengusul_isi_slik'] ?? 1);
-            if ($ijinSlik === 0) {
-                $daftarKredit = $this->kreditModel->groupStart()
-                                                  ->whereIn('status_slik', ['Menunggu Pengecekan', 'Terbit'])
-                                                  ->orWhere('status_pengajuan !=', 'Draft')
-                                                  ->groupEnd()
-                                                  ->orderBy('created_at', 'DESC')->findAll();
-            } else {
-                $daftarKredit = $this->kreditModel->orderBy('created_at', 'DESC')->findAll();
-            }
-        } else {
-            $daftarKredit = $this->kreditModel->where('user_id', $userId)->orderBy('created_at', 'DESC')->findAll();
+        if (strtolower(trim((string)($this->request->getGet('format') ?? ''))) === 'pdf') {
+            return $this->downloadPdf();
         }
+
+        $rentang    = (string)($this->request->getGet('rentang') ?? 'semua');
+        $tglMulai   = $this->request->getGet('tgl_mulai');
+        $tglSelesai = $this->request->getGet('tgl_selesai');
+        $tipe       = (string)($this->request->getGet('tipe') ?? 'semua');
+        $search     = (string)($this->request->getGet('q') ?? '');
+
+        $dataset      = $this->fetchDaftarKreditByRole(
+            $rentang,
+            is_string($tglMulai) ? $tglMulai : null,
+            is_string($tglSelesai) ? $tglSelesai : null,
+            $tipe,
+            $search
+        );
+        $daftarKredit = $dataset['rows'];
 
         $filename = 'Daftar_Pengajuan_Kredit_' . date('Ymd_His') . '.csv';
 

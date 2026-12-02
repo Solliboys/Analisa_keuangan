@@ -33,8 +33,8 @@ if (empty($listUsaha)) {
                 </div>
             </div>
             
-            <button type="button" onclick="tambahBarisUsaha()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-xs hover:shadow-sm cursor-pointer">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4v16m8-8H4"></path></svg>
+            <button type="button" onclick="tambahBarisUsaha()" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-xs hover:shadow-sm cursor-pointer shrink-0">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4v16m8-8H4"></path></svg>
                 <span id="btn_text_tambah_usaha">Tambah Pekerjaan / Usaha</span>
             </button>
         </div>
@@ -43,9 +43,9 @@ if (empty($listUsaha)) {
         <div id="containerUsaha" class="space-y-6 mt-6">
             <?php foreach ($listUsaha as $idx => $u): ?>
                 <?php $isFirst = ($idx === 0); ?>
-                <div class="card-usaha-item bg-slate-50/50 hover:bg-slate-50/80 border border-slate-200 rounded-2xl p-5 sm:p-6 transition relative" data-index="<?= $idx ?>">
+                <div class="card-usaha-item bg-slate-50/50 hover:bg-slate-50/80 border border-slate-200 rounded-2xl p-4 sm:p-6 transition relative" data-index="<?= $idx ?>">
                     <!-- Baris Header Card Usaha -->
-                    <div class="flex items-center justify-between pb-4 mb-5 border-b border-slate-200/80">
+                    <div class="flex flex-wrap items-center justify-between gap-2.5 pb-4 mb-5 border-b border-slate-200/80">
                         <div class="flex items-center gap-2.5">
                             <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-blue-100 text-blue-700 font-bold text-xs">
                                 <span class="usaha-num"><?= $idx + 1 ?></span>
@@ -205,8 +205,8 @@ if (empty($listUsaha)) {
 
 <!-- Template Card Pekerjaan / Usaha Baru (Hidden) -->
 <template id="templateBarisUsaha">
-    <div class="card-usaha-item bg-slate-50/50 hover:bg-slate-50/80 border border-slate-200 rounded-2xl p-5 sm:p-6 transition relative" data-index="__INDEX__">
-        <div class="flex items-center justify-between pb-4 mb-5 border-b border-slate-200/80">
+    <div class="card-usaha-item bg-slate-50/50 hover:bg-slate-50/80 border border-slate-200 rounded-2xl p-4 sm:p-6 transition relative" data-index="__INDEX__">
+        <div class="flex flex-wrap items-center justify-between gap-2.5 pb-4 mb-5 border-b border-slate-200/80">
             <div class="flex items-center gap-2.5">
                 <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-blue-100 text-blue-700 font-bold text-xs">
                     <span class="usaha-num">__NUM__</span>

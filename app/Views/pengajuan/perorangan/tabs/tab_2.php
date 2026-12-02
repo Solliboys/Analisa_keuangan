@@ -2,17 +2,17 @@
     <div class="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs">
         
         <!-- Section Header B -->
-        <div class="flex items-center justify-between pb-5 border-b border-slate-100 mb-6">
-            <div class="flex items-center gap-3">
-                <div class="w-8 h-8 rounded-xl bg-blue-600 text-white font-extrabold flex items-center justify-center text-xs shadow-xs">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-slate-100 mb-6">
+            <div class="flex items-start sm:items-center gap-3 min-w-0">
+                <div class="w-8 h-8 rounded-xl bg-blue-600 text-white font-extrabold flex items-center justify-center text-xs shadow-xs shrink-0">
                     2
                 </div>
-                <div>
+                <div class="min-w-0">
                     <h3 class="text-xs sm:text-sm font-bold text-slate-800 tracking-wider uppercase">INFORMASI PRIBADI CALON DEBITUR</h3>
                     <p class="text-[11px] text-slate-500">Data identitas nasabah pemohon sesuai KTP dan verifikasi kependudukan</p>
                 </div>
             </div>
-            <span class="px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-500 bg-slate-100 border border-slate-200">
+            <span class="px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-500 bg-slate-100 border border-slate-200 shrink-0">
                 Wajib Diisi
             </span>
         </div>
