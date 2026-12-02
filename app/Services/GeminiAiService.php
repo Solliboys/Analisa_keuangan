@@ -2353,7 +2353,7 @@ PANDUAN EKSTRAKSI & KLASIFIKASI WAJIB:
    - \"pendapatan\": Hanya jika jelas berasal dari gaji/payroll, pembayaran pelanggan/invoice, penjualan, QRIS/EDC/merchant/marketplace.
    - \"bukan_pendapatan\": Transfer rekening sendiri/pemilik/pasangan, pindah buku/overbooking, pencairan pinjaman/kredit/pinjol, setoran modal, refund/koreksi, bunga bank.
    - \"perlu_verifikasi\": Jika sumber dana TIDAK JELAS / ambigu (misal setor tunai tanpa berita, transfer tanpa keterangan usaha/gaji). JANGAN langsung masukkan transaksi tidak jelas ke \"pendapatan\"!
-6. DAFTAR TRANSAKSI: Hitung total_mutasi_kredit dan total_mutasi_debit dari SELURUH transaksi di dokumen, dan ekstrak sebanyak mungkin transaksi kredit & utama (hingga 80 transaksi) ke array 'transaksi' agar klasifikasi akurat dan JSON tidak terpotong.
+6. DAFTAR TRANSAKSI: Hitung total_mutasi_kredit dan total_mutasi_debit dari SELURUH transaksi di dokumen, dan ekstrak sebanyak mungkin transaksi kredit, transaksi debit dengan keterangan PENARIKAN PRIVE / PRIVE, & transaksi utama (hingga 80 transaksi) ke array 'transaksi' agar klasifikasi akurat dan JSON tidak terpotong.
 7. Kembalikan HANYA JSON murni tanpa markdown, tanpa ```json, tanpa penjelasan apapun.";
 
             $configuredModel = trim((string)($settings['model_ai'] ?? ''));

@@ -119,7 +119,16 @@ class KreditRekeningModel extends Model
                     $txList = $decTx;
                     $sumPriveTx = 0.0;
                     foreach ($txList as $tx) {
-                        $td = (float)($tx['debit'] ?? 0);
+                        $rawDebit = $tx['debit'] ?? 0;
+                        if (is_string($rawDebit)) {
+                            $cleanD = preg_replace('/[^0-9.,-]/', '', trim($rawDebit));
+                            if (preg_match('/[.,]\d{2}$/', $cleanD)) {
+                                $cleanD = substr($cleanD, 0, -3);
+                            }
+                            $td = (float)str_replace(['.', ','], '', $cleanD);
+                        } else {
+                            $td = (float)$rawDebit;
+                        }
                         if ($td <= 0) continue;
                         $catTx = strtolower(trim((string)($tx['kategori'] ?? '')));
                         $ketTx = (string)($tx['keterangan'] ?? '');

@@ -233,4 +233,30 @@ final class LaporanPrivePengurusTest extends TestCase
             $this->assertEquals($hasil['arus_kas']['kas_akhir'], $hasil['neraca']['kas_bank']);
         }
     }
+
+    /**
+     * f) 12 transaksi "PENARIKAN PRIVE PENGURUS" (termasuk format string ribuan) seluruhnya dijumlahkan = 420 jt
+     */
+    public function testDuaBelasTransaksiPriveDijumlahkanSemua(): void
+    {
+        $txs = [];
+        for ($i = 1; $i <= 12; $i++) {
+            $txs[] = [
+                'tanggal'    => '2026-' . sprintf('%02d', $i) . '-15',
+                'keterangan' => 'PENARIKAN PRIVE PENGURUS',
+                'kredit'     => 0,
+                'debit'      => ($i % 2 === 0) ? '35.000.000' : 35000000,
+                'kategori'   => 'prive',
+            ];
+        }
+
+        $agg = KreditRekeningModel::hitungAgregatRekening([[
+            'nomor_rekening' => '9876543210',
+            'jumlah_bulan'   => 12,
+            'transaksi_json' => json_encode($txs),
+        ]]);
+
+        $this->assertEquals(420000000, $agg['total_prive_tahunan']);
+        $this->assertEquals(35000000, $agg['total_prive_bulanan']);
+    }
 }
