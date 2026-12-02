@@ -137,9 +137,23 @@
             </div>
 
             <!-- Tombol Download & Dropdown Filter Rentang Waktu -->
-            <div class="flex flex-wrap items-center gap-2.5">
+            <?php
+                $curRentang    = (string) ($filter_rentang ?? 'semua');
+                $curTglMulai   = (string) ($filter_tgl_mulai ?? '');
+                $curTglSelesai = (string) ($filter_tgl_selesai ?? '');
+                $curSearch     = (string) ($filter_q ?? '');
+                $logDlQuery    = http_build_query(array_filter([
+                    'q'           => $curSearch,
+                    'rentang'     => ($curRentang !== 'semua') ? $curRentang : '',
+                    'tgl_mulai'   => ($curRentang === 'custom') ? $curTglMulai : '',
+                    'tgl_selesai' => ($curRentang === 'custom') ? $curTglSelesai : '',
+                ], static fn($v): bool => $v !== ''));
+            ?>
+            <form id="formFilterLog" method="GET" action="<?= base_url('log') ?>" class="flex flex-wrap items-center gap-2.5">
+                <input type="hidden" name="q" id="hiddenFilterQ" value="<?= esc($curSearch) ?>">
+
                 <!-- Tombol Download CSV/Excel -->
-                <a href="<?= base_url('log/download') ?>" 
+                <a href="<?= base_url('log/download') . ($logDlQuery !== '' ? '?' . esc($logDlQuery) : '') ?>"
                    class="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white border border-slate-300 hover:bg-slate-50 text-purple-700 font-bold text-xs rounded-xl shadow-xs transition" title="Download Ekspor Data Log (CSV/Excel)">
                     <svg class="w-4 h-4 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
                     <span>Download</span>
@@ -152,16 +166,16 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
                         </svg>
                     </div>
-                    <select id="filterRentangWaktu" onchange="filterTabelLog()" 
+                    <select id="filterRentangWaktu" name="rentang" onchange="handleRentangChange()"
                             class="w-full pl-10 pr-9 py-2.5 text-xs font-bold text-slate-800 bg-white border border-slate-300 rounded-xl appearance-none shadow-xs focus:ring-2 focus:ring-purple-100 focus:border-purple-500 transition outline-none cursor-pointer">
-                        <option value="semua">Semua Rentang Waktu</option>
-                        <option value="hari_ini">Hari Ini</option>
-                        <option value="7_hari">7 Hari Terakhir</option>
-                        <option value="30_hari">30 Hari Terakhir</option>
-                        <option value="bulan_ini">Bulan Ini</option>
-                        <option value="bulan_lalu">Bulan Lalu</option>
-                        <option value="tahun_ini">Tahun Ini</option>
-                        <option value="custom">Kustom Rentang Tanggal...</option>
+                        <option value="semua" <?= $curRentang === 'semua' ? 'selected' : '' ?>>Semua Rentang Waktu</option>
+                        <option value="hari_ini" <?= $curRentang === 'hari_ini' ? 'selected' : '' ?>>Hari Ini</option>
+                        <option value="7_hari" <?= $curRentang === '7_hari' ? 'selected' : '' ?>>7 Hari Terakhir</option>
+                        <option value="30_hari" <?= $curRentang === '30_hari' ? 'selected' : '' ?>>30 Hari Terakhir</option>
+                        <option value="bulan_ini" <?= $curRentang === 'bulan_ini' ? 'selected' : '' ?>>Bulan Ini</option>
+                        <option value="bulan_lalu" <?= $curRentang === 'bulan_lalu' ? 'selected' : '' ?>>Bulan Lalu</option>
+                        <option value="tahun_ini" <?= $curRentang === 'tahun_ini' ? 'selected' : '' ?>>Tahun Ini</option>
+                        <option value="custom" <?= $curRentang === 'custom' ? 'selected' : '' ?>>Kustom Rentang Tanggal...</option>
                     </select>
                     <div class="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none text-slate-400">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
@@ -169,12 +183,12 @@
                 </div>
 
                 <!-- Input Kustom Rentang Tanggal -->
-                <div id="customDateRangeBox" class="hidden flex items-center gap-1.5 bg-white border border-slate-300 rounded-xl px-2.5 py-1.5 shadow-xs">
-                    <input type="date" id="tglMulai" onchange="filterTabelLog()" class="text-xs font-semibold text-slate-700 outline-none border-none bg-transparent cursor-pointer" title="Tanggal Mulai">
+                <div id="customDateRangeBox" class="<?= $curRentang === 'custom' ? '' : 'hidden' ?> flex items-center gap-1.5 bg-white border border-slate-300 rounded-xl px-2.5 py-1.5 shadow-xs">
+                    <input type="date" id="tglMulai" name="tgl_mulai" value="<?= esc($curTglMulai) ?>" onchange="submitFilterLog()" class="text-xs font-semibold text-slate-700 outline-none border-none bg-transparent cursor-pointer" title="Tanggal Mulai">
                     <span class="text-xs text-slate-400 font-bold">&ndash;</span>
-                    <input type="date" id="tglSelesai" onchange="filterTabelLog()" class="text-xs font-semibold text-slate-700 outline-none border-none bg-transparent cursor-pointer" title="Tanggal Selesai">
+                    <input type="date" id="tglSelesai" name="tgl_selesai" value="<?= esc($curTglSelesai) ?>" onchange="submitFilterLog()" class="text-xs font-semibold text-slate-700 outline-none border-none bg-transparent cursor-pointer" title="Tanggal Selesai">
                 </div>
-            </div>
+            </form>
         </div>
 
         <!-- Summary Stats Cards (Format Mirip Pengajuan) -->
@@ -202,15 +216,47 @@
         </div>
 
         <!-- Table Card: Riwayat Log Aktivitas Komprehensif -->
+        <?php
+            $totalFilteredLog = (int) ($total_filtered ?? count($daftar_log ?? []));
+            $curPageLog       = max(1, (int) ($current_page ?? 1));
+            $perPageLog       = max(1, (int) ($per_page ?? 15));
+            $totalPagesLog    = max(1, (int) ($total_pages ?? 1));
+            $startRowLog      = $totalFilteredLog > 0 ? (($curPageLog - 1) * $perPageLog) + 1 : 0;
+            $endRowLog        = $totalFilteredLog > 0 ? min($curPageLog * $perPageLog, $totalFilteredLog) : 0;
+
+            $buildPublicLogUrl = static function (int $targetPage) use ($curSearch, $curRentang, $curTglMulai, $curTglSelesai): string {
+                $params = array_filter([
+                    'q'           => $curSearch,
+                    'rentang'     => ($curRentang !== 'semua') ? $curRentang : '',
+                    'tgl_mulai'   => ($curRentang === 'custom') ? $curTglMulai : '',
+                    'tgl_selesai' => ($curRentang === 'custom') ? $curTglSelesai : '',
+                ], static fn($v): bool => $v !== '');
+                if ($targetPage > 1) {
+                    $params['page'] = $targetPage;
+                }
+                $qs = http_build_query($params);
+                return base_url('log') . ($qs !== '' ? '?' . $qs : '');
+            };
+        ?>
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div class="relative w-full sm:w-80">
-                    <input type="text" id="searchInput" placeholder="Cari nama pengguna, modul, aktivitas, IP..." 
-                           class="w-full pl-9 pr-3 py-2 text-xs font-medium border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-100 focus:border-purple-500 transition">
-                    <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                <div class="flex items-center gap-2 w-full sm:w-auto">
+                    <div class="relative flex-1 sm:w-80">
+                        <input type="text" id="searchInput" value="<?= esc($curSearch) ?>" placeholder="Cari nama pengguna, modul, aktivitas, IP..."
+                               class="w-full pl-9 pr-3 py-2 text-xs font-medium border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-100 focus:border-purple-500 transition">
+                        <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                    </div>
+                    <button type="button" onclick="submitFilterLog()" class="px-3.5 py-2 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-xl transition cursor-pointer shrink-0">
+                        Cari
+                    </button>
+                    <?php if ($curSearch !== '' || $curRentang !== 'semua'): ?>
+                        <a href="<?= base_url('log') ?>" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold rounded-xl transition shrink-0" title="Reset Filter">
+                            ✕
+                        </a>
+                    <?php endif; ?>
                 </div>
-                <div class="text-xs text-slate-500 font-medium">
-                    Menampilkan <span id="countDisplay" class="font-bold text-slate-800"><?= count($daftar_log ?? []) ?></span> aktivitas
+                <div class="text-xs text-slate-500 font-medium tabular-nums">
+                    Total <span id="countDisplay" class="font-bold text-slate-800"><?= number_format($totalFilteredLog, 0, ',', '.') ?></span> aktivitas
                 </div>
             </div>
 
@@ -240,15 +286,21 @@
                             </tr>
                         <?php else: ?>
                             <?php 
-                                $no = 1;
+                                $no = max(1, $startRowLog);
                                 foreach ($daftar_log as $row): 
-                                    $stUpper = strtoupper($row['status'] ?? 'SUCCESS');
+                                    $stUpper = strtoupper((string) ($row['status'] ?? 'SUCCESS'));
                                     $stBadge = 'bg-emerald-50 text-emerald-700 border-emerald-200';
-                                    if ($stUpper === 'WARNING') $stBadge = 'bg-amber-50 text-amber-700 border-amber-200';
+                                    if ($stUpper === 'WARNING' || $stUpper === 'PENDING') $stBadge = 'bg-amber-50 text-amber-700 border-amber-200';
                                     elseif ($stUpper === 'DANGER' || $stUpper === 'ERROR') $stBadge = 'bg-rose-50 text-rose-700 border-rose-200';
                                     elseif ($stUpper === 'INFO') $stBadge = 'bg-blue-50 text-blue-700 border-blue-200';
+
+                                    $rawCreated = (string) ($row['created_at'] ?? '');
+                                    $rowTs      = $rawCreated !== '' ? strtotime($rawCreated) : false;
+                                    $tglAttr    = $rowTs ? date('Y-m-d', $rowTs) : '';
+                                    $tglText    = $rowTs ? date('d M Y', $rowTs) : '-';
+                                    $jamText    = $rowTs ? (date('H:i:s', $rowTs) . ' WIB') : '-';
                             ?>
-                                <tr class="hover:bg-slate-50 transition" data-tanggal="<?= date('Y-m-d', strtotime($row['created_at'])) ?>">
+                                <tr class="hover:bg-slate-50 transition" data-tanggal="<?= esc($tglAttr) ?>">
                                     <!-- No -->
                                     <td class="py-3 px-4 text-center text-slate-400 font-medium">
                                         <?= $no++ ?>
@@ -257,21 +309,21 @@
                                     <!-- Waktu -->
                                     <td class="py-3 px-4 whitespace-nowrap">
                                         <div class="font-mono-code font-bold text-slate-800 text-[11px]">
-                                            <?= date('d M Y', strtotime($row['created_at'])) ?>
+                                            <?= esc($tglText) ?>
                                         </div>
                                         <div class="font-mono-code text-[10px] text-slate-400">
-                                            <?= date('H:i:s', strtotime($row['created_at'])) ?> WIB
+                                            <?= esc($jamText) ?>
                                         </div>
                                     </td>
 
                                     <!-- Pengguna & IP -->
                                     <td class="py-3 px-4 whitespace-nowrap">
-                                        <div class="font-bold text-slate-900 text-xs"><?= esc($row['nama_user'] ?? 'System') ?></div>
+                                        <div class="font-bold text-slate-900 text-xs"><?= esc((string) ($row['nama_user'] ?? 'System')) ?></div>
                                         <div class="text-[10px] text-slate-400 font-mono-code flex items-center gap-1.5 mt-0.5">
-                                            <span><?= esc($row['role'] ?? '-') ?></span>
+                                            <span><?= esc((string) ($row['role'] ?? '-')) ?></span>
                                             <?php if (!empty($row['ip_address'])): ?>
                                                 <span class="text-slate-300">&bull;</span>
-                                                <span><?= esc($row['ip_address']) ?></span>
+                                                <span><?= esc((string) $row['ip_address']) ?></span>
                                             <?php endif; ?>
                                         </div>
                                     </td>
@@ -279,14 +331,14 @@
                                     <!-- Modul -->
                                     <td class="py-3 px-4 whitespace-nowrap">
                                         <span class="inline-block px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                                            <?= esc($row['modul'] ?? 'SISTEM') ?>
+                                            <?= esc((string) ($row['modul'] ?? 'SISTEM')) ?>
                                         </span>
                                     </td>
 
                                     <!-- Aktivitas -->
-                                    <td class="py-3 px-4 text-slate-700 max-w-[360px]" title="<?= esc($row['aktivitas']) ?>">
+                                    <td class="py-3 px-4 text-slate-700 max-w-[360px]" title="<?= esc((string) ($row['aktivitas'] ?? '')) ?>">
                                         <div class="font-medium text-xs leading-relaxed">
-                                            <?= esc($row['aktivitas']) ?>
+                                            <?= esc((string) ($row['aktivitas'] ?? '-')) ?>
                                         </div>
                                     </td>
 
@@ -299,9 +351,9 @@
 
                                     <!-- Aksi: Detail -->
                                     <td class="py-3 px-4 text-center whitespace-nowrap">
-                                        <button type="button" 
-                                                onclick="bukaDetailLog(<?= (int)$row['id'] ?>)" 
-                                                class="px-2.5 py-1 bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200 text-xs font-bold rounded-lg transition" title="Lihat Detail Payload">
+                                        <button type="button"
+                                                onclick="bukaDetailLog(<?= (int) ($row['id'] ?? 0) ?>)"
+                                                class="px-2.5 py-1 bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200 text-xs font-bold rounded-lg transition cursor-pointer" title="Lihat Detail Payload">
                                             Detail
                                         </button>
                                     </td>
@@ -311,6 +363,41 @@
                     </tbody>
                 </table>
             </div>
+
+            <?php if ($totalFilteredLog > 0): ?>
+            <div class="px-4 sm:px-5 py-3.5 border-t border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+                <div class="tabular-nums text-center sm:text-left">
+                    Menampilkan <span class="font-bold text-slate-800"><?= number_format($startRowLog, 0, ',', '.') ?></span> &minus; <span class="font-bold text-slate-800"><?= number_format($endRowLog, 0, ',', '.') ?></span> dari <span class="font-bold text-slate-800"><?= number_format($totalFilteredLog, 0, ',', '.') ?></span> aktivitas
+                </div>
+                <?php if ($totalPagesLog > 1): ?>
+                <div class="inline-flex items-center gap-1 flex-wrap justify-center sm:justify-end">
+                    <?php if ($curPageLog > 1): ?>
+                        <a href="<?= esc($buildPublicLogUrl($curPageLog - 1)) ?>" class="px-2.5 py-1 text-xs rounded-md border border-slate-200 font-semibold transition bg-white hover:bg-slate-50 text-slate-700">Sebelumnya</a>
+                    <?php else: ?>
+                        <span class="px-2.5 py-1 text-xs rounded-md border border-slate-200 font-semibold opacity-40 cursor-not-allowed bg-slate-100 text-slate-400">Sebelumnya</span>
+                    <?php endif; ?>
+
+                    <?php for ($i = 1; $i <= $totalPagesLog; $i++): ?>
+                        <?php if ($i === 1 || $i === $totalPagesLog || ($i >= $curPageLog - 1 && $i <= $curPageLog + 1)): ?>
+                            <?php if ($i === $curPageLog): ?>
+                                <span class="min-w-[28px] h-7 px-1.5 inline-flex items-center justify-center text-xs rounded-md font-bold bg-purple-600 text-white"><?= $i ?></span>
+                            <?php else: ?>
+                                <a href="<?= esc($buildPublicLogUrl($i)) ?>" class="min-w-[28px] h-7 px-1.5 inline-flex items-center justify-center text-xs rounded-md font-bold transition bg-white border border-slate-200 hover:bg-slate-50 text-slate-700"><?= $i ?></a>
+                            <?php endif; ?>
+                        <?php elseif ($i === $curPageLog - 2 || $i === $curPageLog + 2): ?>
+                            <span class="px-1 text-slate-400 font-bold">...</span>
+                        <?php endif; ?>
+                    <?php endfor; ?>
+
+                    <?php if ($curPageLog < $totalPagesLog): ?>
+                        <a href="<?= esc($buildPublicLogUrl($curPageLog + 1)) ?>" class="px-2.5 py-1 text-xs rounded-md border border-slate-200 font-semibold transition bg-white hover:bg-slate-50 text-slate-700">Selanjutnya</a>
+                    <?php else: ?>
+                        <span class="px-2.5 py-1 text-xs rounded-md border border-slate-200 font-semibold opacity-40 cursor-not-allowed bg-slate-100 text-slate-400">Selanjutnya</span>
+                    <?php endif; ?>
+                </div>
+                <?php endif; ?>
+            </div>
+            <?php endif; ?>
         </div>
 
     </main>
@@ -323,144 +410,107 @@
     </footer>
 
     <script>
-        // Filter Terpadu: Rentang Waktu & Pencarian Kata Kunci
-        function filterTabelLog() {
+        const PUBLIC_LOG_DETAIL_URL = <?= json_encode(base_url('log/detail')) ?>;
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function submitFilterLog() {
+            const form = document.getElementById('formFilterLog');
+            const searchInput = document.getElementById('searchInput');
+            const hiddenQ = document.getElementById('hiddenFilterQ');
+            if (hiddenQ && searchInput) {
+                hiddenQ.value = searchInput.value.trim();
+            }
+            if (form) form.submit();
+        }
+
+        function handleRentangChange() {
             const rentang = document.getElementById('filterRentangWaktu')?.value || 'semua';
             const customBox = document.getElementById('customDateRangeBox');
-            
             if (rentang === 'custom') {
                 customBox?.classList.remove('hidden');
-            } else {
-                customBox?.classList.add('hidden');
-            }
-
-            const now = new Date();
-            const padZero = (n) => String(n).padStart(2, '0');
-            const todayStr = `${now.getFullYear()}-${padZero(now.getMonth() + 1)}-${padZero(now.getDate())}`;
-
-            let startDate = null;
-            let endDate = null;
-
-            if (rentang === 'hari_ini') {
-                startDate = todayStr;
-                endDate = todayStr;
-            } else if (rentang === '7_hari') {
-                const d = new Date();
-                d.setDate(d.getDate() - 7);
-                startDate = `${d.getFullYear()}-${padZero(d.getMonth() + 1)}-${padZero(d.getDate())}`;
-                endDate = todayStr;
-            } else if (rentang === '30_hari') {
-                const d = new Date();
-                d.setDate(d.getDate() - 30);
-                startDate = `${d.getFullYear()}-${padZero(d.getMonth() + 1)}-${padZero(d.getDate())}`;
-                endDate = todayStr;
-            } else if (rentang === 'bulan_ini') {
-                const y = now.getFullYear();
-                const m = padZero(now.getMonth() + 1);
-                startDate = `${y}-${m}-01`;
-                const lastDay = new Date(y, now.getMonth() + 1, 0).getDate();
-                endDate = `${y}-${m}-${padZero(lastDay)}`;
-            } else if (rentang === 'bulan_lalu') {
-                const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-                const y = prev.getFullYear();
-                const m = padZero(prev.getMonth() + 1);
-                startDate = `${y}-${m}-01`;
-                const lastDay = new Date(y, prev.getMonth() + 1, 0).getDate();
-                endDate = `${y}-${m}-${padZero(lastDay)}`;
-            } else if (rentang === 'tahun_ini') {
-                const y = now.getFullYear();
-                startDate = `${y}-01-01`;
-                endDate = `${y}-12-31`;
-            } else if (rentang === 'custom') {
                 const tglM = document.getElementById('tglMulai')?.value;
                 const tglS = document.getElementById('tglSelesai')?.value;
-                if (tglM) startDate = tglM;
-                if (tglS) endDate = tglS;
-            }
-
-            const searchInput = document.getElementById('searchInput');
-            const term = (searchInput?.value || '').toLowerCase().trim();
-            const rows = document.querySelectorAll('#tabelLog tbody tr[data-tanggal]');
-            let visibleCount = 0;
-
-            rows.forEach(row => {
-                const rowDate = row.getAttribute('data-tanggal');
-                const rowText = row.innerText.toLowerCase();
-
-                let matchDate = true;
-                if (startDate && rowDate < startDate) matchDate = false;
-                if (endDate && rowDate > endDate) matchDate = false;
-
-                let matchSearch = true;
-                if (term && !rowText.includes(term)) matchSearch = false;
-
-                if (matchDate && matchSearch) {
-                    row.style.display = '';
-                    visibleCount++;
-                } else {
-                    row.style.display = 'none';
-                }
-            });
-
-            const countDisplay = document.getElementById('countDisplay');
-            if (countDisplay) {
-                countDisplay.innerText = visibleCount;
+                if (tglM || tglS) submitFilterLog();
+            } else {
+                customBox?.classList.add('hidden');
+                submitFilterLog();
             }
         }
 
         const searchInput = document.getElementById('searchInput');
         if (searchInput) {
-            searchInput.addEventListener('keyup', filterTabelLog);
+            searchInput.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    submitFilterLog();
+                }
+            });
         }
 
         // Buka Detail Modal Log
         function bukaDetailLog(id) {
+            if (!id) return;
             Swal.fire({
                 title: 'Memuat Detail Log...',
                 allowOutsideClick: false,
                 didOpen: () => Swal.showLoading()
             });
 
-            fetch('<?= base_url('log/detail') ?>/' + id, {
+            fetch(PUBLIC_LOG_DETAIL_URL + '/' + encodeURIComponent(id), {
                 method: 'GET',
-                headers: { 'X-Requested-With': 'XMLHttpRequest' }
-            })
-            .then(res => res.json())
-            .then(res => {
-                if (!res.status || !res.data) {
-                    Swal.fire('Gagal', res.message || 'Detail log tidak ditemukan.', 'error');
-                    return;
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
                 }
-
+            })
+            .then(async res => {
+                const json = await res.json().catch(() => null);
+                if (!res.ok || !json || !json.status || !json.data) {
+                    throw new Error((json && json.message) || 'Detail log tidak ditemukan.');
+                }
+                return json;
+            })
+            .then(res => {
                 const d = res.data;
                 let payloadHtml = '<span class="text-slate-400 italic font-mono text-[11px]">Tidak ada payload tambahan.</span>';
                 if (d.detail) {
                     try {
                         const parsed = JSON.parse(d.detail);
-                        payloadHtml = `<pre class="bg-slate-900 text-slate-100 p-3 rounded-xl font-mono-code text-[11px] overflow-x-auto max-h-56">${JSON.stringify(parsed, null, 2)}</pre>`;
+                        payloadHtml = `<pre class="bg-slate-900 text-slate-100 p-3 rounded-xl font-mono-code text-[11px] overflow-x-auto max-h-56">${escapeHtml(JSON.stringify(parsed, null, 2))}</pre>`;
                     } catch (e) {
-                        payloadHtml = `<div class="bg-slate-50 p-3 rounded-xl border border-slate-200 font-mono-code text-[11px] text-slate-700 whitespace-pre-wrap">${d.detail}</div>`;
+                        payloadHtml = `<div class="bg-slate-50 p-3 rounded-xl border border-slate-200 font-mono-code text-[11px] text-slate-700 whitespace-pre-wrap">${escapeHtml(d.detail)}</div>`;
                     }
                 }
 
+                const uaFull = d.user_agent ? String(d.user_agent) : '';
+                const uaShort = uaFull ? (uaFull.length > 35 ? uaFull.substring(0, 35) + '...' : uaFull) : '-';
+
                 Swal.fire({
                     title: `<div class="text-base font-bold text-slate-900 flex items-center justify-center gap-2">
-                                <span>📜 Detail Audit Log #${d.id}</span>
+                                <span>📜 Detail Audit Log #${escapeHtml(d.id)}</span>
                             </div>`,
                     html: `
                         <div class="text-left space-y-3 text-xs">
                             <div class="grid grid-cols-2 gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                                <div><span class="text-slate-400 font-medium block text-[10px]">WAKTU:</span><strong class="text-slate-800">${d.created_at}</strong></div>
-                                <div><span class="text-slate-400 font-medium block text-[10px]">PENGGUNA:</span><strong class="text-slate-800">${d.nama_user || 'System'}</strong> (${d.role || '-'})</div>
-                                <div><span class="text-slate-400 font-medium block text-[10px]">MODUL:</span><strong class="text-purple-700">${d.modul || '-'}</strong></div>
-                                <div><span class="text-slate-400 font-medium block text-[10px]">STATUS:</span><strong class="text-slate-800">${d.status || '-'}</strong></div>
-                                <div><span class="text-slate-400 font-medium block text-[10px]">IP ADDRESS:</span><span class="font-mono text-slate-700">${d.ip_address || '-'}</span></div>
-                                <div><span class="text-slate-400 font-medium block text-[10px]">PERANGKAT:</span><span class="text-slate-600 truncate block" title="${d.user_agent || '-'}">${d.user_agent ? d.user_agent.substring(0, 30) + '...' : '-'}</span></div>
+                                <div><span class="text-slate-400 font-medium block text-[10px]">WAKTU:</span><strong class="text-slate-800">${escapeHtml(d.created_at || '-')}</strong></div>
+                                <div><span class="text-slate-400 font-medium block text-[10px]">PENGGUNA:</span><strong class="text-slate-800">${escapeHtml(d.nama_user || 'System')}</strong> (${escapeHtml(d.role || '-')})</div>
+                                <div><span class="text-slate-400 font-medium block text-[10px]">MODUL:</span><strong class="text-purple-700">${escapeHtml(d.modul || '-')}</strong></div>
+                                <div><span class="text-slate-400 font-medium block text-[10px]">STATUS:</span><strong class="text-slate-800">${escapeHtml(d.status || '-')}</strong></div>
+                                <div><span class="text-slate-400 font-medium block text-[10px]">IP ADDRESS:</span><span class="font-mono text-slate-700">${escapeHtml(d.ip_address || '-')}</span></div>
+                                <div><span class="text-slate-400 font-medium block text-[10px]">PERANGKAT:</span><span class="text-slate-600 truncate block" title="${escapeHtml(uaFull || '-')}">${escapeHtml(uaShort)}</span></div>
                             </div>
                             <div>
                                 <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Aktivitas:</span>
                                 <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 text-slate-800 font-semibold leading-relaxed">
-                                    ${d.aktivitas}
+                                    ${escapeHtml(d.aktivitas || '-')}
                                 </div>
                             </div>
                             <div>
@@ -475,7 +525,7 @@
                 });
             })
             .catch(err => {
-                Swal.fire('Error', 'Gagal memuat detail log dari server.', 'error');
+                Swal.fire('Error', err.message || 'Gagal memuat detail log dari server.', 'error');
             });
         }
 

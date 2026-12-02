@@ -1063,45 +1063,26 @@ class Superadmin extends BaseController
             return $redirect;
         }
 
-        $logModel = new LogAktivitasModel();
+        $logModel     = new LogAktivitasModel();
+        $search       = trim((string) ($this->request->getGet('q') ?? ''));
+        $filterModul  = trim((string) ($this->request->getGet('modul') ?? ''));
+        $filterStatus = trim((string) ($this->request->getGet('status') ?? ''));
+        $page         = max(1, (int) ($this->request->getGet('page') ?? 1));
+        $perPage      = 10;
 
-        $search       = trim($this->request->getGet('q') ?? '');
-        $filterModul  = trim($this->request->getGet('modul') ?? '');
-        $filterStatus = trim($this->request->getGet('status') ?? '');
+        $result = $logModel->getPaginatedLogs([
+            'q'      => $search,
+            'modul'  => $filterModul,
+            'status' => $filterStatus,
+        ], $page, $perPage);
 
-        $builder = $logModel->builder();
-
-        if (!empty($search)) {
-            $builder->groupStart()
-                ->like('aktivitas', $search)
-                ->orLike('nama_user', $search)
-                ->orLike('ip_address', $search)
-                ->orLike('detail', $search)
-            ->groupEnd();
+        $pengaturanSistem = [];
+        try {
+            $db               = \Config\Database::connect();
+            $pengaturanSistem = $db->table('pengaturan_sistem')->where('id', 1)->get()->getRowArray() ?? [];
+        } catch (\Throwable $e) {
+            log_message('warning', 'Pengaturan sistem gagal dimuat di halaman log: ' . $e->getMessage());
         }
-
-        if (!empty($filterModul)) {
-            $builder->where('modul', $filterModul);
-        }
-
-        if (!empty($filterStatus)) {
-            $builder->where('status', $filterStatus);
-        }
-
-        $logs = $builder->orderBy('created_at', 'DESC')->get()->getResultArray();
-
-        // Data statistik audit (gunakan reset builder agar WHERE tidak menumpuk)
-        $totalLogs   = $logModel->countAllResults(true);
-        $todayLogs   = $logModel->where('DATE(created_at)', date('Y-m-d'))->countAllResults(true);
-        $warningLogs = $logModel->whereIn('status', ['WARNING', 'DANGER', 'ERROR'])->countAllResults(true);
-        $successLogs = $logModel->where('status', 'SUCCESS')->countAllResults(true);
-
-        // Ambil list unik modul untuk filter dropdown
-        $modulList = $logModel->select('modul')->distinct()->orderBy('modul', 'ASC')->findAll();
-        $daftarModul = array_values(array_filter(array_column($modulList, 'modul')));
-
-        $db = \Config\Database::connect();
-        $pengaturanSistem = $db->table('pengaturan_sistem')->where('id', 1)->get()->getRowArray() ?? [];
 
         $data = [
             'title'             => 'Log Aktivitas & Audit Trail Sistem | ' . ($pengaturanSistem['nama_aplikasi'] ?? 'OTW Kredit'),
@@ -1109,12 +1090,16 @@ class Superadmin extends BaseController
             'jabatan'           => session()->get('jabatan') ?? 'Superadmin',
             'active_menu'       => 'log',
             'pengaturan_sistem' => $pengaturanSistem,
-            'logs'              => $logs,
-            'total_logs'        => $totalLogs,
-            'today_logs'        => $todayLogs,
-            'warning_logs'      => $warningLogs,
-            'success_logs'      => $successLogs,
-            'daftar_modul'      => $daftarModul,
+            'logs'              => $result['logs'],
+            'total_filtered'    => $result['total_filtered'],
+            'current_page'      => $result['page'],
+            'per_page'          => $result['per_page'],
+            'total_pages'       => $result['total_pages'],
+            'total_logs'        => $result['stats']['total'],
+            'today_logs'        => $result['stats']['today'],
+            'warning_logs'      => $result['stats']['warning'],
+            'success_logs'      => $result['stats']['success'],
+            'daftar_modul'      => $result['daftar_modul'],
             'filter_q'          => $search,
             'filter_modul'      => $filterModul,
             'filter_status'     => $filterStatus,
@@ -1133,78 +1118,11 @@ class Superadmin extends BaseController
         }
 
         $logModel = new LogAktivitasModel();
-
-        $search       = trim($this->request->getGet('q') ?? '');
-        $filterModul  = trim($this->request->getGet('modul') ?? '');
-        $filterStatus = trim($this->request->getGet('status') ?? '');
-
-        $builder = $logModel->builder();
-
-        if (!empty($search)) {
-            $builder->groupStart()
-                ->like('aktivitas', $search)
-                ->orLike('nama_user', $search)
-                ->orLike('ip_address', $search)
-                ->orLike('detail', $search)
-            ->groupEnd();
-        }
-
-        if (!empty($filterModul)) {
-            $builder->where('modul', $filterModul);
-        }
-
-        if (!empty($filterStatus)) {
-            $builder->where('status', $filterStatus);
-        }
-
-        $logs = $builder->orderBy('created_at', 'DESC')->get()->getResultArray();
-
-        $filename = 'Log_Aktivitas_Sistem_' . date('Ymd_His') . '.csv';
-
-        // Set response headers untuk direct download CSV
-        header('Content-Type: text/csv; charset=utf-8');
-        header('Content-Disposition: attachment; filename="' . $filename . '"');
-        header('Pragma: no-cache');
-        header('Expires: 0');
-
-        $output = fopen('php://output', 'w');
-        // UTF-8 BOM agar aksen dan karakter terbuka rapi di Excel
-        fputs($output, "\xEF\xBB\xBF");
-
-        // Header kolom CSV
-        fputcsv($output, [
-            'No',
-            'ID Log',
-            'Waktu Kejadian (WIB)',
-            'Nama Pengguna',
-            'Hak Akses / Peran',
-            'Modul Sistem',
-            'Aktivitas / Kejadian',
-            'Status',
-            'Alamat IP',
-            'User Agent / Perangkat',
-            'Detail Payload JSON'
-        ], ';');
-
-        $no = 1;
-        foreach ($logs as $row) {
-            fputcsv($output, [
-                $no++,
-                '#' . $row['id'],
-                $row['created_at'],
-                $row['nama_user'],
-                $row['role'],
-                $row['modul'],
-                $row['aktivitas'],
-                $row['status'],
-                $row['ip_address'],
-                $row['user_agent'],
-                $row['detail']
-            ], ';');
-        }
-
-        fclose($output);
-        exit;
+        $logModel->streamCsvExport([
+            'q'      => trim((string) ($this->request->getGet('q') ?? '')),
+            'modul'  => trim((string) ($this->request->getGet('modul') ?? '')),
+            'status' => trim((string) ($this->request->getGet('status') ?? '')),
+        ]);
     }
 
     /**
@@ -1213,19 +1131,20 @@ class Superadmin extends BaseController
     public function detailLog($id)
     {
         if ($redirect = $this->checkSuperadminOrCeo()) {
-            return $this->response->setJSON(['status' => 'error', 'message' => 'Akses ditolak.']);
+            return $this->response->setStatusCode(403)->setJSON(['status' => 'error', 'message' => 'Akses ditolak.']);
         }
 
         $logModel = new LogAktivitasModel();
-        $log = $logModel->find($id);
+        $detail   = $logModel->getLogDetailWithRelated($id, 5);
 
-        if (!$log) {
+        if (!$detail) {
             return $this->response->setJSON(['status' => 'error', 'message' => 'Data log tidak ditemukan.']);
         }
 
         return $this->response->setJSON([
-            'status' => 'success',
-            'data'   => $log
+            'status'       => 'success',
+            'data'         => $detail['log'],
+            'related_logs' => $detail['related_logs'],
         ]);
     }
 

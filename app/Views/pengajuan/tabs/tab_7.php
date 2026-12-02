@@ -40,21 +40,21 @@ $renderFilePreview = function($filePath) use ($kredit_id) {
     }
 };
 ?>
-<div id="tab-7" class="tab-panel bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-xs">
+<div id="tab-7" class="tab-panel bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-6 lg:p-8 shadow-xs">
                 <!-- Section Header -->
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-5 border-b border-slate-100 mb-6 gap-4">
-                    <div class="flex items-center gap-3">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-4 sm:pb-5 border-b border-slate-100 mb-5 sm:mb-6 gap-3 sm:gap-4">
+                    <div class="flex items-center gap-3 min-w-0">
                         <div class="w-8 h-8 rounded-xl bg-blue-600 text-white font-extrabold flex items-center justify-center text-xs shadow-xs shrink-0">
                 <?= (!empty($view_folder) && $view_folder === 'badan_usaha') ? '6' : '7' ?>
             </div>
-                        <div>
+                        <div class="min-w-0">
                             <h3 class="text-xs sm:text-sm font-bold text-slate-800 tracking-wider uppercase">VERIFIKASI LATAR BELAKANG & LEGAL CHECK</h3>
                             <p class="text-[11px] text-slate-500">Pemeriksaan profil reputasi debitur pada kanal publik, peradilan, dan daftar hitam kepatuhan</p>
                         </div>
                     </div>
-                    <div class="flex items-center gap-2.5 self-start sm:self-auto">
-                        <button type="button" id="btnAiWebcheck" onclick="jalankanAiWebcheck()" class="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-md hover:shadow-lg cursor-pointer">
-                            <svg class="w-4 h-4 text-amber-300 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                    <div class="flex items-center gap-2.5 w-full sm:w-auto self-start sm:self-auto">
+                        <button type="button" id="btnAiWebcheck" onclick="jalankanAiWebcheck()" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-md hover:shadow-lg cursor-pointer">
+                            <svg class="w-4 h-4 text-amber-300 animate-pulse shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
                             <span>Cek Rekam Jejak Otomatis</span>
                         </button>
                     </div>
@@ -106,37 +106,37 @@ $renderFilePreview = function($filePath) use ($kredit_id) {
                     <!-- 2 Kartu Status: Individu/Pengurus vs Perusahaan/Usaha (Minimalis Modern) -->
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                         <!-- Kartu 1: Individu / Pengurus -->
-                        <div id="tab7_card_individu" class="p-3 bg-slate-50/60 rounded-xl border border-slate-200 space-y-1.5">
-                            <div class="flex items-center justify-between gap-2">
-                                <span class="text-xs font-bold text-slate-800 truncate">
+                        <div id="tab7_card_individu" class="p-3 bg-slate-50/60 rounded-xl border border-slate-200 space-y-1.5 min-w-0 overflow-hidden">
+                            <div class="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
+                                <span class="text-xs font-bold text-slate-800 truncate min-w-0 flex-1">
                                     <span class="text-slate-500 font-normal">Subjek: </span>
                                     <span id="tab7_nama_individu" class="text-blue-700 font-bold truncate">-</span>
                                 </span>
                                 <span id="tab7_badge_individu" class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 shrink-0">AMAN</span>
                             </div>
-                            <p id="tab7_status_individu" class="text-[11px] text-slate-600 leading-relaxed line-clamp-3"></p>
+                            <p id="tab7_status_individu" class="text-[11px] text-slate-600 leading-relaxed line-clamp-3 break-words"></p>
                             <div id="tab7_links_individu" class="pt-1 flex flex-wrap items-center gap-1.5"></div>
                         </div>
 
                         <!-- Kartu 2: Perusahaan / Tempat Usaha -->
-                        <div id="tab7_card_perusahaan" class="p-3 bg-slate-50/60 rounded-xl border border-slate-200 space-y-1.5">
-                            <div class="flex items-center justify-between gap-2">
-                                <span class="text-xs font-bold text-slate-800 truncate">
+                        <div id="tab7_card_perusahaan" class="p-3 bg-slate-50/60 rounded-xl border border-slate-200 space-y-1.5 min-w-0 overflow-hidden">
+                            <div class="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
+                                <span class="text-xs font-bold text-slate-800 truncate min-w-0 flex-1">
                                     <span class="text-slate-500 font-normal">Usaha: </span>
                                     <span id="tab7_nama_perusahaan" class="text-indigo-700 font-bold truncate">-</span>
                                 </span>
                                 <span id="tab7_badge_perusahaan" class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 shrink-0">AMAN</span>
                             </div>
-                            <p id="tab7_status_perusahaan" class="text-[11px] text-slate-600 leading-relaxed line-clamp-3"></p>
+                            <p id="tab7_status_perusahaan" class="text-[11px] text-slate-600 leading-relaxed line-clamp-3 break-words"></p>
                             <div id="tab7_links_perusahaan" class="pt-1 flex flex-wrap items-center gap-1.5"></div>
                         </div>
                     </div>
                 </div>
 
                 <!-- Area Bukti & Berita Media Online Compact (Tepat di Bawah Ringkasan AI, Sebelum 5 Form) -->
-                <div id="tab7_area_berita" class="hidden mb-6 p-4 sm:p-5 bg-slate-50/60 rounded-2xl border border-slate-200/90 space-y-3 shadow-2xs">
+                <div id="tab7_area_berita" class="hidden mb-6 p-3.5 sm:p-5 bg-slate-50/60 rounded-2xl border border-slate-200/90 space-y-3 shadow-2xs overflow-hidden">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-200/70">
-                        <div>
+                        <div class="min-w-0">
                             <h4 class="text-xs sm:text-sm font-bold text-slate-900">
                                 Referensi Berita Media Online &amp; Putusan MA
                             </h4>
@@ -148,7 +148,7 @@ $renderFilePreview = function($filePath) use ($kredit_id) {
                     </div>
 
                     <!-- Link Direktori Putusan MA & Pencarian Hukum -->
-                    <div id="tab7_bottom_ma_links" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+                    <div id="tab7_bottom_ma_links" class="grid grid-cols-1 lg:grid-cols-2 gap-2.5"></div>
 
                     <!-- Daftar Artikel Berita Compact (Grid 2 Kolom, Maks 4 Awal) -->
                     <div id="tab7_list_berita" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1"></div>
@@ -156,12 +156,12 @@ $renderFilePreview = function($filePath) use ($kredit_id) {
                 </div>
 
                 <!-- Subheader Pemisah Form Pengusulan (5 Aspek) -->
-                <div class="flex items-center justify-between pb-2.5 mb-4 border-b border-slate-100">
-                    <div>
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 mb-4 border-b border-slate-100">
+                    <div class="min-w-0">
                         <h4 class="text-xs font-extrabold text-slate-800 uppercase tracking-wider">Formulir Verifikasi &amp; Dokumentasi (5 Aspek)</h4>
                         <p class="text-[11px] text-slate-500 mt-0.5">Lengkapi narasi pemeriksaan dan unggah dokumen bukti pendukung pada 5 aspek di bawah</p>
                     </div>
-                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200 shrink-0">Wajib Diisi Pengusul</span>
+                    <span class="self-start sm:self-auto px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200 shrink-0">Wajib Diisi Pengusul</span>
                 </div>
 
                 <div class="space-y-4">
@@ -217,7 +217,7 @@ $renderFilePreview = function($filePath) use ($kredit_id) {
                                 </label>
                                 <input type="hidden" name="sipp_file" id="sipp_file" value="<?= esc($webcheck['sipp_file'] ?? '') ?>">
                             </div>
-                            <div id="preview_sipp_file" class="text-xs text-slate-500">
+                            <div id="preview_sipp_file" class="text-xs text-slate-500 min-w-0 max-w-full">
                                 <?= $renderFilePreview($webcheck['sipp_file'] ?? '') ?>
                             </div>
                         </div>
@@ -265,7 +265,7 @@ $renderFilePreview = function($filePath) use ($kredit_id) {
                                 </label>
                                 <input type="hidden" name="internet_file" id="internet_file" value="<?= esc($webcheck['internet_file'] ?? '') ?>">
                             </div>
-                            <div id="preview_internet_file" class="text-xs text-slate-500">
+                            <div id="preview_internet_file" class="text-xs text-slate-500 min-w-0 max-w-full">
                                 <?= $renderFilePreview($webcheck['internet_file'] ?? '') ?>
                             </div>
                         </div>
@@ -313,7 +313,7 @@ $renderFilePreview = function($filePath) use ($kredit_id) {
                                 </label>
                                 <input type="hidden" name="watchlist_file" id="watchlist_file" value="<?= esc($webcheck['watchlist_file'] ?? '') ?>">
                             </div>
-                            <div id="preview_watchlist_file" class="text-xs text-slate-500">
+                            <div id="preview_watchlist_file" class="text-xs text-slate-500 min-w-0 max-w-full">
                                 <?= $renderFilePreview($webcheck['watchlist_file'] ?? '') ?>
                             </div>
                         </div>
@@ -361,7 +361,7 @@ $renderFilePreview = function($filePath) use ($kredit_id) {
                                 </label>
                                 <input type="hidden" name="lelang_file" id="lelang_file" value="<?= esc($webcheck['lelang_file'] ?? '') ?>">
                             </div>
-                            <div id="preview_lelang_file" class="text-xs text-slate-500">
+                            <div id="preview_lelang_file" class="text-xs text-slate-500 min-w-0 max-w-full">
                                 <?= $renderFilePreview($webcheck['lelang_file'] ?? '') ?>
                             </div>
                         </div>
@@ -407,7 +407,7 @@ $renderFilePreview = function($filePath) use ($kredit_id) {
                                 </label>
                                 <input type="hidden" name="negatif_file" id="negatif_file" value="<?= esc($webcheck['negatif_file'] ?? '') ?>">
                             </div>
-                            <div id="preview_negatif_file" class="text-xs text-slate-500">
+                            <div id="preview_negatif_file" class="text-xs text-slate-500 min-w-0 max-w-full">
                                 <?= $renderFilePreview($webcheck['negatif_file'] ?? '') ?>
                             </div>
                         </div>

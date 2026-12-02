@@ -6572,7 +6572,7 @@ function triggerAutoSave(delay = 1500) {
     if (isFinalSubmitting) return;
     const ind = document.getElementById('saveStatusIndicator');
     if (ind && !isAutoSaving) {
-        ind.innerHTML = '<span class="w-2 h-2 rounded-full bg-slate-300"></span> Menyimpan perubahan...';
+        ind.innerHTML = '<span class="w-2 h-2 rounded-full bg-slate-300"></span> Menyimpan...';
     }
     clearTimeout(autoSaveTimer);
     autoSaveTimer = setTimeout(async () => {
@@ -6777,7 +6777,7 @@ async function simpanForm(isComplete = false, showNotification = true, isManualD
 
     // Update save indicator
     const ind = document.getElementById('saveStatusIndicator');
-    if (ind) ind.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span> ' + (isComplete ? 'Mengirim pengajuan...' : 'Menyimpan data...');
+    if (ind) ind.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span> ' + (isComplete ? 'Mengirim pengajuan...' : 'Menyimpan...');
 
     const runSaveTask = async () => {
         // Pastikan seluruh data dinamis Tab 9 tersinkron ke hidden input setelah request sebelumnya selesai
@@ -6854,7 +6854,7 @@ async function simpanForm(isComplete = false, showNotification = true, isManualD
                         window.pollLiveStatusSlik(true, { suppressToast: true, afterSave: true });
                     }
                 }
-                if (ind) ind.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span> ' + (isComplete ? 'Pengajuan terkirim' : 'Otomatis tersimpan');
+                if (ind) ind.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span> ' + (isComplete ? 'Pengajuan terkirim' : 'Tersimpan');
 
                 if (showNotification) {
                     showToast(data.message || (isComplete ? 'Pengajuan berhasil diajukan ke Reviewer!' : 'Draft berhasil disimpan'), 'success');
@@ -8272,13 +8272,13 @@ function terapkanStateWebcheckKeUi(updateTextareas = false) {
         const safeId = escapeHtml(lk._linkId || '');
 
         const pillBtn = `
-            <span class="inline-flex items-stretch rounded-lg border border-blue-200 bg-blue-50 overflow-hidden shadow-2xs">
-                <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold text-blue-700 hover:bg-blue-100 transition">
-                    <span>⚖️ Cek Putusan MA (${safeSubjek}) ↗</span>
+            <span class="inline-flex items-stretch max-w-full rounded-lg border border-blue-200 bg-blue-50 overflow-hidden shadow-2xs">
+                <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold text-blue-700 hover:bg-blue-100 transition min-w-0">
+                    <span class="truncate">⚖️ Cek Putusan MA (${safeSubjek}) ↗</span>
                 </a>
-                <button type="button" onclick="hapusLinkWebcheck('${safeId}')" title="Hapus & kecualikan tautan ${safeSubjek}" aria-label="Hapus tautan ${safeSubjek}" class="px-1.5 text-[11px] font-extrabold text-slate-400 hover:text-rose-600 hover:bg-rose-50 border-l border-blue-200 transition cursor-pointer">×</button>
+                <button type="button" onclick="hapusLinkWebcheck('${safeId}')" title="Hapus & kecualikan tautan ${safeSubjek}" aria-label="Hapus tautan ${safeSubjek}" class="px-1.5 text-[11px] font-extrabold text-slate-400 hover:text-rose-600 hover:bg-rose-50 border-l border-blue-200 transition cursor-pointer shrink-0">×</button>
             </span>
-            <a href="${safeNewsUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition">
+            <a href="${safeNewsUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition whitespace-nowrap">
                 <span>📰 Cek Berita Hukum ↗</span>
             </a>
         `;
@@ -8289,32 +8289,34 @@ function terapkanStateWebcheckKeUi(updateTextareas = false) {
         }
 
         maPillsHtml += `
-            <div class="inline-flex items-stretch rounded-lg bg-blue-50 border border-blue-200 shadow-2xs overflow-hidden">
-                <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-blue-800 hover:bg-blue-100 transition">
-                    <span>${icon} ⚖️ ${safeLabel}</span>
+            <div class="inline-flex items-stretch max-w-full rounded-lg bg-blue-50 border border-blue-200 shadow-2xs overflow-hidden">
+                <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-blue-800 hover:bg-blue-100 transition min-w-0">
+                    <span class="truncate">${icon} ⚖️ ${safeLabel}</span>
                     <svg class="w-3 h-3 text-blue-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
                 </a>
-                <button type="button" onclick="hapusLinkWebcheck('${safeId}')" title="Hapus tautan ${safeSubjek} & sesuaikan narasi" aria-label="Hapus tautan ${safeSubjek}" class="inline-flex items-center justify-center px-2.5 text-xs font-extrabold text-slate-400 hover:text-rose-600 hover:bg-rose-50 border-l border-blue-200/90 transition cursor-pointer">×</button>
+                <button type="button" onclick="hapusLinkWebcheck('${safeId}')" title="Hapus tautan ${safeSubjek} & sesuaikan narasi" aria-label="Hapus tautan ${safeSubjek}" class="inline-flex items-center justify-center px-2.5 text-xs font-extrabold text-slate-400 hover:text-rose-600 hover:bg-rose-50 border-l border-blue-200/90 transition cursor-pointer shrink-0">×</button>
             </div>
         `;
 
         bottomMaCardsHtml += `
-            <div class="p-3 bg-white rounded-xl border border-blue-200 flex items-center justify-between gap-2 shadow-2xs">
-                <div class="min-w-0 flex-1">
-                    <div class="text-[10px] font-extrabold uppercase tracking-wider ${isPrs ? 'text-indigo-600' : 'text-blue-600'}">
-                        ${icon} ${isPrs ? 'Pelacakan Perusahaan / Usaha' : 'Pelacakan Individu / Pengurus'}
+            <div class="p-3 bg-white rounded-xl border border-blue-200 flex flex-col gap-2.5 shadow-2xs min-w-0 overflow-hidden">
+                <div class="flex items-start justify-between gap-2 min-w-0">
+                    <div class="min-w-0 flex-1 overflow-hidden">
+                        <div class="text-[10px] font-extrabold uppercase tracking-wider leading-tight break-words ${isPrs ? 'text-indigo-600' : 'text-blue-600'}">
+                            ${icon} ${isPrs ? 'Pelacakan Perusahaan / Usaha' : 'Pelacakan Individu / Pengurus'}
+                        </div>
+                        <div class="text-xs font-bold text-slate-800 truncate mt-0.5" title="${safeSubjek}">${safeSubjek}</div>
+                        <div class="text-[10px] text-slate-500 truncate" title="${safeSource}">${safeSource}</div>
                     </div>
-                    <div class="text-xs font-bold text-slate-800 truncate">${safeSubjek}</div>
-                    <div class="text-[10px] text-slate-500 truncate">${safeSource}</div>
+                    <button type="button" onclick="hapusLinkWebcheck('${safeId}')" title="Hapus tautan ${safeSubjek} & sesuaikan narasi" aria-label="Hapus tautan ${safeSubjek}" class="w-7 h-7 inline-flex items-center justify-center rounded-lg border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-600 text-xs font-extrabold transition cursor-pointer shrink-0">×</button>
                 </div>
-                <div class="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
-                    <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold rounded-lg transition shadow-2xs whitespace-nowrap">
+                <div class="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-slate-100">
+                    <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold rounded-lg transition shadow-2xs whitespace-nowrap">
                         ⚖️ Bukti MA ↗
                     </a>
-                    <a href="${safeNewsUrl}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold rounded-lg border border-slate-200 transition whitespace-nowrap">
+                    <a href="${safeNewsUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold rounded-lg border border-slate-200 transition whitespace-nowrap">
                         📰 Google News ↗
                     </a>
-                    <button type="button" onclick="hapusLinkWebcheck('${safeId}')" title="Hapus tautan ${safeSubjek} & sesuaikan narasi" aria-label="Hapus tautan ${safeSubjek}" class="w-7 h-7 inline-flex items-center justify-center rounded-lg border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-600 text-xs font-extrabold transition cursor-pointer">×</button>
                 </div>
             </div>
         `;
@@ -8355,7 +8357,7 @@ function terapkanStateWebcheckKeUi(updateTextareas = false) {
 
     if (bottomMaLinks) {
         bottomMaLinks.innerHTML = bottomMaCardsHtml || (removedLinks.length > 0
-            ? '<div class="sm:col-span-2 p-3 bg-white rounded-xl border border-dashed border-slate-300 text-[11px] text-slate-500 flex items-center justify-between gap-2"><span>Semua tautan pencarian dihapus oleh pengusul.</span><button type="button" onclick="pulihkanLinkWebcheck()" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold border border-amber-200 cursor-pointer shrink-0">↩ Pulihkan</button></div>'
+            ? '<div class="lg:col-span-2 p-3 bg-white rounded-xl border border-dashed border-slate-300 text-[11px] text-slate-500 flex flex-col sm:flex-row sm:items-center justify-between gap-2"><span>Semua tautan pencarian dihapus oleh pengusul.</span><button type="button" onclick="pulihkanLinkWebcheck()" class="self-start sm:self-auto px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold border border-amber-200 cursor-pointer shrink-0">↩ Pulihkan</button></div>'
             : '');
     }
 

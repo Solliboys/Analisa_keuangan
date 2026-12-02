@@ -28,48 +28,54 @@ class LogAktivitas extends BaseController
         }
 
         $logModel = new LogAktivitasModel();
-        $db       = \Config\Database::connect();
 
-        $pengaturanSistem = $db->table('pengaturan_sistem')->where('id', 1)->get()->getRowArray() ?? [
+        $search     = trim((string) ($this->request->getGet('q') ?? ''));
+        $rentang    = trim((string) ($this->request->getGet('rentang') ?? 'semua'));
+        $tglMulai   = trim((string) ($this->request->getGet('tgl_mulai') ?? ''));
+        $tglSelesai = trim((string) ($this->request->getGet('tgl_selesai') ?? ''));
+        $page       = max(1, (int) ($this->request->getGet('page') ?? 1));
+        $perPage    = 15;
+
+        $pengaturanSistem = [
             'nama_aplikasi' => 'OTW Credit Engine & CAM',
             'nama_lembaga'  => 'PT BPR / Lembaga Pembiayaan',
             'logo_aplikasi' => ''
         ];
-
-        // Ambil seluruh log aktivitas terbaru
-        $daftarLog = $logModel->orderBy('created_at', 'DESC')->findAll(500);
-
-        // Hitung metrik ringkasan
-        $todayStr = date('Y-m-d');
-        $totalLogs   = count($daftarLog);
-        $todayLogs   = 0;
-        $successLogs = 0;
-        $warningLogs = 0;
-
-        foreach ($daftarLog as $lg) {
-            $tgl = substr($lg['created_at'] ?? '', 0, 10);
-            if ($tgl === $todayStr) {
-                $todayLogs++;
+        try {
+            $db  = \Config\Database::connect();
+            $cfg = $db->table('pengaturan_sistem')->where('id', 1)->get()->getRowArray();
+            if (!empty($cfg)) {
+                $pengaturanSistem = $cfg;
             }
-
-            $st = strtoupper($lg['status'] ?? 'SUCCESS');
-            if ($st === 'SUCCESS' || $st === 'INFO') {
-                $successLogs++;
-            } else {
-                $warningLogs++;
-            }
+        } catch (\Throwable $e) {
+            log_message('warning', 'Pengaturan sistem gagal dimuat di LogAktivitas: ' . $e->getMessage());
         }
 
+        $result = $logModel->getPaginatedLogs([
+            'q'           => $search,
+            'rentang'     => $rentang,
+            'tgl_mulai'   => $tglMulai,
+            'tgl_selesai' => $tglSelesai,
+        ], $page, $perPage);
+
         $data = [
-            'title'             => 'Log Aktivitas Sistem & Audit Trail',
-            'nama_lengkap'      => session()->get('nama_lengkap') ?? 'Pengguna',
-            'jabatan'           => session()->get('jabatan') ?? 'Staff',
-            'daftar_log'        => $daftarLog,
-            'total_logs'        => $totalLogs,
-            'today_logs'        => $todayLogs,
-            'success_logs'      => $successLogs,
-            'warning_logs'      => $warningLogs,
-            'pengaturan_sistem' => $pengaturanSistem
+            'title'              => 'Log Aktivitas Sistem & Audit Trail',
+            'nama_lengkap'       => session()->get('nama_lengkap') ?? 'Pengguna',
+            'jabatan'            => session()->get('jabatan') ?? 'Staff',
+            'daftar_log'         => $result['logs'],
+            'total_filtered'     => $result['total_filtered'],
+            'current_page'       => $result['page'],
+            'per_page'           => $result['per_page'],
+            'total_pages'        => $result['total_pages'],
+            'total_logs'         => $result['stats']['total'],
+            'today_logs'         => $result['stats']['today'],
+            'success_logs'       => $result['stats']['success'],
+            'warning_logs'       => $result['stats']['warning'],
+            'filter_q'           => $search,
+            'filter_rentang'     => $rentang,
+            'filter_tgl_mulai'   => $tglMulai,
+            'filter_tgl_selesai' => $tglSelesai,
+            'pengaturan_sistem'  => $pengaturanSistem,
         ];
 
         return view('log/index', $data);
@@ -88,51 +94,12 @@ class LogAktivitas extends BaseController
         }
 
         $logModel = new LogAktivitasModel();
-        $logs = $logModel->orderBy('created_at', 'DESC')->findAll();
-
-        $filename = 'Log_Aktivitas_Sistem_' . date('Ymd_His') . '.csv';
-
-        header('Content-Type: text/csv; charset=utf-8');
-        header('Content-Disposition: attachment; filename="' . $filename . '"');
-        header('Pragma: no-cache');
-        header('Expires: 0');
-
-        $output = fopen('php://output', 'w');
-        fputs($output, "\xEF\xBB\xBF");
-
-        fputcsv($output, [
-            'No',
-            'ID Log',
-            'Waktu Kejadian (WIB)',
-            'Nama Pengguna',
-            'Hak Akses / Jabatan',
-            'Modul Sistem',
-            'Deskripsi Aktivitas',
-            'Status',
-            'Alamat IP',
-            'Perangkat / User Agent',
-            'Detail JSON Payload'
-        ], ';');
-
-        $no = 1;
-        foreach ($logs as $row) {
-            fputcsv($output, [
-                $no++,
-                '#' . $row['id'],
-                $row['created_at'] ?? '-',
-                $row['nama_user'] ?? 'System',
-                $row['role'] ?? '-',
-                $row['modul'] ?? 'SISTEM',
-                $row['aktivitas'] ?? '-',
-                $row['status'] ?? 'SUCCESS',
-                $row['ip_address'] ?? '-',
-                $row['user_agent'] ?? '-',
-                $row['detail'] ?? ''
-            ], ';');
-        }
-
-        fclose($output);
-        exit;
+        $logModel->streamCsvExport([
+            'q'           => trim((string) ($this->request->getGet('q') ?? '')),
+            'rentang'     => trim((string) ($this->request->getGet('rentang') ?? 'semua')),
+            'tgl_mulai'   => trim((string) ($this->request->getGet('tgl_mulai') ?? '')),
+            'tgl_selesai' => trim((string) ($this->request->getGet('tgl_selesai') ?? '')),
+        ]);
     }
 
     /**
@@ -148,15 +115,16 @@ class LogAktivitas extends BaseController
         }
 
         $logModel = new LogAktivitasModel();
-        $log = $logModel->find($id);
+        $detail   = $logModel->getLogDetailWithRelated($id, 5);
 
-        if (!$log) {
+        if (!$detail) {
             return $this->response->setJSON(['status' => false, 'message' => 'Data log tidak ditemukan.']);
         }
 
         return $this->response->setJSON([
-            'status' => true,
-            'data'   => $log
+            'status'       => true,
+            'data'         => $detail['log'],
+            'related_logs' => $detail['related_logs'],
         ]);
     }
 }

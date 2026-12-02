@@ -90,8 +90,15 @@
                 </div>
 
                 <!-- TOMBOL DOWNLOAD LOG (CSV / EXCEL) -->
+                <?php
+                    $downloadQuery = http_build_query(array_filter([
+                        'q'      => $filter_q ?? '',
+                        'modul'  => $filter_modul ?? '',
+                        'status' => $filter_status ?? '',
+                    ], static fn($v): bool => $v !== ''));
+                ?>
                 <div class="flex items-center gap-2.5 shrink-0">
-                    <a href="<?= base_url('superadmin/log/download') . (!empty($_SERVER['QUERY_STRING']) ? '?' . esc($_SERVER['QUERY_STRING']) : '') ?>" 
+                    <a href="<?= base_url('superadmin/log/download') . ($downloadQuery !== '' ? '?' . esc($downloadQuery) : '') ?>"
                        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm hover:shadow transition transform active:scale-95 cursor-pointer"
                        title="Download berkas CSV / Excel dari riwayat aktivitas">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -187,6 +194,8 @@
                             <option value="INFO" <?= (($filter_status ?? '') === 'INFO') ? 'selected' : '' ?>>INFO</option>
                             <option value="WARNING" <?= (($filter_status ?? '') === 'WARNING') ? 'selected' : '' ?>>WARNING</option>
                             <option value="DANGER" <?= (($filter_status ?? '') === 'DANGER') ? 'selected' : '' ?>>DANGER</option>
+                            <option value="PENDING" <?= (($filter_status ?? '') === 'PENDING') ? 'selected' : '' ?>>PENDING</option>
+                            <option value="RESOLVED" <?= (($filter_status ?? '') === 'RESOLVED') ? 'selected' : '' ?>>RESOLVED</option>
                         </select>
 
                         <button type="submit" class="px-3.5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition cursor-pointer shadow-2xs">
@@ -203,11 +212,32 @@
             </div>
 
             <!-- TABEL AKTIVITAS LOG SISTEM -->
+            <?php
+                $totalFilteredCount = (int) ($total_filtered ?? count($logs ?? []));
+                $currentPageNum     = max(1, (int) ($current_page ?? 1));
+                $perPageNum         = max(1, (int) ($per_page ?? 10));
+                $totalPagesNum      = max(1, (int) ($total_pages ?? 1));
+                $startRowNum        = $totalFilteredCount > 0 ? (($currentPageNum - 1) * $perPageNum) + 1 : 0;
+                $endRowNum          = $totalFilteredCount > 0 ? min($currentPageNum * $perPageNum, $totalFilteredCount) : 0;
+
+                $buildLogPageUrl = static function (int $targetPage) use ($filter_q, $filter_modul, $filter_status): string {
+                    $params = array_filter([
+                        'q'      => $filter_q ?? '',
+                        'modul'  => $filter_modul ?? '',
+                        'status' => $filter_status ?? '',
+                    ], static fn($v): bool => $v !== '');
+                    if ($targetPage > 1) {
+                        $params['page'] = $targetPage;
+                    }
+                    $qs = http_build_query($params);
+                    return base_url('superadmin/log') . ($qs !== '' ? '?' . $qs : '');
+                };
+            ?>
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden" id="logTableCard">
                 <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
                     <div>
                         <h2 class="text-xs font-bold uppercase tracking-wider text-slate-800">
-                            Daftar Catatan Audit Trail (<span id="logHeaderCount"><?= number_format(count($logs ?? []), 0, ',', '.') ?> Catatan</span>)
+                            Daftar Catatan Audit Trail (<span id="logHeaderCount"><?= number_format($totalFilteredCount, 0, ',', '.') ?> Catatan</span>)
                         </h2>
                         <p class="text-[11px] text-slate-400 mt-0.5">Tabel bersifat permanen &amp; hanya baca untuk keamanan audit sistem</p>
                     </div>
@@ -256,25 +286,38 @@
                                         }
 
                                         // Status Badge Color
-                                        $stUpper = strtoupper($log['status'] ?? 'SUCCESS');
+                                        $stUpper = strtoupper((string) ($log['status'] ?? 'SUCCESS'));
                                         $statusBadge = 'bg-emerald-50 text-emerald-700 border-emerald-200';
-                                        if ($stUpper === 'WARNING') {
+                                        $dotClass    = 'bg-emerald-500';
+                                        if ($stUpper === 'WARNING' || $stUpper === 'PENDING') {
                                             $statusBadge = 'bg-amber-50 text-amber-700 border-amber-200';
+                                            $dotClass    = 'bg-amber-500';
                                         } elseif ($stUpper === 'DANGER' || $stUpper === 'ERROR') {
                                             $statusBadge = 'bg-rose-50 text-rose-700 border-rose-200';
+                                            $dotClass    = 'bg-rose-500';
                                         } elseif ($stUpper === 'INFO') {
                                             $statusBadge = 'bg-blue-50 text-blue-700 border-blue-200';
+                                            $dotClass    = 'bg-blue-500';
                                         }
+
+                                        $rawCreated = (string) ($log['created_at'] ?? '');
+                                        $logTs      = $rawCreated !== '' ? strtotime($rawCreated) : false;
+                                        $tglLabel   = $logTs ? date('d M Y', $logTs) : '-';
+                                        $jamLabel   = $logTs ? (date('H:i:s', $logTs) . ' WIB') : '-';
+                                        $namaUser   = (string) ($log['nama_user'] ?? 'System');
+                                        $avatarChar = function_exists('mb_substr')
+                                            ? mb_strtoupper(mb_substr($namaUser !== '' ? $namaUser : 'U', 0, 1, 'UTF-8'), 'UTF-8')
+                                            : strtoupper(substr($namaUser !== '' ? $namaUser : 'U', 0, 1));
                                     ?>
                                     <tr class="log-row hover:bg-slate-50/70 transition-colors">
                                         
                                         <!-- Waktu -->
                                         <td class="py-3.5 px-4 font-mono-code text-[11px] text-slate-600 whitespace-nowrap">
                                             <span class="font-bold text-slate-800 block">
-                                                <?= date('d M Y', strtotime($log['created_at'])) ?>
+                                                <?= esc($tglLabel) ?>
                                             </span>
                                             <span class="text-slate-400">
-                                                <?= date('H:i:s', strtotime($log['created_at'])) ?> WIB
+                                                <?= esc($jamLabel) ?>
                                             </span>
                                         </td>
 
@@ -282,14 +325,14 @@
                                         <td class="py-3.5 px-4 whitespace-nowrap">
                                             <div class="flex items-center gap-2.5">
                                                 <div class="w-7 h-7 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-[10px] shrink-0">
-                                                    <?= strtoupper(substr($log['nama_user'] ?? 'U', 0, 1)) ?>
+                                                    <?= esc($avatarChar) ?>
                                                 </div>
                                                 <div>
                                                     <span class="font-bold text-slate-800 block">
-                                                        <?= esc($log['nama_user'] ?? 'System') ?>
+                                                        <?= esc($namaUser !== '' ? $namaUser : 'System') ?>
                                                     </span>
                                                     <span class="text-[10px] text-slate-400">
-                                                        <?= esc($log['role'] ?? 'Superadmin') ?>
+                                                        <?= esc((string) ($log['role'] ?? 'Superadmin')) ?>
                                                     </span>
                                                 </div>
                                             </div>
@@ -298,34 +341,34 @@
                                         <!-- Modul -->
                                         <td class="py-3.5 px-4 whitespace-nowrap">
                                             <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border <?= $modulBadge ?>">
-                                                <?= esc($log['modul']) ?>
+                                                <?= esc((string) ($log['modul'] ?? 'SISTEM')) ?>
                                             </span>
                                         </td>
 
                                         <!-- Aktivitas -->
                                         <td class="py-3.5 px-4 min-w-[200px]">
                                             <span class="font-semibold text-slate-800 block leading-tight">
-                                                <?= esc($log['aktivitas']) ?>
+                                                <?= esc((string) ($log['aktivitas'] ?? '-')) ?>
                                             </span>
                                         </td>
 
                                         <!-- IP Address -->
                                         <td class="py-3.5 px-4 font-mono-code text-[11px] text-slate-500 whitespace-nowrap">
-                                            <?= esc($log['ip_address'] ?? '127.0.0.1') ?>
+                                            <?= esc((string) ($log['ip_address'] ?? '127.0.0.1')) ?>
                                         </td>
 
                                         <!-- Status -->
                                         <td class="py-3.5 px-4 whitespace-nowrap">
                                             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border <?= $statusBadge ?>">
-                                                <span class="w-1.5 h-1.5 rounded-full <?= ($stUpper === 'SUCCESS' ? 'bg-emerald-500' : ($stUpper === 'WARNING' ? 'bg-amber-500' : ($stUpper === 'INFO' ? 'bg-blue-500' : 'bg-rose-500'))) ?>"></span>
-                                                <?= esc($log['status']) ?>
+                                                <span class="w-1.5 h-1.5 rounded-full <?= $dotClass ?>"></span>
+                                                <?= esc($stUpper) ?>
                                             </span>
                                         </td>
 
-                                        <!-- AKSI (HANYA LIHAT DETAIL) -->
+                                        <!-- AKSI (HANYA LIHAT DETAIL VIA AJAX) -->
                                         <td class="py-3.5 px-4 text-center whitespace-nowrap">
-                                            <button type="button" 
-                                                    onclick="bukaModalDetailLog(<?= htmlspecialchars(json_encode($log), ENT_QUOTES, 'UTF-8') ?>)" 
+                                            <button type="button"
+                                                    onclick="bukaModalDetailLog(<?= (int) ($log['id'] ?? 0) ?>)"
                                                     class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs transition border border-blue-200 cursor-pointer shadow-2xs"
                                                     title="Lihat detail audit trail dan payload log">
                                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
@@ -339,15 +382,41 @@
                     </table>
                 </div>
 
-                <!-- Bar Paginasi Responsif Log (Awal 10 Per Halaman) -->
+                <!-- Bar Paginasi Server-Side Log -->
+                <?php if ($totalFilteredCount > 0): ?>
                 <div id="logPaginationBar" class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
                     <div id="logPaginationInfo" class="tabular-nums text-center sm:text-left">
-                        Menampilkan <span id="logInfoShowingStart" class="font-bold text-slate-800">1</span> &minus; <span id="logInfoShowingEnd" class="font-bold text-slate-800"><?= min(10, count($logs ?? [])) ?></span> dari <span id="logInfoTotalCount" class="font-bold text-slate-800"><?= number_format(count($logs ?? []), 0, ',', '.') ?></span> catatan audit
+                        Menampilkan <span class="font-bold text-slate-800"><?= number_format($startRowNum, 0, ',', '.') ?></span> &minus; <span class="font-bold text-slate-800"><?= number_format($endRowNum, 0, ',', '.') ?></span> dari <span class="font-bold text-slate-800"><?= number_format($totalFilteredCount, 0, ',', '.') ?></span> catatan audit
                     </div>
+                    <?php if ($totalPagesNum > 1): ?>
                     <div class="inline-flex items-center gap-1 flex-wrap justify-center sm:justify-end" id="logPaginationControls">
-                        <!-- Tombol paginasi log dirender via JS -->
+                        <?php if ($currentPageNum > 1): ?>
+                            <a href="<?= esc($buildLogPageUrl($currentPageNum - 1)) ?>" class="px-2.5 py-1 text-xs rounded-md border border-slate-200 font-semibold transition bg-white hover:bg-slate-50 text-slate-700 shadow-2xs">Sebelumnya</a>
+                        <?php else: ?>
+                            <span class="px-2.5 py-1 text-xs rounded-md border border-slate-200 font-semibold opacity-40 cursor-not-allowed bg-slate-100 text-slate-400">Sebelumnya</span>
+                        <?php endif; ?>
+
+                        <?php for ($i = 1; $i <= $totalPagesNum; $i++): ?>
+                            <?php if ($i === 1 || $i === $totalPagesNum || ($i >= $currentPageNum - 1 && $i <= $currentPageNum + 1)): ?>
+                                <?php if ($i === $currentPageNum): ?>
+                                    <span class="min-w-[28px] h-7 px-1.5 inline-flex items-center justify-center text-xs rounded-md font-bold bg-blue-600 text-white shadow-2xs"><?= $i ?></span>
+                                <?php else: ?>
+                                    <a href="<?= esc($buildLogPageUrl($i)) ?>" class="min-w-[28px] h-7 px-1.5 inline-flex items-center justify-center text-xs rounded-md font-bold transition bg-white border border-slate-200 hover:bg-slate-50 text-slate-700"><?= $i ?></a>
+                                <?php endif; ?>
+                            <?php elseif ($i === $currentPageNum - 2 || $i === $currentPageNum + 2): ?>
+                                <span class="px-1 text-slate-400 font-bold">...</span>
+                            <?php endif; ?>
+                        <?php endfor; ?>
+
+                        <?php if ($currentPageNum < $totalPagesNum): ?>
+                            <a href="<?= esc($buildLogPageUrl($currentPageNum + 1)) ?>" class="px-2.5 py-1 text-xs rounded-md border border-slate-200 font-semibold transition bg-white hover:bg-slate-50 text-slate-700 shadow-2xs">Selanjutnya</a>
+                        <?php else: ?>
+                            <span class="px-2.5 py-1 text-xs rounded-md border border-slate-200 font-semibold opacity-40 cursor-not-allowed bg-slate-100 text-slate-400">Selanjutnya</span>
+                        <?php endif; ?>
                     </div>
+                    <?php endif; ?>
                 </div>
+                <?php endif; ?>
 
                 <!-- Footer Informasi Audit -->
                 <div class="px-5 py-3.5 bg-slate-50/70 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-2">
@@ -524,11 +593,10 @@
 
     <!-- JAVASCRIPT LOGIC -->
     <script>
-        // Simpan referensi seluruh logs dari server untuk pencarian riwayat terkait
-        const allSystemLogs = <?= json_encode($logs ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+        const DETAIL_LOG_ENDPOINT = <?= json_encode(base_url('superadmin/log/detail')) ?>;
 
         function formatParameterName(key) {
-            return key
+            return String(key)
                 .replace(/_/g, ' ')
                 .replace(/\b\w/g, char => char.toUpperCase());
         }
@@ -563,23 +631,20 @@
                 .replace(/'/g, '&#039;');
         }
 
-        function bukaModalDetailLog(data) {
-            if (!data) return;
-
+        function renderDetailModalContent(data, relatedLogs) {
             document.getElementById('detailLogId').textContent = 'ID Log: #' + (data.id || '-');
             document.getElementById('detailLogWaktu').textContent = (data.created_at || '-') + ' WIB';
             document.getElementById('detailLogUser').textContent = (data.nama_user || 'System') + ' (' + (data.role || 'Superadmin') + ')';
-            document.getElementById('detailLogModulIp').textContent = (data.modul || 'SISTEM') + ' &bull; ' + (data.ip_address || '127.0.0.1');
+            document.getElementById('detailLogModulIp').textContent = (data.modul || 'SISTEM') + ' • ' + (data.ip_address || '127.0.0.1');
             document.getElementById('detailLogAktivitas').textContent = data.aktivitas || '-';
             document.getElementById('detailLogUserAgent').textContent = data.user_agent || '-';
 
-            // Status Badge
-            const statusText = data.status || 'SUCCESS';
+            const statusText = String(data.status || 'SUCCESS').toUpperCase();
             const badgeEl = document.getElementById('detailLogStatusBadge');
             const textEl = document.getElementById('detailLogStatusText');
             textEl.textContent = statusText;
 
-            if (statusText === 'WARNING') {
+            if (statusText === 'WARNING' || statusText === 'PENDING') {
                 badgeEl.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200';
             } else if (statusText === 'DANGER' || statusText === 'ERROR') {
                 badgeEl.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200';
@@ -589,16 +654,16 @@
                 badgeEl.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200';
             }
 
-            // Render TABEL PARAMETER / DATA DETAIL
             const tableBody = document.getElementById('detailLogTableBody');
             tableBody.innerHTML = '';
 
-            let rawJsonText = data.detail || '{}';
             let parsedObj = null;
-            try {
-                parsedObj = JSON.parse(data.detail);
-            } catch (e) {
-                parsedObj = null;
+            if (data.detail) {
+                try {
+                    parsedObj = JSON.parse(data.detail);
+                } catch (e) {
+                    parsedObj = null;
+                }
             }
 
             if (parsedObj && typeof parsedObj === 'object' && !Array.isArray(parsedObj) && Object.keys(parsedObj).length > 0) {
@@ -608,12 +673,12 @@
                     row.className = 'hover:bg-slate-50/70 transition-colors';
                     row.innerHTML = `
                         <td class="py-2.5 px-3.5 text-center font-mono-code text-slate-400 text-[11px] font-semibold">${no++}</td>
-                        <td class="py-2.5 px-4 font-bold text-slate-700 text-xs">${formatParameterName(key)}</td>
+                        <td class="py-2.5 px-4 font-bold text-slate-700 text-xs">${escapeHtml(formatParameterName(key))}</td>
                         <td class="py-2.5 px-4 text-xs">${renderParameterValue(val)}</td>
                     `;
                     tableBody.appendChild(row);
                 }
-            } else if (data.detail && data.detail.trim() !== '') {
+            } else if (data.detail && String(data.detail).trim() !== '') {
                 tableBody.innerHTML = `
                     <tr class="hover:bg-slate-50/70">
                         <td class="py-2.5 px-3.5 text-center font-mono-code text-slate-400 text-[11px]">1</td>
@@ -631,34 +696,34 @@
                 `;
             }
 
-            // Raw JSON Container update
             try {
                 document.getElementById('detailLogPayload').textContent = JSON.stringify(parsedObj || data.detail || {}, null, 2);
-            } catch(e) {
+            } catch (e) {
                 document.getElementById('detailLogPayload').textContent = data.detail || '{}';
             }
             document.getElementById('rawJsonContainer').classList.add('hidden');
 
-            // Render TABEL RIWAYAT AKTIVITAS TERKAIT USER INI
             const riwayatBody = document.getElementById('tableRiwayatTerkaitBody');
             riwayatBody.innerHTML = '';
             document.getElementById('labelRiwayatUser').textContent = 'Histori aktivitas ' + (data.nama_user || 'Pengguna');
 
-            const relatedLogs = allSystemLogs.filter(l => l.id != data.id && (l.user_id == data.user_id || l.nama_user == data.nama_user)).slice(0, 5);
-
-            if (relatedLogs.length > 0) {
+            const listRelated = Array.isArray(relatedLogs) ? relatedLogs : [];
+            if (listRelated.length > 0) {
                 document.getElementById('sectionRiwayatTerkait').classList.remove('hidden');
-                relatedLogs.forEach((rl, idx) => {
+                listRelated.forEach((rl, idx) => {
                     const rRow = document.createElement('tr');
                     rRow.className = 'hover:bg-slate-50 transition-colors';
-                    const stColor = rl.status === 'WARNING' ? 'text-amber-600 bg-amber-50' : (rl.status === 'DANGER' ? 'text-rose-600 bg-rose-50' : 'text-emerald-600 bg-emerald-50');
+                    const rlSt = String(rl.status || 'SUCCESS').toUpperCase();
+                    const stColor = (rlSt === 'WARNING' || rlSt === 'PENDING')
+                        ? 'text-amber-600 bg-amber-50'
+                        : ((rlSt === 'DANGER' || rlSt === 'ERROR') ? 'text-rose-600 bg-rose-50' : (rlSt === 'INFO' ? 'text-blue-600 bg-blue-50' : 'text-emerald-600 bg-emerald-50'));
                     rRow.innerHTML = `
                         <td class="py-2 px-3 text-center text-slate-400 font-mono-code text-[10px]">${idx + 1}</td>
-                        <td class="py-2 px-3 font-mono-code text-slate-600 text-[10px] whitespace-nowrap">${escapeHtml(rl.created_at)}</td>
-                        <td class="py-2 px-3 font-bold text-slate-700 text-[10px] whitespace-nowrap">${escapeHtml(rl.modul)}</td>
-                        <td class="py-2 px-3 font-semibold text-slate-800 text-[11px] truncate max-w-[200px]" title="${escapeHtml(rl.aktivitas)}">${escapeHtml(rl.aktivitas)}</td>
+                        <td class="py-2 px-3 font-mono-code text-slate-600 text-[10px] whitespace-nowrap">${escapeHtml(rl.created_at || '-')}</td>
+                        <td class="py-2 px-3 font-bold text-slate-700 text-[10px] whitespace-nowrap">${escapeHtml(rl.modul || 'SISTEM')}</td>
+                        <td class="py-2 px-3 font-semibold text-slate-800 text-[11px] truncate max-w-[200px]" title="${escapeHtml(rl.aktivitas || '')}">${escapeHtml(rl.aktivitas || '-')}</td>
                         <td class="py-2 px-3 text-center whitespace-nowrap">
-                            <span class="inline-flex px-1.5 py-0.5 rounded text-[9px] font-bold ${stColor}">${escapeHtml(rl.status)}</span>
+                            <span class="inline-flex px-1.5 py-0.5 rounded text-[9px] font-bold ${stColor}">${escapeHtml(rlSt)}</span>
                         </td>
                     `;
                     riwayatBody.appendChild(rRow);
@@ -667,14 +732,46 @@
                 riwayatBody.innerHTML = `
                     <tr>
                         <td colspan="5" class="py-3 text-center text-slate-400 italic text-[11px]">
-                            Belum ada riwayat aktivitas lain yang tercatat untuk pengguna ini pada sesi ini.
+                            Belum ada riwayat aktivitas lain yang tercatat untuk pengguna ini.
                         </td>
                     </tr>
                 `;
             }
+        }
+
+        async function bukaModalDetailLog(logId) {
+            if (!logId) return;
 
             const modal = document.getElementById('modalDetailLog');
+            document.getElementById('detailLogId').textContent = 'ID Log: #' + logId;
+            document.getElementById('detailLogWaktu').textContent = 'Memuat...';
+            document.getElementById('detailLogUser').textContent = 'Memuat...';
+            document.getElementById('detailLogModulIp').textContent = '...';
+            document.getElementById('detailLogAktivitas').textContent = 'Mengambil rincian log dari server...';
+            document.getElementById('detailLogUserAgent').textContent = '-';
+            document.getElementById('detailLogTableBody').innerHTML = '<tr><td colspan="3" class="py-4 text-center text-slate-400 text-[11px]">Memuat parameter log...</td></tr>';
+            document.getElementById('tableRiwayatTerkaitBody').innerHTML = '<tr><td colspan="5" class="py-3 text-center text-slate-400 text-[11px]">Memuat riwayat terkait...</td></tr>';
+            document.getElementById('rawJsonContainer').classList.add('hidden');
             modal.classList.remove('hidden');
+
+            try {
+                const res = await fetch(DETAIL_LOG_ENDPOINT + '/' + encodeURIComponent(logId), {
+                    method: 'GET',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'application/json'
+                    }
+                });
+                const payload = await res.json();
+                if (!res.ok || payload.status !== 'success' || !payload.data) {
+                    throw new Error(payload.message || 'Gagal memuat detail log.');
+                }
+                renderDetailModalContent(payload.data, payload.related_logs || []);
+            } catch (err) {
+                document.getElementById('detailLogAktivitas').textContent = err.message || 'Gagal memuat detail log.';
+                document.getElementById('detailLogTableBody').innerHTML = '<tr><td colspan="3" class="py-4 text-center text-rose-500 text-[11px]">Tidak dapat mengambil data detail log dari server.</td></tr>';
+                document.getElementById('tableRiwayatTerkaitBody').innerHTML = '';
+            }
         }
 
         function tutupModalDetailLog() {
@@ -702,112 +799,6 @@
             if (e.target === modal) {
                 tutupModalDetailLog();
             }
-        });
-
-        // ==============================================================
-        // LOG AUDIT TRAIL PAGINATION (Default 10 item per halaman)
-        // ==============================================================
-        let logCurrentPage = 1;
-        const logPerPage = 10;
-
-        function renderLogPagination() {
-            const rows = Array.from(document.querySelectorAll('#logTableBody tr.log-row'));
-            const total = rows.length;
-            const paginationBar = document.getElementById('logPaginationBar');
-            
-            if (total === 0) {
-                if (paginationBar) paginationBar.style.display = 'none';
-                return;
-            }
-            if (paginationBar) paginationBar.style.display = '';
-
-            const totalPages = Math.ceil(total / logPerPage) || 1;
-            if (logCurrentPage > totalPages) logCurrentPage = totalPages;
-            if (logCurrentPage < 1) logCurrentPage = 1;
-
-            const startIndex = (logCurrentPage - 1) * logPerPage;
-            const endIndex = Math.min(startIndex + logPerPage, total);
-
-            rows.forEach((row, idx) => {
-                if (idx >= startIndex && idx < endIndex) {
-                    row.style.display = '';
-                } else {
-                    row.style.display = 'none';
-                }
-            });
-
-            // Update Info Footer
-            const infoStart = document.getElementById('logInfoShowingStart');
-            const infoEnd = document.getElementById('logInfoShowingEnd');
-            const infoTotal = document.getElementById('logInfoTotalCount');
-            if (infoStart) infoStart.innerText = (startIndex + 1).toLocaleString('id-ID');
-            if (infoEnd) infoEnd.innerText = endIndex.toLocaleString('id-ID');
-            if (infoTotal) infoTotal.innerText = total.toLocaleString('id-ID');
-
-            renderLogPaginationControls(totalPages);
-        }
-
-        function renderLogPaginationControls(totalPages) {
-            const container = document.getElementById('logPaginationControls');
-            if (!container) return;
-            container.innerHTML = '';
-
-            if (totalPages <= 1) return;
-
-            // Tombol Prev
-            const prevBtn = document.createElement('button');
-            prevBtn.type = 'button';
-            prevBtn.innerText = 'Sebelumnya';
-            prevBtn.disabled = (logCurrentPage === 1);
-            prevBtn.className = `px-2.5 py-1 text-xs rounded-md border border-slate-200 font-semibold transition ${logCurrentPage === 1 ? 'opacity-40 cursor-not-allowed bg-slate-100 text-slate-400' : 'bg-white hover:bg-slate-50 text-slate-700 cursor-pointer shadow-2xs'}`;
-            prevBtn.onclick = () => {
-                if (logCurrentPage > 1) {
-                    logCurrentPage--;
-                    renderLogPagination();
-                    document.getElementById('logTableCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }
-            };
-            container.appendChild(prevBtn);
-
-            // Tombol Halaman (dengan ellipsis cerdas)
-            for (let i = 1; i <= totalPages; i++) {
-                if (i === 1 || i === totalPages || (i >= logCurrentPage - 1 && i <= logCurrentPage + 1)) {
-                    const pageBtn = document.createElement('button');
-                    pageBtn.type = 'button';
-                    pageBtn.innerText = i;
-                    pageBtn.className = `min-w-[28px] h-7 px-1.5 text-xs rounded-md font-bold transition ${i === logCurrentPage ? 'bg-blue-600 text-white shadow-2xs' : 'bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer'}`;
-                    pageBtn.onclick = () => {
-                        logCurrentPage = i;
-                        renderLogPagination();
-                        document.getElementById('logTableCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    };
-                    container.appendChild(pageBtn);
-                } else if (i === logCurrentPage - 2 || i === logCurrentPage + 2) {
-                    const dots = document.createElement('span');
-                    dots.className = 'px-1 text-slate-400 font-bold';
-                    dots.innerText = '...';
-                    container.appendChild(dots);
-                }
-            }
-
-            // Tombol Next
-            const nextBtn = document.createElement('button');
-            nextBtn.type = 'button';
-            nextBtn.innerText = 'Selanjutnya';
-            nextBtn.disabled = (logCurrentPage === totalPages);
-            nextBtn.className = `px-2.5 py-1 text-xs rounded-md border border-slate-200 font-semibold transition ${logCurrentPage === totalPages ? 'opacity-40 cursor-not-allowed bg-slate-100 text-slate-400' : 'bg-white hover:bg-slate-50 text-slate-700 cursor-pointer shadow-2xs'}`;
-            nextBtn.onclick = () => {
-                if (logCurrentPage < totalPages) {
-                    logCurrentPage++;
-                    renderLogPagination();
-                    document.getElementById('logTableCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }
-            };
-            container.appendChild(nextBtn);
-        }
-
-        document.addEventListener('DOMContentLoaded', function() {
-            renderLogPagination();
         });
     </script>
 </body>
