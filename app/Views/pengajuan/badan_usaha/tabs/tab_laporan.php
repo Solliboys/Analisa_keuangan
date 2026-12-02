@@ -490,7 +490,7 @@ if (!function_exists('badgeSumberData')) {
                             <span id="bu_rasio_cr" class="text-base font-bold text-slate-800 tabular-nums">0.00%</span>
                             <span class="text-[10px] text-slate-500 font-bold bg-slate-100 px-1.5 py-0.5 rounded whitespace-nowrap">Min 120%</span>
                         </div>
-                        <span class="text-[10px] text-slate-400 block leading-tight">Aset Lancar &divide; Utang Lancar</span>
+                        <span id="bu_rasio_cr_ket" class="text-[10px] text-slate-400 block leading-tight">Aset Lancar &divide; Utang Lancar</span>
                     </div>
 
                     <!-- DER -->
@@ -613,6 +613,11 @@ function switchTabLaporan(tab) {
     if (badgeNR) {
         badgeNR.className = (tab === 'nr') ? activeClass : inactiveClass;
         badgeNR.textContent = (tab === 'nr') ? 'Aktif' : '.pdf';
+    }
+
+    // Saat berpindah ke tab Rasio & Kapasitas Bayar, pastikan seluruh angka disinkronkan dari state terbaru
+    if (tab === 'rk' && typeof window.hitungRasioKapasitasBayarBU === 'function' && window._latestLaporanDataBU) {
+        window.hitungRasioKapasitasBayarBU(window._latestLaporanDataBU);
     }
 }
 window.switchTabLaporan = switchTabLaporan;
@@ -1760,45 +1765,77 @@ function isiDataLaporanBU(data) {
     }
 
     // --- TAB 4: RASIO KEUANGAN & KAPASITAS BAYAR (DSCR) ---
+    window._latestLaporanDataBU = data;
+    hitungRasioKapasitasBayarBU(data, nominalBebanOpTampil);
+
+    // Update stepper status
+    if (typeof tabValidationStatus !== 'undefined') {
+        tabValidationStatus['laporan'] = true;
+        if (typeof updateStepperVisuals === 'function') updateStepperVisuals();
+    }
+}
+
+function hitungRasioKapasitasBayarBU(data, overrideBebanOp = null) {
+    if (!data) return;
+    const lr = data.laba_rugi || {};
+    const ak = data.arus_kas  || {};
+    const nr = data.neraca    || {};
+
+    const setT = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = val;
+    };
+
     const pendapatanBU = parseFloat(lr.pendapatan || 0);
-    const bebanBU = parseFloat(lr.hpp || 0) + parseFloat(nominalBebanOpTampil || 0);
-    // Gunakan Laba Operasional (sebelum beban bunga SLIK) agar tidak memotong bunga SLIK dua kali saat dikurangi cicilan SLIK penuh
-    const labaOperasionalBU = (lr.laba_operasional !== undefined && lr.laba_operasional !== null)
-        ? parseFloat(lr.laba_operasional)
-        : (pendapatanBU - bebanBU);
+    const bebanOpVal = (overrideBebanOp !== null && !isNaN(overrideBebanOp))
+        ? parseFloat(overrideBebanOp)
+        : (parseFloat(lr.total_beban_op !== undefined ? lr.total_beban_op : ((parseFloat(lr.beban_operasional || 0) + parseFloat(lr.beban_lainnya || 0) + parseFloat(lr.beban_gaji || 0)))));
+    const bebanBU = parseFloat(lr.hpp || 0) + bebanOpVal;
+    const labaOperasionalBU = pendapatanBU - bebanBU;
 
     let cicilanSlikBU = 0;
-    if (Array.isArray(window.daftarUtang)) {
+    if (Array.isArray(window.daftarUtang) && window.daftarUtang.length > 0) {
         window.daftarUtang.forEach(u => {
             cicilanSlikBU += parseNominal(u.cicilan_bulanan || 0);
         });
     }
-    if (cicilanSlikBU === 0 && window.CICILAN_SLIK_PER_BULAN > 0) {
-        cicilanSlikBU = window.CICILAN_SLIK_PER_BULAN;
+    if (cicilanSlikBU === 0) {
+        const elCicilanHid = document.getElementById('cicilan_slik_per_bulan');
+        if (elCicilanHid && elCicilanHid.value) {
+            cicilanSlikBU = parseNominal(elCicilanHid.value);
+        } else if (window.CICILAN_SLIK_PER_BULAN > 0) {
+            cicilanSlikBU = parseFloat(window.CICILAN_SLIK_PER_BULAN) || 0;
+        } else if (ak.cicilan_pokok > 0) {
+            cicilanSlikBU = parseFloat(ak.cicilan_pokok) || 0;
+        }
     }
 
-    const surplusTersediaBU = Math.max(0, labaOperasionalBU - cicilanSlikBU);
+    const surplusTersediaRaw = labaOperasionalBU - cicilanSlikBU;
+    const surplusUntukDscr   = Math.max(0, surplusTersediaRaw);
     const angsuranDomVal = parseNominal(document.getElementById('angsuran_dipilih')?.value || 0)
         || parseNominal(document.getElementById('angsuran_installment')?.value || 0)
         || parseNominal(document.getElementById('angsuran_balloon')?.value || 0);
     const angsuranBaruBU = angsuranDomVal > 0
         ? angsuranDomVal
         : (parseFloat(window.ESTIMASI_ANGSURAN_BARU || (window.kredit?.angsuran_dipilih || 0)) || 0);
-    const sisaKasAkhirBU = surplusTersediaBU - angsuranBaruBU;
+    const sisaKasAkhirBU = surplusTersediaRaw - angsuranBaruBU;
 
-    const dscrBU = angsuranBaruBU > 0 ? (surplusTersediaBU / angsuranBaruBU).toFixed(2) : '0.00';
+    const dscrBU = angsuranBaruBU > 0 ? (surplusUntukDscr / angsuranBaruBU).toFixed(2) : '0.00';
     const dsrBU = pendapatanBU > 0 ? (((cicilanSlikBU + angsuranBaruBU) / pendapatanBU) * 100).toFixed(1) : '0.0';
 
     const asetLancarBU = parseFloat(nr.total_aset_lancar || 0);
     const utangLancarBU = parseFloat(nr.utang_usaha || 0) + parseFloat(nr.utang_bank_pendek || 0);
     const totalLiabBU = parseFloat(nr.total_liabilitas || 0);
     let crBUVal = 0;
+    let crKetText = 'Aset Lancar ÷ Utang Lancar';
     if (utangLancarBU > 0) {
         crBUVal = (asetLancarBU / utangLancarBU) * 100;
     } else if (totalLiabBU > 0) {
         crBUVal = (asetLancarBU / totalLiabBU) * 100;
+        crKetText = 'Aset Lancar ÷ Total Utang';
     } else if (asetLancarBU > 0) {
         crBUVal = 100.0;
+        crKetText = 'Likuid (Tanpa Utang Lancar)';
     }
     const crBU = crBUVal.toFixed(1);
 
@@ -1809,7 +1846,7 @@ function isiDataLaporanBU(data) {
     setT('bu_rk_beban', rpFmtParen(bebanBU));
     setT('bu_rk_laba_bersih', rpFmt(labaOperasionalBU));
     setT('bu_rk_cicilan_slik', rpFmtParen(cicilanSlikBU));
-    setT('bu_rk_surplus_tersedia', rpFmt(surplusTersediaBU));
+    setT('bu_rk_surplus_tersedia', rpFmt(surplusTersediaRaw));
     setT('bu_rk_angsuran_baru', rpFmt(angsuranBaruBU));
     setT('bu_rk_sisa_kas', rpFmt(sisaKasAkhirBU));
 
@@ -1822,6 +1859,8 @@ function isiDataLaporanBU(data) {
     if (elDsr) elDsr.textContent = dsrBU + '%';
     const elCr = document.getElementById('bu_rasio_cr');
     if (elCr) elCr.textContent = crBU + '%';
+    const elCrKet = document.getElementById('bu_rasio_cr_ket');
+    if (elCrKet) elCrKet.textContent = crKetText;
     const elDer = document.getElementById('bu_rasio_der');
     if (elDer) elDer.textContent = derBU + 'x';
 
@@ -1840,13 +1879,8 @@ function isiDataLaporanBU(data) {
             labelStatusBU.textContent = 'Peringatan Risiko: Total kewajiban melebihi surplus operasional (DSCR < 1.00x).';
         }
     }
-
-    // Update stepper status
-    if (typeof tabValidationStatus !== 'undefined') {
-        tabValidationStatus['laporan'] = true;
-        if (typeof updateStepperVisuals === 'function') updateStepperVisuals();
-    }
 }
+window.hitungRasioKapasitasBayarBU = hitungRasioKapasitasBayarBU;
 
 function escapeHtmlText(str) {
     if (!str) return '';
