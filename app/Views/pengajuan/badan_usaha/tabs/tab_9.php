@@ -18,18 +18,12 @@
     </div>
 
     <?php
-        // Cek akumulasi mutasi rekening koran untuk auto-sync jika ada
-        $totRekKreditBU = 0;
-        $totRekDebitBU  = 0;
-        if (!empty($rekening) && is_array($rekening)) {
-            foreach ($rekening as $rk) {
-                $m = max(1, (int)($rk['jumlah_bulan'] ?? 6));
-                $k = (float)($rk['total_mutasi_kredit'] ?? 0);
-                $d = (float)($rk['total_mutasi_debit'] ?? 0);
-                $totRekKreditBU += round($k / $m);
-                $totRekDebitBU  += round($d / $m);
-            }
-        }
+        // Cek akumulasi mutasi rekening koran memakai agregator resmi agar multi-PDF per rekening tidak dobel hitung
+        $aggRekBU = \App\Models\KreditRekeningModel::hitungAgregatRekening($rekening ?? []);
+        $totRekKreditBU = (float)($aggRekBU['total_avg_kredit_kotor'] ?? 0);
+        $totRekDebitBU  = (float)($aggRekBU['total_avg_debit'] ?? 0);
+        $totPriveBulananRekBU = (float)($aggRekBU['total_prive_bulanan'] ?? 0);
+        $totPriveTahunanRekBU = (float)($aggRekBU['total_prive_tahunan'] ?? 0);
         $autoOmzetRekBU = ($totRekKreditBU > 0) ? $totRekKreditBU : 0;
 
         // Nominal awal murni dari database (default 0 / kosongan jika belum diisi)
@@ -141,8 +135,8 @@
                 }
                 if ($bPct <= 0) $bPct = 10;
 
-                // Rumus resmi komite kredit: angsuran_per_bulan = (plafon + (plafon * (bunga_persen / 100) * (tenor_bulan / 12))) / tenor_bulan
-                if ($pAcuan > 0) {
+                // Rumus resmi komite kredit dipakai hanya sebagai fallback bila angsuran SLIK dari DB belum terisi
+                if ($angs <= 0 && $pAcuan > 0) {
                     $angs = (int)round(($pAcuan + ($pAcuan * ($bPct / 100) * ($jwBln / 12))) / $jwBln);
                 }
 
@@ -164,18 +158,20 @@
             }
         }
 
-        // 5. Data Daftar Hutang Dinamis (Prioritas: Data Tersimpan -> Otomatis SLIK)
+        // 5. Data Daftar Hutang Dinamis: gabungkan SLIK OJK aktif (non-pengurus) + utang manual tersimpan
         $rawDetailUtang = $keuangan['detail_utang_json'] ?? '';
-        $listDetailUtang = [];
+        $listUtangManual = [];
         if (!empty($rawDetailUtang) && $rawDetailUtang !== '[]') {
             $decU = json_decode($rawDetailUtang, true);
             if (is_array($decU) && count($decU) > 0) {
-                $listDetailUtang = $decU;
+                foreach ($decU as $uItem) {
+                    if (empty($uItem['is_slik'])) {
+                        $listUtangManual[] = $uItem;
+                    }
+                }
             }
         }
-        if (empty($listDetailUtang) && !empty($listSlikAutoUtang)) {
-            $listDetailUtang = $listSlikAutoUtang;
-        }
+        $listDetailUtang = array_merge($listSlikAutoUtang, $listUtangManual);
 
         // Auto-sync HPP dari Mutasi Debit Rekening Koran bila belum ada item HPP yang terisi (> 0)
         $totalBebanAwalBU = 0;
@@ -207,14 +203,17 @@
             }
         }
 
-        // Ekstraksi nilai Piutang dari data Aset
+        // Ekstraksi nilai Piutang & Total Pembelian Aset dari Kotak 3
         $piutangAsetBU = 0;
+        $totalAsetAwalBU = 0;
         if (!empty($listDetailHppBU)) {
             foreach ($listDetailHppBU as $it) {
-                if (($it['kategori'] ?? '') === 'aset') {
+                if (strtolower((string)($it['kategori'] ?? 'hpp')) === 'aset') {
+                    $nomIt = (float)($it['nominal'] ?? 0);
+                    $totalAsetAwalBU += $nomIt;
                     $nmAset = strtolower($it['nama'] ?? '');
                     if (strpos($nmAset, 'piutang') !== false || strpos($nmAset, 'tagihan') !== false || strpos($nmAset, 'invoice') !== false) {
-                        $piutangAsetBU += (float)($it['nominal'] ?? 0);
+                        $piutangAsetBU += $nomIt;
                     }
                 }
             }
@@ -493,7 +492,7 @@
         <input type="hidden" name="hpp_persen_rk" id="hpp_persen_rk" value="<?= esc($persenHppBU) ?>">
         <input type="hidden" name="hpp_nominal_rk" id="nomHppRKInput" value="<?= esc($nomHppAwalBU) ?>">
         <input type="hidden" name="detail_hpp_rk" id="detail_hpp_rk" value="<?= esc(!empty($listDetailHppBU) ? json_encode($listDetailHppBU) : '[]') ?>">
-        <input type="hidden" name="total_aset_hpp_rk" id="total_aset_hpp_rk" value="0">
+        <input type="hidden" name="total_aset_hpp_rk" id="total_aset_hpp_rk" value="<?= esc($totalAsetAwalBU) ?>">
         <input type="hidden" name="biaya_hidup_nominal_rk" id="biaya_hidup_nominal_rk" value="<?= esc($nomBebanOperasional) ?>">
         <input type="hidden" name="biaya_hidup_persen_rk" id="biaya_hidup_persen_rk" value="<?= esc($keuangan['biaya_hidup_persen_rk'] ?? 0) ?>">
         <input type="hidden" name="beban_lainnya_nominal_rk" id="beban_lainnya_nominal_rk" value="<?= esc($keuangan['beban_lainnya_nominal_rk'] ?? 0) ?>">
@@ -526,6 +525,8 @@
     window.ESTIMASI_ANGSURAN_BARU = <?= (float)$estimasiAngsuranBaru ?>;
     window.TOTAL_AVG_KREDIT_REK = <?= (float)$totRekKreditBU ?>;
     window.TOTAL_AVG_DEBIT_REK = <?= (float)$totRekDebitBU ?>;
+    window.TOTAL_PRIVE_BULANAN_REK = <?= (float)$totPriveBulananRekBU ?>;
+    window.TOTAL_PRIVE_TAHUNAN_REK = <?= (float)$totPriveTahunanRekBU ?>;
     window.daftarHpp = <?= !empty($listDetailHppBU) ? json_encode($listDetailHppBU, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) : '[]' ?>;
     window.daftarUtang = <?= !empty($listDetailUtang) ? json_encode($listDetailUtang, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) : '[]' ?>;
     if (typeof initDaftarUtang === 'function') {

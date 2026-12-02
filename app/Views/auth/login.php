@@ -89,9 +89,9 @@ if ($jam >= 4 && $jam < 11) {
         <div class="flex-1 lg:col-span-7 flex flex-col justify-between px-4 sm:px-10 py-5 sm:py-8 bg-white">
             <!-- Top Bar -->
             <div class="flex items-center justify-between gap-3 max-w-xl w-full mx-auto">
-                <div class="flex items-center gap-2 shrink-0 select-none">
-                    <img src="<?= base_url($brandLogo) ?>" alt="<?= esc($brandName) ?>" class="h-7 w-7 object-contain">
-                    <span class="text-sm font-bold text-slate-950 tracking-tight"><?= esc($brandName) ?></span>
+                <div class="flex items-center gap-2 min-w-0 select-none">
+                    <img src="<?= base_url($brandLogo) ?>" alt="<?= esc($brandName) ?>" class="h-7 w-7 object-contain shrink-0">
+                    <span class="text-sm font-bold text-slate-950 tracking-tight truncate"><?= esc($brandName) ?></span>
                 </div>
                 <a href="<?= base_url('/') ?>" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-200 text-xs font-medium text-slate-600 hover:text-blue-700 hover:border-blue-200 hover:bg-blue-50/50 transition shrink-0">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -207,124 +207,124 @@ if ($jam >= 4 && $jam < 11) {
 
                 <!-- PANEL AKUN UJI COBA LENGKAP (11 AKUN OPERASIONAL) -->
                 <div id="panelAkunSimulasi" class="mt-6 pt-5 border-t border-slate-200">
-                    <div class="flex items-center justify-between mb-2.5">
-                        <div class="flex items-center gap-1.5">
-                            <span class="w-2 h-2 rounded-full bg-blue-600 animate-pulse"></span>
+                    <div class="flex flex-wrap items-center justify-between gap-1.5 mb-2.5">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                            <span class="w-2 h-2 rounded-full bg-blue-600 animate-pulse shrink-0"></span>
                             <span class="text-xs font-bold text-slate-800 uppercase tracking-wider">Akun Simulasi (11 Akun)</span>
                         </div>
                         <span class="text-[11px] text-slate-500 font-medium">Klik untuk isi otomatis</span>
                     </div>
 
                     <!-- Role Switcher Tabs -->
-                    <div class="flex items-center gap-1 p-1 bg-slate-100 rounded-lg mb-2.5">
-                        <button type="button" onclick="switchDemoTab('tab-reviewer', this)" class="demo-tab-btn flex-1 px-2 py-1.5 text-center text-[11px] font-bold whitespace-nowrap rounded-md transition bg-white text-blue-700 shadow-xs cursor-pointer">
+                    <div class="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg mb-2.5">
+                        <button type="button" onclick="switchDemoTab('tab-reviewer', this)" class="demo-tab-btn w-full min-w-0 flex items-center justify-center px-1.5 sm:px-2 py-1.5 text-center text-[10px] sm:text-[11px] leading-tight font-bold rounded-md transition bg-white text-blue-700 shadow-xs cursor-pointer">
                             Reviewer (4)
                         </button>
-                        <button type="button" onclick="switchDemoTab('tab-pengusul', this)" class="demo-tab-btn flex-1 px-2 py-1.5 text-center text-[11px] font-semibold whitespace-nowrap rounded-md transition text-slate-600 hover:text-slate-900 cursor-pointer">
+                        <button type="button" onclick="switchDemoTab('tab-pengusul', this)" class="demo-tab-btn w-full min-w-0 flex items-center justify-center px-1.5 sm:px-2 py-1.5 text-center text-[10px] sm:text-[11px] leading-tight font-semibold rounded-md transition text-slate-600 hover:text-slate-900 cursor-pointer">
                             Pengusul (4)
                         </button>
-                        <button type="button" onclick="switchDemoTab('tab-manajemen', this)" class="demo-tab-btn flex-1 px-2 py-1.5 text-center text-[11px] font-semibold whitespace-nowrap rounded-md transition text-slate-600 hover:text-slate-900 cursor-pointer">
+                        <button type="button" onclick="switchDemoTab('tab-manajemen', this)" class="demo-tab-btn w-full min-w-0 flex items-center justify-center px-1.5 sm:px-2 py-1.5 text-center text-[10px] sm:text-[11px] leading-tight font-semibold rounded-md transition text-slate-600 hover:text-slate-900 cursor-pointer">
                             SLIK, CEO &amp; Admin
                         </button>
                     </div>
 
                     <!-- Tab 1: Reviewer (4 Akun) -->
-                    <div id="tab-reviewer" class="demo-tab-content grid grid-cols-2 gap-2">
-                        <button type="button" onclick="quickFill('reviewer', 'reviewer123', 'Reviewer 1')" class="p-2.5 text-left bg-white hover:bg-blue-50/60 border border-slate-200 hover:border-blue-300 rounded-lg transition group cursor-pointer shadow-2xs">
-                            <div class="flex items-center justify-between">
-                                <span class="text-[10px] font-bold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">Reviewer 1</span>
-                                <span class="text-[10px] font-mono text-slate-400 group-hover:text-blue-600">reviewer</span>
+                    <div id="tab-reviewer" class="demo-tab-content grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <button type="button" onclick="quickFill('reviewer', 'reviewer123', 'Reviewer 1')" class="w-full min-w-0 overflow-hidden p-2.5 text-left bg-white hover:bg-blue-50/60 border border-slate-200 hover:border-blue-300 rounded-lg transition group cursor-pointer shadow-2xs">
+                            <div class="flex items-center justify-between gap-1.5 min-w-0">
+                                <span class="text-[10px] font-bold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded shrink-0">Reviewer 1</span>
+                                <span class="text-[10px] font-mono text-slate-400 group-hover:text-blue-600 truncate">reviewer</span>
                             </div>
                             <div class="text-xs font-semibold text-slate-800 truncate mt-1">Rian Hidayat, CRA</div>
-                            <div class="text-[10px] text-slate-400">Senior Credit Reviewer</div>
+                            <div class="text-[10px] text-slate-400 truncate">Senior Credit Reviewer</div>
                         </button>
-                        <button type="button" onclick="quickFill('reviewer2', 'reviewer123', 'Reviewer 2')" class="p-2.5 text-left bg-white hover:bg-blue-50/60 border border-slate-200 hover:border-blue-300 rounded-lg transition group cursor-pointer shadow-2xs">
-                            <div class="flex items-center justify-between">
-                                <span class="text-[10px] font-bold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">Reviewer 2</span>
-                                <span class="text-[10px] font-mono text-slate-400 group-hover:text-blue-600">reviewer2</span>
+                        <button type="button" onclick="quickFill('reviewer2', 'reviewer123', 'Reviewer 2')" class="w-full min-w-0 overflow-hidden p-2.5 text-left bg-white hover:bg-blue-50/60 border border-slate-200 hover:border-blue-300 rounded-lg transition group cursor-pointer shadow-2xs">
+                            <div class="flex items-center justify-between gap-1.5 min-w-0">
+                                <span class="text-[10px] font-bold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded shrink-0">Reviewer 2</span>
+                                <span class="text-[10px] font-mono text-slate-400 group-hover:text-blue-600 truncate">reviewer2</span>
                             </div>
                             <div class="text-xs font-semibold text-slate-800 truncate mt-1">Ratna Kusuma, CRP</div>
-                            <div class="text-[10px] text-slate-400">Risk & Compliance Reviewer</div>
+                            <div class="text-[10px] text-slate-400 truncate">Risk &amp; Compliance Reviewer</div>
                         </button>
-                        <button type="button" onclick="quickFill('reviewer3', 'reviewer123', 'Reviewer 3')" class="p-2.5 text-left bg-white hover:bg-blue-50/60 border border-slate-200 hover:border-blue-300 rounded-lg transition group cursor-pointer shadow-2xs">
-                            <div class="flex items-center justify-between">
-                                <span class="text-[10px] font-bold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">Reviewer 3</span>
-                                <span class="text-[10px] font-mono text-slate-400 group-hover:text-blue-600">reviewer3</span>
+                        <button type="button" onclick="quickFill('reviewer3', 'reviewer123', 'Reviewer 3')" class="w-full min-w-0 overflow-hidden p-2.5 text-left bg-white hover:bg-blue-50/60 border border-slate-200 hover:border-blue-300 rounded-lg transition group cursor-pointer shadow-2xs">
+                            <div class="flex items-center justify-between gap-1.5 min-w-0">
+                                <span class="text-[10px] font-bold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded shrink-0">Reviewer 3</span>
+                                <span class="text-[10px] font-mono text-slate-400 group-hover:text-blue-600 truncate">reviewer3</span>
                             </div>
                             <div class="text-xs font-semibold text-slate-800 truncate mt-1">Agus Setiawan, M.M.</div>
-                            <div class="text-[10px] text-slate-400">Financial Analyst Reviewer</div>
+                            <div class="text-[10px] text-slate-400 truncate">Financial Analyst Reviewer</div>
                         </button>
-                        <button type="button" onclick="quickFill('reviewer4', 'reviewer123', 'Reviewer 4')" class="p-2.5 text-left bg-white hover:bg-blue-50/60 border border-slate-200 hover:border-blue-300 rounded-lg transition group cursor-pointer shadow-2xs">
-                            <div class="flex items-center justify-between">
-                                <span class="text-[10px] font-bold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">Reviewer 4</span>
-                                <span class="text-[10px] font-mono text-slate-400 group-hover:text-blue-600">reviewer4</span>
+                        <button type="button" onclick="quickFill('reviewer4', 'reviewer123', 'Reviewer 4')" class="w-full min-w-0 overflow-hidden p-2.5 text-left bg-white hover:bg-blue-50/60 border border-slate-200 hover:border-blue-300 rounded-lg transition group cursor-pointer shadow-2xs">
+                            <div class="flex items-center justify-between gap-1.5 min-w-0">
+                                <span class="text-[10px] font-bold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded shrink-0">Reviewer 4</span>
+                                <span class="text-[10px] font-mono text-slate-400 group-hover:text-blue-600 truncate">reviewer4</span>
                             </div>
                             <div class="text-xs font-semibold text-slate-800 truncate mt-1">Dewi Lestari, Ak.</div>
-                            <div class="text-[10px] text-slate-400">Legal & Agunan Reviewer</div>
+                            <div class="text-[10px] text-slate-400 truncate">Legal &amp; Agunan Reviewer</div>
                         </button>
                     </div>
 
                     <!-- Tab 2: Pengusul / AO (4 Akun) -->
-                    <div id="tab-pengusul" class="demo-tab-content grid grid-cols-2 gap-2 hidden">
-                        <button type="button" onclick="quickFill('pengusul', 'pengusul123', 'Pengusul 1')" class="p-2.5 text-left bg-white hover:bg-emerald-50/60 border border-slate-200 hover:border-emerald-300 rounded-lg transition group cursor-pointer shadow-2xs">
-                            <div class="flex items-center justify-between">
-                                <span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">Pengusul 1</span>
-                                <span class="text-[10px] font-mono text-slate-400 group-hover:text-emerald-600">pengusul</span>
+                    <div id="tab-pengusul" class="demo-tab-content grid grid-cols-1 sm:grid-cols-2 gap-2 hidden">
+                        <button type="button" onclick="quickFill('pengusul', 'pengusul123', 'Pengusul 1')" class="w-full min-w-0 overflow-hidden p-2.5 text-left bg-white hover:bg-emerald-50/60 border border-slate-200 hover:border-emerald-300 rounded-lg transition group cursor-pointer shadow-2xs">
+                            <div class="flex items-center justify-between gap-1.5 min-w-0">
+                                <span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded shrink-0">Pengusul 1</span>
+                                <span class="text-[10px] font-mono text-slate-400 group-hover:text-emerald-600 truncate">pengusul</span>
                             </div>
                             <div class="text-xs font-semibold text-slate-800 truncate mt-1">Budi Pratama, S.E.</div>
-                            <div class="text-[10px] text-slate-400">Account Officer Komersil</div>
+                            <div class="text-[10px] text-slate-400 truncate">Account Officer Komersil</div>
                         </button>
-                        <button type="button" onclick="quickFill('pengusul2', 'pengusul123', 'Pengusul 2')" class="p-2.5 text-left bg-white hover:bg-emerald-50/60 border border-slate-200 hover:border-emerald-300 rounded-lg transition group cursor-pointer shadow-2xs">
-                            <div class="flex items-center justify-between">
-                                <span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">Pengusul 2</span>
-                                <span class="text-[10px] font-mono text-slate-400 group-hover:text-emerald-600">pengusul2</span>
+                        <button type="button" onclick="quickFill('pengusul2', 'pengusul123', 'Pengusul 2')" class="w-full min-w-0 overflow-hidden p-2.5 text-left bg-white hover:bg-emerald-50/60 border border-slate-200 hover:border-emerald-300 rounded-lg transition group cursor-pointer shadow-2xs">
+                            <div class="flex items-center justify-between gap-1.5 min-w-0">
+                                <span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded shrink-0">Pengusul 2</span>
+                                <span class="text-[10px] font-mono text-slate-400 group-hover:text-emerald-600 truncate">pengusul2</span>
                             </div>
                             <div class="text-xs font-semibold text-slate-800 truncate mt-1">Siti Rahmawati, S.E.</div>
-                            <div class="text-[10px] text-slate-400">Account Officer Mikro/SME</div>
+                            <div class="text-[10px] text-slate-400 truncate">Account Officer Mikro/SME</div>
                         </button>
-                        <button type="button" onclick="quickFill('pengusul3', 'pengusul123', 'Pengusul 3')" class="p-2.5 text-left bg-white hover:bg-emerald-50/60 border border-slate-200 hover:border-emerald-300 rounded-lg transition group cursor-pointer shadow-2xs">
-                            <div class="flex items-center justify-between">
-                                <span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">Pengusul 3</span>
-                                <span class="text-[10px] font-mono text-slate-400 group-hover:text-emerald-600">pengusul3</span>
+                        <button type="button" onclick="quickFill('pengusul3', 'pengusul123', 'Pengusul 3')" class="w-full min-w-0 overflow-hidden p-2.5 text-left bg-white hover:bg-emerald-50/60 border border-slate-200 hover:border-emerald-300 rounded-lg transition group cursor-pointer shadow-2xs">
+                            <div class="flex items-center justify-between gap-1.5 min-w-0">
+                                <span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded shrink-0">Pengusul 3</span>
+                                <span class="text-[10px] font-mono text-slate-400 group-hover:text-emerald-600 truncate">pengusul3</span>
                             </div>
                             <div class="text-xs font-semibold text-slate-800 truncate mt-1">Dedi Kurniawan, S.E.</div>
-                            <div class="text-[10px] text-slate-400">Account Officer Konsumer</div>
+                            <div class="text-[10px] text-slate-400 truncate">Account Officer Konsumer</div>
                         </button>
-                        <button type="button" onclick="quickFill('pengusul4', 'pengusul123', 'Pengusul 4')" class="p-2.5 text-left bg-white hover:bg-emerald-50/60 border border-slate-200 hover:border-emerald-300 rounded-lg transition group cursor-pointer shadow-2xs">
-                            <div class="flex items-center justify-between">
-                                <span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">Pengusul 4</span>
-                                <span class="text-[10px] font-mono text-slate-400 group-hover:text-emerald-600">pengusul4</span>
+                        <button type="button" onclick="quickFill('pengusul4', 'pengusul123', 'Pengusul 4')" class="w-full min-w-0 overflow-hidden p-2.5 text-left bg-white hover:bg-emerald-50/60 border border-slate-200 hover:border-emerald-300 rounded-lg transition group cursor-pointer shadow-2xs">
+                            <div class="flex items-center justify-between gap-1.5 min-w-0">
+                                <span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded shrink-0">Pengusul 4</span>
+                                <span class="text-[10px] font-mono text-slate-400 group-hover:text-emerald-600 truncate">pengusul4</span>
                             </div>
                             <div class="text-xs font-semibold text-slate-800 truncate mt-1">Maya Anggraini, S.M.</div>
-                            <div class="text-[10px] text-slate-400">Account Officer Korporasi</div>
+                            <div class="text-[10px] text-slate-400 truncate">Account Officer Korporasi</div>
                         </button>
                     </div>
 
                     <!-- Tab 3: Manajemen (3 Akun) -->
-                    <div id="tab-manajemen" class="demo-tab-content grid grid-cols-3 gap-2 hidden">
-                        <button type="button" onclick="quickFill('ceo', 'ceo123', 'CEO')" class="p-2.5 text-left bg-white hover:bg-purple-50/60 border border-slate-200 hover:border-purple-300 rounded-lg transition group cursor-pointer shadow-2xs">
-                            <div class="flex items-center justify-between">
-                                <span class="text-[10px] font-bold text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded">CEO</span>
-                                <span class="text-[10px] font-mono text-slate-400 group-hover:text-purple-600">ceo</span>
+                    <div id="tab-manajemen" class="demo-tab-content grid grid-cols-1 sm:grid-cols-3 gap-2 hidden">
+                        <button type="button" onclick="quickFill('ceo', 'ceo123', 'CEO')" class="w-full min-w-0 overflow-hidden p-2.5 text-left bg-white hover:bg-purple-50/60 border border-slate-200 hover:border-purple-300 rounded-lg transition group cursor-pointer shadow-2xs">
+                            <div class="flex items-center justify-between gap-1.5 min-w-0">
+                                <span class="text-[10px] font-bold text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded shrink-0">CEO</span>
+                                <span class="text-[10px] font-mono text-slate-400 group-hover:text-purple-600 truncate">ceo</span>
                             </div>
                             <div class="text-xs font-semibold text-slate-800 truncate mt-1">Dr. H. Hendra W.</div>
-                            <div class="text-[10px] text-slate-400">Direktur Utama</div>
+                            <div class="text-[10px] text-slate-400 truncate">Direktur Utama</div>
                         </button>
-                        <button type="button" onclick="quickFill('slik', 'slik123', 'Petugas SLIK')" class="p-2.5 text-left bg-white hover:bg-cyan-50/60 border border-slate-200 hover:border-cyan-300 rounded-lg transition group cursor-pointer shadow-2xs">
-                            <div class="flex items-center justify-between">
-                                <span class="text-[10px] font-bold text-cyan-700 bg-cyan-50 px-1.5 py-0.5 rounded">SLIK</span>
-                                <span class="text-[10px] font-mono text-slate-400 group-hover:text-cyan-600">slik</span>
+                        <button type="button" onclick="quickFill('slik', 'slik123', 'Petugas SLIK')" class="w-full min-w-0 overflow-hidden p-2.5 text-left bg-white hover:bg-cyan-50/60 border border-slate-200 hover:border-cyan-300 rounded-lg transition group cursor-pointer shadow-2xs">
+                            <div class="flex items-center justify-between gap-1.5 min-w-0">
+                                <span class="text-[10px] font-bold text-cyan-700 bg-cyan-50 px-1.5 py-0.5 rounded shrink-0">SLIK</span>
+                                <span class="text-[10px] font-mono text-slate-400 group-hover:text-cyan-600 truncate">slik</span>
                             </div>
                             <div class="text-xs font-semibold text-slate-800 truncate mt-1">Ahmad Fauzi</div>
-                            <div class="text-[10px] text-slate-400">Verifikator SLIK</div>
+                            <div class="text-[10px] text-slate-400 truncate">Verifikator SLIK</div>
                         </button>
-                        <button type="button" onclick="quickFill('superadmin', 'admin123', 'Superadmin')" class="p-2.5 text-left bg-white hover:bg-rose-50/60 border border-slate-200 hover:border-rose-300 rounded-lg transition group cursor-pointer shadow-2xs">
-                            <div class="flex items-center justify-between">
-                                <span class="text-[10px] font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded">Admin</span>
-                                <span class="text-[10px] font-mono text-slate-400 group-hover:text-rose-600">superadmin</span>
+                        <button type="button" onclick="quickFill('superadmin', 'admin123', 'Superadmin')" class="w-full min-w-0 overflow-hidden p-2.5 text-left bg-white hover:bg-rose-50/60 border border-slate-200 hover:border-rose-300 rounded-lg transition group cursor-pointer shadow-2xs">
+                            <div class="flex items-center justify-between gap-1.5 min-w-0">
+                                <span class="text-[10px] font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded shrink-0">Admin</span>
+                                <span class="text-[10px] font-mono text-slate-400 group-hover:text-rose-600 truncate">superadmin</span>
                             </div>
                             <div class="text-xs font-semibold text-slate-800 truncate mt-1">Superadmin</div>
-                            <div class="text-[10px] text-slate-400">Administrator</div>
+                            <div class="text-[10px] text-slate-400 truncate">Administrator</div>
                         </button>
                     </div>
                 </div>
@@ -522,9 +522,9 @@ if ($jam >= 4 && $jam < 11) {
             if (target) target.classList.remove('hidden');
 
             document.querySelectorAll('.demo-tab-btn').forEach(b => {
-                b.className = 'demo-tab-btn flex-1 px-2 py-1.5 text-center text-[11px] font-semibold whitespace-nowrap rounded-md transition text-slate-600 hover:text-slate-900 cursor-pointer';
+                b.className = 'demo-tab-btn w-full min-w-0 flex items-center justify-center px-1.5 sm:px-2 py-1.5 text-center text-[10px] sm:text-[11px] leading-tight font-semibold rounded-md transition text-slate-600 hover:text-slate-900 cursor-pointer';
             });
-            btn.className = 'demo-tab-btn flex-1 px-2 py-1.5 text-center text-[11px] font-bold whitespace-nowrap rounded-md transition bg-white text-blue-700 shadow-xs cursor-pointer';
+            btn.className = 'demo-tab-btn w-full min-w-0 flex items-center justify-center px-1.5 sm:px-2 py-1.5 text-center text-[10px] sm:text-[11px] leading-tight font-bold rounded-md transition bg-white text-blue-700 shadow-xs cursor-pointer';
         }
 
         function quickFill(user, pass, label) {

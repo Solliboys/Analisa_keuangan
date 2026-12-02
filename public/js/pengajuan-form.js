@@ -1021,6 +1021,7 @@ function handleStepperClick(targetTab) {
     }
 
     if (normalizeTab(steps[targetIdx]) === 'laporan' || normalizeTab(currentTab) === 9) {
+        if (typeof kalkulasiTotalHppDanAset === 'function') kalkulasiTotalHppDanAset();
         if (typeof hitungLabaRugi === 'function') hitungLabaRugi();
         if (typeof window.sinkronkanLaporanKeuangan === 'function') window.sinkronkanLaporanKeuangan();
     }
@@ -1074,6 +1075,8 @@ function goToTab(tabIndex) {
     }
     if (normTabCheck === 'laporan' || currentTab === 'laporan') {
         if (window.IS_BADAN_USAHA) {
+            if (typeof kalkulasiTotalHppDanAset === 'function') kalkulasiTotalHppDanAset();
+            if (typeof hitungLabaRugi === 'function') hitungLabaRugi();
             if (typeof hitungDataLaporanDariDOM === 'function' && typeof isiDataLaporanBU === 'function') {
                 try {
                     const domData = hitungDataLaporanDariDOM();
@@ -1246,6 +1249,7 @@ function tabNav(delta) {
         if (nextIdx >= 0 && nextIdx < steps.length) {
             const nextStep = steps[nextIdx];
             if (normalizeTab(nextStep) === 'laporan' || normalizeTab(currentTab) === 9) {
+                if (typeof kalkulasiTotalHppDanAset === 'function') kalkulasiTotalHppDanAset();
                 if (typeof hitungLabaRugi === 'function') hitungLabaRugi();
                 if (typeof window.sinkronkanLaporanKeuangan === 'function') window.sinkronkanLaporanKeuangan();
             }
@@ -6913,11 +6917,13 @@ async function simpanForm(isComplete = false, showNotification = true, isManualD
         return await runSaveTask();
     })();
     inFlightSavePromise = currentPromise;
+    window._inFlightSavePromise = currentPromise;
     try {
         return await currentPromise;
     } finally {
         if (inFlightSavePromise === currentPromise) {
             inFlightSavePromise = null;
+            window._inFlightSavePromise = null;
         }
     }
 }

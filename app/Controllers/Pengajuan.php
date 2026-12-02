@@ -2302,6 +2302,42 @@ class Pengajuan extends BaseController
             $totCicilanSlikSave = $this->cleanNumber($input['cicilan_slik_per_bulan']);
         }
 
+        $cek = $this->keuanganModel->where('kredit_id', $kreditId)->first();
+        $keepNum = function (string $key, float $default = 0.0) use ($input, $cek): float {
+            if (array_key_exists($key, $input) && $input[$key] !== '' && $input[$key] !== null) {
+                return $this->cleanNumber($input[$key]);
+            }
+            return ($cek && isset($cek[$key]) && $cek[$key] !== null && $cek[$key] !== '') ? (float)$cek[$key] : $default;
+        };
+        $keepNullableNum = function (string $key) use ($input, $cek): ?float {
+            if (array_key_exists($key, $input)) {
+                return ($input[$key] !== '' && $input[$key] !== null) ? $this->cleanNumber($input[$key]) : null;
+            }
+            return ($cek && isset($cek[$key]) && $cek[$key] !== null && $cek[$key] !== '') ? (float)$cek[$key] : null;
+        };
+
+        $piutangSave = null;
+        if (array_key_exists('input_piutang_akhir', $input)) {
+            $piutangSave = ($input['input_piutang_akhir'] !== '' && $input['input_piutang_akhir'] !== null) ? $this->cleanNumber($input['input_piutang_akhir']) : null;
+        } elseif (array_key_exists('piutang_aset', $input) && $input['piutang_aset'] !== '') {
+            $piutangSave = $this->cleanNumber($input['piutang_aset']);
+        } elseif ($cek && isset($cek['input_piutang_akhir']) && $cek['input_piutang_akhir'] !== null && $cek['input_piutang_akhir'] !== '') {
+            $piutangSave = (float)$cek['input_piutang_akhir'];
+        }
+
+        // Badan Usaha tidak memiliki input manual pembayaran pokok; jangan simpan total angsuran (pokok + bunga) ke input_pembayaran_pokok
+        if (array_key_exists('input_pembayaran_pokok', $input) && $input['input_pembayaran_pokok'] !== '' && $this->cleanNumber($input['input_pembayaran_pokok']) > 0) {
+            $pokokSave = $this->cleanNumber($input['input_pembayaran_pokok']);
+        } elseif ($isBUKeu) {
+            $pokokSave = 0;
+        } else {
+            $pokokSave = $totCicilanSlikSave;
+        }
+
+        $bungaSave = $isBUKeu
+            ? (array_key_exists('input_beban_bunga', $input) ? $this->cleanNumber($input['input_beban_bunga']) : 0)
+            : $keepNum('input_beban_bunga', 0.0);
+
         $dataKeu = [
             'kredit_id'                     => $kreditId,
             'pendapatan_rk'                 => $pRK,
@@ -2338,33 +2374,33 @@ class Pengajuan extends BaseController
             'status_dsc_rk'                 => $statusRK,
             'status_dsc_iv'                 => $statusIV,
 
-            // === INPUT NERACA & ARUS KAS TAHAP 9 ===
-            'neraca_awal_kas'               => $this->cleanNumber($input['neraca_awal_kas'] ?? 0),
-            'input_piutang_akhir'           => isset($input['input_piutang_akhir']) && $input['input_piutang_akhir'] !== '' ? $this->cleanNumber($input['input_piutang_akhir']) : null,
-            'input_persediaan_akhir'        => isset($input['input_persediaan_akhir']) && $input['input_persediaan_akhir'] !== '' ? $this->cleanNumber($input['input_persediaan_akhir']) : null,
-            'neraca_awal_piutang'           => $this->cleanNumber($input['neraca_awal_piutang'] ?? 0),
-            'neraca_awal_persediaan'        => $this->cleanNumber($input['neraca_awal_persediaan'] ?? 0),
-            'neraca_aset_tetap_bruto'       => $this->cleanNumber($input['neraca_aset_tetap_bruto'] ?? 0),
-            'neraca_akumulasi_penyusutan'   => $this->cleanNumber($input['neraca_akumulasi_penyusutan'] ?? 0),
-            'input_capex'                   => $this->cleanNumber($input['input_capex'] ?? 0),
-            'input_capex_umur_ekonomis'     => !empty($input['input_capex_umur_ekonomis']) ? (int)$input['input_capex_umur_ekonomis'] : 5,
-            'beban_depresiasi'              => isset($input['beban_depresiasi']) && $input['beban_depresiasi'] !== '' ? $this->cleanNumber($input['beban_depresiasi']) : null,
-            'neraca_awal_aset_tetap'        => $this->cleanNumber($input['neraca_awal_aset_tetap'] ?? 0),
-            'input_utang_usaha_akhir'       => isset($input['input_utang_usaha_akhir']) && $input['input_utang_usaha_akhir'] !== '' ? $this->cleanNumber($input['input_utang_usaha_akhir']) : null,
+            // === INPUT NERACA & ARUS KAS TAHAP 9 (jangan timpa field yang tidak dikirim form menjadi 0) ===
+            'neraca_awal_kas'               => $keepNum('neraca_awal_kas', 0.0),
+            'input_piutang_akhir'           => $piutangSave,
+            'input_persediaan_akhir'        => $keepNullableNum('input_persediaan_akhir'),
+            'neraca_awal_piutang'           => $keepNum('neraca_awal_piutang', 0.0),
+            'neraca_awal_persediaan'        => $keepNum('neraca_awal_persediaan', 0.0),
+            'neraca_aset_tetap_bruto'       => $keepNum('neraca_aset_tetap_bruto', 0.0),
+            'neraca_akumulasi_penyusutan'   => $keepNum('neraca_akumulasi_penyusutan', 0.0),
+            'input_capex'                   => $keepNum('input_capex', 0.0),
+            'input_capex_umur_ekonomis'     => !empty($input['input_capex_umur_ekonomis']) ? (int)$input['input_capex_umur_ekonomis'] : ((int)($cek['input_capex_umur_ekonomis'] ?? 5) ?: 5),
+            'beban_depresiasi'              => $keepNullableNum('beban_depresiasi'),
+            'neraca_awal_aset_tetap'        => $keepNum('neraca_awal_aset_tetap', 0.0),
+            'input_utang_usaha_akhir'       => $keepNullableNum('input_utang_usaha_akhir'),
             'neraca_utang_bank_lancar'      => 0,
             'neraca_utang_bank_panjang'     => $totUtangBankSlik,
-            'input_pembayaran_pokok'        => $this->cleanNumber($input['input_pembayaran_pokok'] ?? 0) > 0 ? $this->cleanNumber($input['input_pembayaran_pokok'] ?? 0) : $totCicilanSlikSave,
-            'neraca_awal_utang_usaha'       => $this->cleanNumber($input['neraca_awal_utang_usaha'] ?? 0),
-            'neraca_awal_utang_bank'        => $this->cleanNumber($input['neraca_awal_utang_bank'] ?? 0),
-            'neraca_hari_utang_dpo'         => !empty($input['neraca_hari_utang_dpo']) ? (int)$input['neraca_hari_utang_dpo'] : 30,
+            'input_pembayaran_pokok'        => $pokokSave,
+            'neraca_awal_utang_usaha'       => $keepNum('neraca_awal_utang_usaha', 0.0),
+            'neraca_awal_utang_bank'        => $keepNum('neraca_awal_utang_bank', 0.0),
+            'neraca_hari_utang_dpo'         => !empty($input['neraca_hari_utang_dpo']) ? (int)$input['neraca_hari_utang_dpo'] : ((int)($cek['neraca_hari_utang_dpo'] ?? 30) ?: 30),
             'neraca_awal_modal_disetor'     => $this->cleanNumber($input['keu_neraca_modal_disetor'] ?? ($input['neraca_modal_disetor'] ?? 0)),
-            'neraca_awal_laba_ditahan'      => $this->cleanNumber($input['neraca_awal_laba_ditahan'] ?? 0),
+            'neraca_awal_laba_ditahan'      => $keepNum('neraca_awal_laba_ditahan', 0.0),
             'input_prive_dividen'           => $this->cleanNumber($input['input_prive_dividen'] ?? 0),
-            'input_beban_bunga'             => $this->cleanNumber($input['input_beban_bunga'] ?? 0),
-            'input_beban_pajak'             => isset($input['input_beban_pajak']) && $input['input_beban_pajak'] !== '' ? $this->cleanNumber($input['input_beban_pajak']) : null,
-            'input_pinjaman_baru'           => $this->cleanNumber($input['input_pinjaman_baru'] ?? 0),
-            'input_setoran_modal'           => $this->cleanNumber($input['input_setoran_modal'] ?? 0),
-            'neraca_hari_stok_dio'          => !empty($input['neraca_hari_stok_dio']) ? (int)$input['neraca_hari_stok_dio'] : 45,
+            'input_beban_bunga'             => $bungaSave,
+            'input_beban_pajak'             => $keepNullableNum('input_beban_pajak'),
+            'input_pinjaman_baru'           => $keepNum('input_pinjaman_baru', 0.0),
+            'input_setoran_modal'           => $keepNum('input_setoran_modal', 0.0),
+            'neraca_hari_stok_dio'          => !empty($input['neraca_hari_stok_dio']) ? (int)$input['neraca_hari_stok_dio'] : ((int)($cek['neraca_hari_stok_dio'] ?? 45) ?: 45),
 
             // === HARTA & NERACA PERORANGAN (TAB 9 & TAB 10) ===
             'harta_kas_usaha'               => $hartaKasUsaha,
@@ -2405,7 +2441,6 @@ class Pengajuan extends BaseController
             $dataKeu = array_intersect_key($dataKeu, array_flip($keuCols));
         }
 
-        $cek = $this->keuanganModel->where('kredit_id', $kreditId)->first();
         if ($cek) {
             $this->keuanganModel->update($cek['keuangan_id'], $dataKeu);
         } else {
@@ -5532,6 +5567,183 @@ class Pengajuan extends BaseController
         return $filtered;
     }
 
+    /**
+     * Konsolidasikan input laporan keuangan (SLIK aktif, daftar utang dinamis, piutang aset, rekening koran & kas awal)
+     * agar generateLaporan(), edit(), simpan(), dan cetakLaporan() menghasilkan angka 100% identik.
+     */
+    private function siapkanInputLaporanKonsolidasi($id, array $kredit, string $tipePemohon, array $rawInput, array $dataRekening, array $dataSlik): array
+    {
+        $calcInput = array_merge($rawInput, [
+            'daftar_karyawan' => $kredit['daftar_karyawan'] ?? '[]',
+        ]);
+
+        // 1. Agregasi Rekening Koran (Tahap 8)
+        $aggRekening     = \App\Models\KreditRekeningModel::hitungAgregatRekening($dataRekening);
+        $totMutasiKredit = ($tipePemohon === 'badan_usaha')
+            ? (float)$aggRekening['total_avg_kredit_kotor']
+            : (float)$aggRekening['total_avg_pendapatan_diakui'];
+
+        if ((empty($calcInput['input_prive_dividen']) || $this->cleanNumber($calcInput['input_prive_dividen']) <= 0) && ($aggRekening['total_prive_bulanan'] ?? 0) > 0) {
+            $calcInput['input_prive_dividen']  = $aggRekening['total_prive_bulanan'];
+            $calcInput['prive_tahunan_mutasi'] = $aggRekening['total_prive_tahunan'];
+        }
+
+        if (empty($calcInput['pendapatan']) && empty($calcInput['pendapatan_rk']) && (empty($calcInput['detail_pendapatan_rk']) || $calcInput['detail_pendapatan_rk'] === '[]')) {
+            if ($totMutasiKredit > 0) {
+                $calcInput['pendapatan_rk'] = $totMutasiKredit;
+                $calcInput['pendapatan']    = $totMutasiKredit;
+            }
+        }
+
+        // 2. Hitung Utang Bank (U0), Pembayaran Pokok Murni (C) & Beban Bunga (B) secara seragam
+        if ($tipePemohon === 'badan_usaha') {
+            $dataSlik = $this->filterSlikBadanUsaha($kredit, $dataSlik);
+        }
+
+        $totSlikOut   = 0.0;
+        $totSlikPokok = 0.0;
+        $totSlikBunga = 0.0;
+        foreach ($dataSlik as $sl) {
+            $angsuran = $this->cleanNumber($sl['angsuran'] ?? 0);
+            $out      = $this->cleanNumber($sl['outstanding'] ?? ($sl['baki_debet'] ?? 0));
+            $pl       = $this->cleanNumber($sl['plafon'] ?? 0);
+            $pAcuan   = $pl > 0 ? $pl : $out;
+            if ($angsuran <= 0 && $pAcuan > 0) {
+                $angsuran = $this->hitungAngsuranPinjamanResmi($pAcuan, $sl['suku_bunga'] ?? '10%', $sl['jangka_waktu'] ?? '12 bln');
+            }
+            $totSlikOut += $out;
+            $bungaBln    = ($out > 0) ? round(($out * 0.11) / 12) : 0;
+            $totSlikBunga += $bungaBln;
+            if ($angsuran > 0) {
+                $totSlikPokok += max(0, round($angsuran - $bungaBln));
+            } elseif ($out > 0) {
+                $totSlikPokok += round($out / 36);
+            }
+        }
+
+        $totManualOut    = 0.0;
+        $totManualPokok  = 0.0;
+        $totManualBunga  = 0.0;
+        $totDomSlikOut   = 0.0;
+        $totDomSlikPokok = 0.0;
+        $totDomSlikBunga = 0.0;
+
+        if (!empty($calcInput['detail_utang_json'])) {
+            $decUtang = is_array($calcInput['detail_utang_json'])
+                ? $calcInput['detail_utang_json']
+                : json_decode((string)$calcInput['detail_utang_json'], true);
+            if (is_array($decUtang) && !empty($decUtang)) {
+                foreach ($decUtang as $u) {
+                    $uOut  = $this->cleanNumber($u['baki_debet'] ?? ($u['plafon'] ?? 0));
+                    $uAngs = $this->cleanNumber($u['cicilan_bulanan'] ?? ($u['angsuran'] ?? 0));
+                    if ($uAngs <= 0 && $uOut > 0) {
+                        $uAngs = $this->hitungAngsuranPinjamanResmi($uOut, $u['bunga_persen'] ?? '10%', $u['tenor_bulan'] ?? '12 bln');
+                    }
+                    $uBunga = ($uOut > 0) ? round(($uOut * 0.11) / 12) : 0;
+                    $uPokok = ($uAngs > 0) ? max(0, round($uAngs - $uBunga)) : (($uOut > 0) ? round($uOut / 36) : 0);
+                    if (!empty($u['is_slik'])) {
+                        $totDomSlikOut   += $uOut;
+                        $totDomSlikBunga += $uBunga;
+                        $totDomSlikPokok += $uPokok;
+                    } else {
+                        $totManualOut   += $uOut;
+                        $totManualBunga += $uBunga;
+                        $totManualPokok += $uPokok;
+                    }
+                }
+            }
+        }
+
+        // Gabungkan SLIK aktif DB (atau DOM bila SLIK DB belum disimpan) + utang manual non-SLIK Tab 9
+        if (!empty($dataSlik)) {
+            $totOutstanding = $totSlikOut + $totManualOut;
+            $totBungaBulan  = $totSlikBunga + $totManualBunga;
+            $totPokokBulan  = $totSlikPokok + $totManualPokok;
+        } else {
+            $totOutstanding = $totDomSlikOut + $totManualOut;
+            $totBungaBulan  = $totDomSlikBunga + $totManualBunga;
+            $totPokokBulan  = $totDomSlikPokok + $totManualPokok;
+        }
+
+        if ($totOutstanding <= 0 && !empty($calcInput['total_baki_debet_slik'])) {
+            $totOutstanding = $this->cleanNumber($calcInput['total_baki_debet_slik']);
+            if ($totBungaBulan <= 0 && $totOutstanding > 0) {
+                $totBungaBulan = round(($totOutstanding * 0.11) / 12);
+            }
+        }
+        if ($totPokokBulan <= 0 && !empty($calcInput['cicilan_slik_per_bulan'])) {
+            $cPokokRaw     = $this->cleanNumber($calcInput['cicilan_slik_per_bulan']);
+            $totPokokBulan = max(0, round($cPokokRaw - $totBungaBulan));
+        }
+
+        // Utang Pinjaman ke Bank di Neraca selalu disinkronkan dengan Baki Debet SLIK + Utang Dinamis Tab 9
+        $calcInput['neraca_utang_bank_lancar']  = 0;
+        $calcInput['neraca_utang_bank_panjang'] = $totOutstanding;
+
+        if ($tipePemohon === 'badan_usaha') {
+            // Pada Badan Usaha tidak ada input manual pokok/bunga; paksa gunakan hasil konsolidasi agar DB lama yang korup tidak terbawa
+            $calcInput['input_pembayaran_pokok'] = $totPokokBulan;
+            $calcInput['input_beban_bunga']      = $totBungaBulan;
+        } else {
+            if (empty($calcInput['input_pembayaran_pokok']) || $this->cleanNumber($calcInput['input_pembayaran_pokok']) <= 0) {
+                if ($totPokokBulan > 0) {
+                    $calcInput['input_pembayaran_pokok'] = $totPokokBulan;
+                }
+            }
+            if (empty($calcInput['input_beban_bunga']) || $this->cleanNumber($calcInput['input_beban_bunga']) <= 0) {
+                if ($totBungaBulan > 0) {
+                    $calcInput['input_beban_bunga'] = $totBungaBulan;
+                }
+            }
+        }
+
+        // 3. Piutang Usaha: Wajib bersumber dari data Aset (Kotak 3 tagihan/invoice), bukan SLIK/agunan
+        $piutangAset = 0.0;
+        if (!empty($calcInput['piutang_aset'])) {
+            $piutangAset = $this->cleanNumber($calcInput['piutang_aset']);
+        } elseif (!empty($calcInput['neraca_piutang_usaha'])) {
+            $piutangAset = $this->cleanNumber($calcInput['neraca_piutang_usaha']);
+        } else {
+            $rawHppBU = $calcInput['detail_hpp_rk'] ?? '';
+            if (!empty($rawHppBU)) {
+                $decHppBU = is_array($rawHppBU) ? $rawHppBU : json_decode((string)$rawHppBU, true);
+                if (is_array($decHppBU)) {
+                    foreach ($decHppBU as $it) {
+                        if (strtolower((string)($it['kategori'] ?? '')) === 'aset') {
+                            $nm = strtolower((string)($it['nama'] ?? ''));
+                            if (strpos($nm, 'piutang') !== false || strpos($nm, 'tagihan') !== false || strpos($nm, 'invoice') !== false) {
+                                $piutangAset += $this->cleanNumber($it['nominal'] ?? 0);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        $calcInput['input_piutang_akhir']  = $piutangAset;
+        $calcInput['neraca_piutang_usaha'] = $piutangAset;
+
+        // 4. Uang Kas Awal Tahun dari Saldo Awal Rekening Koran (Tahap 8)
+        if (empty($calcInput['neraca_awal_kas']) || $this->cleanNumber($calcInput['neraca_awal_kas']) <= 0) {
+            $totSaldoAwalRekening = 0.0;
+            $totAvgKredit         = 0.0;
+            foreach ($dataRekening as $rek) {
+                $totSaldoAwalRekening += (float)($rek['saldo_awal'] ?? 0);
+                $totAvgKredit         += (float)($rek['rata_rata_kredit'] ?? 0);
+            }
+            if ($totSaldoAwalRekening > 0) {
+                $calcInput['neraca_awal_kas'] = $totSaldoAwalRekening;
+            } elseif ($totAvgKredit > 0) {
+                $calcInput['neraca_awal_kas'] = round($totAvgKredit * 0.20);
+            }
+        }
+
+        // 5. Hapus pajak usaha badan usaha (Prive V tetap dipertahankan)
+        $calcInput['input_beban_pajak'] = 0;
+        $calcInput['pajak']             = 0;
+
+        return $calcInput;
+    }
+
     // ==========================================
     // TAHAP 10: GENERATE LAPORAN KEUANGAN ESTIMASI
     // ==========================================
@@ -5553,133 +5765,10 @@ class Pengajuan extends BaseController
         $keuangan = $this->keuanganModel->where('kredit_id', $kreditId)->first() ?? [];
 
         // Gabungkan data DB dengan input POST (input POST override DB)
-        $mergedInput = array_merge($keuangan, $input);
-        $mergedInput['daftar_karyawan'] = $kredit['daftar_karyawan'] ?? '[]';
-
-        // Penarikan otomatis Bayar Pokok Pinjaman ke Bank, Utang Bank & Beban Bunga Bulanan dari SLIK (Tahap 5) & Daftar Utang Tab 9
-        // Seluruh angka disamakan ke basis 1 bulan (sinkron dengan Pendapatan, HPP & Beban Bulanan di Tab 9)
-        $dataSlik = $this->slikModel->where('kredit_id', $kreditId)->findAll();
-        if ($tipePemohon === 'badan_usaha') {
-            $dataSlik = $this->filterSlikBadanUsaha($kredit, $dataSlik);
-        }
-        $totPokokBulan  = 0;
-        $totBungaBulan  = 0;
-        $totOutstanding = 0;
-        foreach ($dataSlik as $sl) {
-            $angsuran = (float)($sl['angsuran'] ?? 0);
-            $out      = (float)($sl['outstanding'] ?? ($sl['baki_debet'] ?? 0));
-            $pl       = (float)($sl['plafon'] ?? 0);
-            $pAcuan   = $pl > 0 ? $pl : $out;
-            if ($angsuran <= 0 && $pAcuan > 0) {
-                $angsuran = $this->hitungAngsuranPinjamanResmi($pAcuan, $sl['suku_bunga'] ?? '10%', $sl['jangka_waktu'] ?? '12 bln');
-            }
-            $totOutstanding += $out;
-            $bungaBln = ($out > 0) ? round(($out * 0.11) / 12) : 0;
-            $totBungaBulan += $bungaBln;
-            if ($angsuran > 0) {
-                $totPokokBulan += max(0, round($angsuran - $bungaBln));
-            } elseif ($out > 0) {
-                $totPokokBulan += round($out / 36);
-            }
-        }
-
-        // Konsolidasi dengan Daftar Utang & State Baku SLIK Tab 9
-        if (!empty($mergedInput['detail_utang_json'])) {
-            $decUtang = json_decode($mergedInput['detail_utang_json'], true);
-            if (is_array($decUtang) && !empty($decUtang)) {
-                $sumUtangDOM = 0;
-                $sumCicilanDOM = 0;
-                $sumBungaDOM = 0;
-                foreach ($decUtang as $u) {
-                    $uOut = (float)($u['baki_debet'] ?? ($u['plafon'] ?? 0));
-                    $uAngs = (float)($u['cicilan_bulanan'] ?? 0);
-                    if ($uAngs <= 0 && $uOut > 0) {
-                        $uAngs = $this->hitungAngsuranPinjamanResmi($uOut, $u['bunga_persen'] ?? '10%', $u['tenor_bulan'] ?? '12 bln');
-                    }
-                    $sumUtangDOM += $uOut;
-                    $sumCicilanDOM += $uAngs;
-                    $uBunga = ($uOut > 0) ? round(($uOut * 0.11) / 12) : 0;
-                    $sumBungaDOM += $uBunga;
-                }
-                if ($totOutstanding <= 0 && $sumUtangDOM > 0) {
-                    $totOutstanding = $sumUtangDOM;
-                    $totBungaBulan = $sumBungaDOM;
-                    $totPokokBulan = max(0, $sumCicilanDOM - $sumBungaDOM);
-                }
-            }
-        }
-        if ($totOutstanding <= 0 && !empty($mergedInput['total_baki_debet_slik'])) {
-            $totOutstanding = (float)$mergedInput['total_baki_debet_slik'];
-        }
-        if ($totPokokBulan <= 0 && !empty($mergedInput['cicilan_slik_per_bulan'])) {
-            $cPokokRaw = (float)$mergedInput['cicilan_slik_per_bulan'];
-            $totPokokBulan = max(0, $cPokokRaw - $totBungaBulan);
-        }
-
-        if (empty($mergedInput['input_pembayaran_pokok']) || (float)$mergedInput['input_pembayaran_pokok'] <= 0) {
-            if ($totPokokBulan > 0) {
-                $mergedInput['input_pembayaran_pokok'] = $totPokokBulan;
-            }
-        }
-        // Utang Pinjaman ke Bank di Neraca selalu disinkronkan dengan Baki Debet SLIK + Utang Dinamis Tab 9
-        $mergedInput['neraca_utang_bank_lancar']  = 0;
-        $mergedInput['neraca_utang_bank_panjang'] = $totOutstanding;
-        // Penarikan otomatis Biaya Bunga Pinjaman Bank Bulanan (Laba Rugi) dari SLIK
-        if (empty($mergedInput['input_beban_bunga']) || (float)$mergedInput['input_beban_bunga'] <= 0) {
-            if ($totBungaBulan > 0) {
-                $mergedInput['input_beban_bunga'] = $totBungaBulan;
-            }
-        }
-
-        // Piutang Usaha: Wajib bersumber dari data Aset (Kotak 3 tagihan/invoice), bukan SLIK/agunan
-        $piutangAset = 0;
-        if (!empty($mergedInput['piutang_aset'])) {
-            $piutangAset = (float)$mergedInput['piutang_aset'];
-        } elseif (!empty($mergedInput['neraca_piutang_usaha'])) {
-            $piutangAset = (float)$mergedInput['neraca_piutang_usaha'];
-        } else {
-            $rawHppBU = $mergedInput['detail_hpp_rk'] ?? '';
-            if (!empty($rawHppBU)) {
-                $decHppBU = json_decode($rawHppBU, true);
-                if (is_array($decHppBU)) {
-                    foreach ($decHppBU as $it) {
-                        if (($it['kategori'] ?? '') === 'aset') {
-                            $nm = strtolower($it['nama'] ?? '');
-                            if (strpos($nm, 'piutang') !== false || strpos($nm, 'tagihan') !== false || strpos($nm, 'invoice') !== false) {
-                                $piutangAset += (float)($it['nominal'] ?? 0);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        $mergedInput['input_piutang_akhir'] = $piutangAset;
-        $mergedInput['neraca_piutang_usaha'] = $piutangAset;
-
-        // Penarikan otomatis Uang Kas di Awal Tahun & Prive Pengurus dari Rekening Koran (Tahap 7)
+        $rawMerged    = array_merge($keuangan, $input);
+        $dataSlik     = $this->slikModel->where('kredit_id', $kreditId)->findAll();
         $dataRekening = $this->rekeningModel->where('kredit_id', $kreditId)->findAll();
-        $aggRekening  = \App\Models\KreditRekeningModel::hitungAgregatRekening($dataRekening);
-        $totSaldoAwalRekening = 0;
-        $totAvgKredit         = 0;
-        foreach ($dataRekening as $rek) {
-            $totSaldoAwalRekening += (float)($rek['saldo_awal'] ?? 0);
-            $totAvgKredit         += (float)($rek['rata_rata_kredit'] ?? 0);
-        }
-        if (empty($mergedInput['neraca_awal_kas']) || (float)$mergedInput['neraca_awal_kas'] <= 0) {
-            if ($totSaldoAwalRekening > 0) {
-                $mergedInput['neraca_awal_kas'] = $totSaldoAwalRekening;
-            } elseif ($totAvgKredit > 0) {
-                $mergedInput['neraca_awal_kas'] = round($totAvgKredit * 0.20);
-            }
-        }
-        if ((empty($mergedInput['input_prive_dividen']) || (float)$mergedInput['input_prive_dividen'] <= 0) && ($aggRekening['total_prive_bulanan'] ?? 0) > 0) {
-            $mergedInput['input_prive_dividen']  = $aggRekening['total_prive_bulanan'];
-            $mergedInput['prive_tahunan_mutasi'] = $aggRekening['total_prive_tahunan'];
-        }
-
-        // Hapus pajak usaha badan usaha (Prive V tetap dipertahankan sesuai Poin 5)
-        $mergedInput['input_beban_pajak']   = 0;
-        $mergedInput['pajak']               = 0;
+        $mergedInput  = $this->siapkanInputLaporanKonsolidasi($kreditId, $kredit, $tipePemohon, $rawMerged, $dataRekening, $dataSlik);
 
         // Hitung laporan menggunakan service
         $service = new LaporanKeuanganService();
@@ -5817,151 +5906,8 @@ class Pengajuan extends BaseController
      */
     private function hitungHasilLaporanAktual($id, $kredit, $tipePemohon, $dataKeuangan, $dataRekening, $dataSlik)
     {
-        $service = new LaporanKeuanganService();
-
-        // Gabungkan data keuangan dengan daftar karyawan dari Tahap 2 / Profil
-        $calcInput = array_merge($dataKeuangan, [
-            'daftar_karyawan' => $kredit['daftar_karyawan'] ?? '[]',
-        ]);
-
-        // Jika pendapatan di laba rugi kosong, tarik dari mutasi terklasifikasi sesuai profil debitur
-        $aggRekening = \App\Models\KreditRekeningModel::hitungAgregatRekening($dataRekening);
-        $totMutasiKredit = ($tipePemohon === 'badan_usaha')
-            ? (float)$aggRekening['total_avg_kredit_kotor']
-            : (float)$aggRekening['total_avg_pendapatan_diakui'];
-        $totMutasiDebit  = (float)$aggRekening['total_avg_debit'];
-        if ((empty($calcInput['input_prive_dividen']) || (float)$calcInput['input_prive_dividen'] <= 0) && ($aggRekening['total_prive_bulanan'] ?? 0) > 0) {
-            $calcInput['input_prive_dividen']  = $aggRekening['total_prive_bulanan'];
-            $calcInput['prive_tahunan_mutasi'] = $aggRekening['total_prive_tahunan'];
-        }
-
-        $usahaRowsLap = !empty($id) ? $this->usahaModel->where('kredit_id', $id)->findAll() : [];
-        $isKaryawanPR = ($tipePemohon !== 'badan_usaha') && \App\Models\KreditRekeningModel::isPeroranganKaryawan($kredit, $usahaRowsLap);
-
-        if (empty($calcInput['pendapatan']) && empty($calcInput['pendapatan_rk'])) {
-            if ($totMutasiKredit > 0) {
-                $calcInput['pendapatan_rk'] = $totMutasiKredit;
-                $calcInput['pendapatan']    = $totMutasiKredit;
-            }
-        }
-
-        // Hitung pokok & bunga bulanan serta utang berjalan dari SLIK OJK (Tahap 5)
-        if ($tipePemohon === 'badan_usaha') {
-            $dataSlik = $this->filterSlikBadanUsaha($kredit, $dataSlik);
-        }
-        $totSlik = 0;
-        $totPokokBulanAktual = 0;
-        $totBungaBulanAktual = 0;
-        foreach ($dataSlik as $sl) {
-            $angsuran = (float)($sl['angsuran'] ?? 0);
-            $out      = (float)($sl['outstanding'] ?? ($sl['baki_debet'] ?? 0));
-            $pl       = (float)($sl['plafon'] ?? 0);
-            $pAcuan   = $pl > 0 ? $pl : $out;
-            if ($angsuran <= 0 && $pAcuan > 0) {
-                $angsuran = $this->hitungAngsuranPinjamanResmi($pAcuan, $sl['suku_bunga'] ?? '10%', $sl['jangka_waktu'] ?? '12 bln');
-            }
-            $totSlik += $out;
-            $bungaBln = ($out > 0) ? round(($out * 0.11) / 12) : 0;
-            $totBungaBulanAktual += $bungaBln;
-            if ($angsuran > 0) {
-                $totPokokBulanAktual += max(0, round($angsuran - $bungaBln));
-            } elseif ($out > 0) {
-                $totPokokBulanAktual += round($out / 36);
-            }
-        }
-
-        // Konsolidasi dengan Daftar Utang & State Baku SLIK Tab 9
-        if (!empty($calcInput['detail_utang_json'])) {
-            $decUtang = json_decode($calcInput['detail_utang_json'], true);
-            if (is_array($decUtang) && !empty($decUtang)) {
-                $sumUtangDOM = 0;
-                $sumCicilanDOM = 0;
-                $sumBungaDOM = 0;
-                foreach ($decUtang as $u) {
-                    $uOut = (float)($u['baki_debet'] ?? ($u['plafon'] ?? 0));
-                    $uAngs = (float)($u['cicilan_bulanan'] ?? 0);
-                    if ($uAngs <= 0 && $uOut > 0) {
-                        $uAngs = $this->hitungAngsuranPinjamanResmi($uOut, $u['bunga_persen'] ?? '10%', $u['tenor_bulan'] ?? '12 bln');
-                    }
-                    $sumUtangDOM += $uOut;
-                    $sumCicilanDOM += $uAngs;
-                    $uBunga = ($uOut > 0) ? round(($uOut * 0.11) / 12) : 0;
-                    $sumBungaDOM += $uBunga;
-                }
-                if ($totSlik <= 0 && $sumUtangDOM > 0) {
-                    $totSlik = $sumUtangDOM;
-                    $totBungaBulanAktual = $sumBungaDOM;
-                    $totPokokBulanAktual = max(0, $sumCicilanDOM - $sumBungaDOM);
-                }
-            }
-        }
-        if ($totSlik <= 0 && !empty($calcInput['total_baki_debet_slik'])) {
-            $totSlik = (float)$calcInput['total_baki_debet_slik'];
-        }
-        if ($totPokokBulanAktual <= 0 && !empty($calcInput['cicilan_slik_per_bulan'])) {
-            $cPokokRaw = (float)$calcInput['cicilan_slik_per_bulan'];
-            $totPokokBulanAktual = max(0, $cPokokRaw - $totBungaBulanAktual);
-        }
-
-        // Utang Pinjaman ke Bank di Neraca selalu disinkronkan dengan Baki Debet SLIK + Utang Dinamis Tab 9
-        $calcInput['neraca_utang_bank_lancar']  = 0;
-        $calcInput['neraca_utang_bank_panjang'] = $totSlik;
-
-        if (empty($calcInput['input_pembayaran_pokok']) || (float)$calcInput['input_pembayaran_pokok'] <= 0) {
-            if ($totPokokBulanAktual > 0) {
-                $calcInput['input_pembayaran_pokok'] = $totPokokBulanAktual;
-            }
-        }
-
-        if (empty($calcInput['input_beban_bunga']) || (float)$calcInput['input_beban_bunga'] <= 0) {
-            if ($totBungaBulanAktual > 0) {
-                $calcInput['input_beban_bunga'] = $totBungaBulanAktual;
-            }
-        }
-
-        // Piutang Usaha: Wajib bersumber dari data Aset (Kotak 3 tagihan/invoice), bukan SLIK/agunan
-        $piutangAset = 0;
-        if (!empty($calcInput['piutang_aset'])) {
-            $piutangAset = (float)$calcInput['piutang_aset'];
-        } elseif (!empty($calcInput['neraca_piutang_usaha'])) {
-            $piutangAset = (float)$calcInput['neraca_piutang_usaha'];
-        } else {
-            $rawHppBU = $calcInput['detail_hpp_rk'] ?? '';
-            if (!empty($rawHppBU)) {
-                $decHppBU = json_decode($rawHppBU, true);
-                if (is_array($decHppBU)) {
-                    foreach ($decHppBU as $it) {
-                        if (($it['kategori'] ?? '') === 'aset') {
-                            $nm = strtolower($it['nama'] ?? '');
-                            if (strpos($nm, 'piutang') !== false || strpos($nm, 'tagihan') !== false || strpos($nm, 'invoice') !== false) {
-                                $piutangAset += (float)($it['nominal'] ?? 0);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        $calcInput['input_piutang_akhir'] = $piutangAset;
-        $calcInput['neraca_piutang_usaha'] = $piutangAset;
-
-        // Jika uang kas di awal tahun kosong, tarik dari saldo awal rekening koran Tahap 7
-        if (empty($calcInput['neraca_awal_kas']) || (float)$calcInput['neraca_awal_kas'] <= 0) {
-            $totSaldoAwalRekening = 0;
-            $totAvgKredit         = 0;
-            foreach ($dataRekening as $rek) {
-                $totSaldoAwalRekening += (float)($rek['saldo_awal'] ?? 0);
-                $totAvgKredit         += (float)($rek['rata_rata_kredit'] ?? 0);
-            }
-            if ($totSaldoAwalRekening > 0) {
-                $calcInput['neraca_awal_kas'] = $totSaldoAwalRekening;
-            } elseif ($totAvgKredit > 0) {
-                $calcInput['neraca_awal_kas'] = round($totAvgKredit * 0.20);
-            }
-        }
-
-        // Hapus pajak usaha badan usaha (Prive V tetap dipertahankan sesuai Poin 5)
-        $calcInput['input_beban_pajak']   = 0;
-        $calcInput['pajak']               = 0;
+        $service   = new LaporanKeuanganService();
+        $calcInput = $this->siapkanInputLaporanKonsolidasi($id, $kredit, $tipePemohon, $dataKeuangan, $dataRekening, $dataSlik);
 
         // Hitung laporan keuangan menggunakan service
         $hasil = $service->hitungLaporan($calcInput, $tipePemohon);
