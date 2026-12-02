@@ -447,26 +447,6 @@
                 </div>
                 <span id="nomTotalAsetDinamis" class="text-sm font-bold text-emerald-700 whitespace-nowrap shrink-0">Rp 0</span>
             </div>
-
-            <?php
-                $detailHartaArrBU = !empty($keuangan['detail_harta_json']) ? json_decode($keuangan['detail_harta_json'], true) : [];
-                $asetSudahDimilikiBU = !empty($keuangan['aset_sudah_dimiliki']) || !empty($detailHartaArrBU['aset_sudah_dimiliki']);
-                $priveBulananBU = (float)($keuangan['input_prive_dividen'] ?? 0);
-            ?>
-            <div class="mt-3 pt-3 border-t border-emerald-100 grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                <label class="flex items-start gap-2.5 p-2.5 bg-white border border-emerald-200/80 rounded-xl cursor-pointer">
-                    <input type="checkbox" name="aset_sudah_dimiliki" id="aset_sudah_dimiliki" value="1" <?= $asetSudahDimilikiBU ? 'checked' : '' ?> onchange="if(typeof window.sinkronkanLaporanKeuangan==='function') window.sinkronkanLaporanKeuangan();" class="mt-0.5 w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500">
-                    <span class="min-w-0">
-                        <span class="font-bold text-slate-700 block">Aset sudah dimiliki sebelum periode</span>
-                        <span class="text-[10px] text-slate-400 block">Jika dicentang, nilai aset masuk ke Modal Disetor dan tidak mengurangi Arus Kas Investasi</span>
-                    </span>
-                </label>
-                <div class="p-2.5 bg-white border border-slate-200 rounded-xl">
-                    <label for="input_prive_dividen" class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Prive / Penarikan Pemilik Bulanan (Rp)</label>
-                    <input type="text" name="input_prive_dividen" id="input_prive_dividen" value="<?= $priveBulananBU > 0 ? number_format($priveBulananBU, 0, ',', '.') : '0' ?>" oninput="if(typeof formatRupiahInput==='function') formatRupiahInput(this); if(typeof window.sinkronkanLaporanKeuangan==='function') window.sinkronkanLaporanKeuangan();" class="w-full text-xs font-bold text-slate-800 border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50 focus:bg-white focus:border-blue-500 focus:outline-none">
-                    <span class="text-[10px] text-slate-400 block mt-0.5">Terpisah dari beban operasional; mengurangi Kas Pendanaan &amp; Laba Ditahan</span>
-                </div>
-            </div>
         </div>
 
         <!-- ======================================================== -->
