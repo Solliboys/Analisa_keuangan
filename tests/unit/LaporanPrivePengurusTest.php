@@ -18,28 +18,32 @@ final class LaporanPrivePengurusTest extends TestCase
     }
 
     /**
-     * Helper hitung rasio & kapasitas bayar bulanan sesuai logika tab_laporan.php
+     * Helper hitung rasio & kapasitas bayar bulanan menggunakan output rasio standar dari LaporanKeuanganService
      */
     private function hitungRasioBulanan(array $hasil, float $plafon, float $bungaTahun, int $tenorBulan, float $cicilanSlik = 0.0): array
     {
         $lr = $hasil['laba_rugi'];
         $ak = $hasil['arus_kas'];
         $nr = $hasil['neraca'];
+        $rs = $hasil['rasio'] ?? [];
 
-        $labaOpBulanan = (float)$lr['laba_operasional_bulanan'];
+        $ebitdaBulanan = (float)($lr['ebitda_bulanan'] ?? $lr['laba_operasional_bulanan']);
+        $pajakBulanan  = (float)($lr['pajak_bulanan'] ?? 0);
         $priveBulanan  = (float)($ak['prive_bulanan'] ?? 0);
-        $surplus       = $labaOpBulanan - $priveBulanan - $cicilanSlik;
+        $surplus       = isset($rs['surplus_tersedia'])
+            ? (float)$rs['surplus_tersedia']
+            : ($ebitdaBulanan - $pajakBulanan - $priveBulanan);
 
         $r = $bungaTahun / 12 / 100;
-        $angsuranRaw = ($r === 0.0)
-            ? ($plafon / $tenorBulan)
-            : ($plafon * $r / (1 - pow(1 + $r, -$tenorBulan)));
-        $angsuran = (int)round($angsuranRaw);
+        $angsuranRaw = isset($rs['angsuran_baru']) && (float)$rs['angsuran_baru'] > 0
+            ? (float)$rs['angsuran_baru']
+            : (($r === 0.0) ? ($plafon / $tenorBulan) : ($plafon * $r / (1 - pow(1 + $r, -$tenorBulan))));
+        $totalAngsuran = $angsuranRaw + $cicilanSlik;
 
-        $sisaKas = $surplus - $angsuran;
-        $dscr    = $angsuran > 0 ? round($surplus / $angsuran, 2) : 0.0;
-        $ekuitas = (float)$nr['total_ekuitas'];
-        $utang   = (float)$nr['total_liabilitas'];
+        $sisaKas     = $surplus - $totalAngsuran;
+        $dscr        = $totalAngsuran > 0 ? round($surplus / $totalAngsuran, 2) : 0.0;
+        $ekuitas     = (float)$nr['total_ekuitas'];
+        $utang       = (float)$nr['total_liabilitas'];
         $derProForma = $ekuitas > 0 ? round(($utang + $plafon) / $ekuitas, 2) : null;
 
         if ($dscr >= 1.30) {
@@ -51,11 +55,11 @@ final class LaporanPrivePengurusTest extends TestCase
         }
 
         return [
-            'laba_operasional' => $labaOpBulanan,
+            'laba_operasional' => (float)$lr['laba_operasional_bulanan'],
             'prive'            => -$priveBulanan,
-            'surplus'          => $surplus,
-            'angsuran'         => $angsuran,
-            'sisa_kas'         => $sisaKas,
+            'surplus'          => round($surplus),
+            'angsuran'         => (int)round($angsuranRaw),
+            'sisa_kas'         => (int)round($sisaKas),
             'dscr'             => $dscr,
             'der_pro_forma'    => $derProForma,
             'status'           => $status,

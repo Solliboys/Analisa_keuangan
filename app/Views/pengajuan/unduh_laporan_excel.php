@@ -8,6 +8,23 @@ $ak = $hasil['arus_kas'] ?? [];
 $nr = $hasil['neraca'] ?? [];
 
 $slikList     = $dataSlik ?? [];
+if (empty($slikList) && !empty($dataKeuangan['detail_utang_json'])) {
+    $decU = is_array($dataKeuangan['detail_utang_json']) ? $dataKeuangan['detail_utang_json'] : json_decode((string)$dataKeuangan['detail_utang_json'], true);
+    if (is_array($decU)) {
+        foreach ($decU as $u) {
+            $uOut = (float)preg_replace('/[^0-9]/', '', (string)($u['baki_debet'] ?? ($u['plafon'] ?? 0)));
+            $uPl  = (float)preg_replace('/[^0-9]/', '', (string)($u['plafon'] ?? $uOut));
+            if ($uOut > 0 || $uPl > 0) {
+                $slikList[] = [
+                    'bank_lembaga' => $u['nama'] ?? 'Pinjaman Bank',
+                    'plafon'       => $uPl,
+                    'outstanding'  => $uOut,
+                    'kelancaran'   => '1',
+                ];
+            }
+        }
+    }
+}
 $rekeningList = $dataRekening ?? [];
 $agunanList   = $dataAgunan ?? [];
 
@@ -197,11 +214,14 @@ echo "\xEF\xBB\xBF"; // UTF-8 BOM
         <tr><td>Biaya Modal / Kulakan Produk (HPP)</td><td class="num-right"><?= vParen($lr['hpp'] ?? 0) ?></td></tr>
         <tr class="highlight-row"><td>Keuntungan Kotor (Laba Kotor)</td><td class="num-right"><?= v($lr['laba_kotor'] ?? 0) ?></td></tr>
         <tr><td>Beban Gaji Karyawan</td><td class="num-right"><?= vParen($lr['beban_gaji'] ?? 0) ?></td></tr>
-        <tr><td>Biaya Sewa, Listrik, Operasional &amp; Promosi</td><td class="num-right"><?= vParen($lr['beban_operasional'] ?? 0) ?></td></tr>
+        <tr><td>Biaya Operasional, Sewa, Listrik &amp; Administrasi</td><td class="num-right"><?= vParen(($lr['beban_operasional'] ?? 0) + ($lr['beban_lainnya'] ?? 0)) ?></td></tr>
         <tr><td>Penyusutan Nilai Alat &amp; Mesin Usaha</td><td class="num-right"><?= vParen($lr['beban_penyusutan'] ?? 0) ?></td></tr>
         <tr class="highlight-row"><td>Keuntungan Operasional Usaha</td><td class="num-right"><?= v($lr['laba_operasional'] ?? 0) ?></td></tr>
         <?php if (!empty($lr['beban_bunga']) && (float)$lr['beban_bunga'] > 0): ?>
         <tr><td>Biaya Bunga Pinjaman Bank</td><td class="num-right"><?= vParen($lr['beban_bunga'] ?? 0) ?></td></tr>
+        <?php endif; ?>
+        <?php if (!empty($lr['pajak']) && (float)$lr['pajak'] > 0): ?>
+        <tr><td>Pajak Penghasilan (PPh)</td><td class="num-right"><?= vParen($lr['pajak'] ?? 0) ?></td></tr>
         <?php endif; ?>
         <tr class="total-row"><td>KEUNTUNGAN BERSIH AKHIR (LABA BERSIH)</td><td class="num-right"><?= v($lr['laba_bersih'] ?? 0) ?></td></tr>
     </table>
@@ -261,34 +281,38 @@ echo "\xEF\xBB\xBF"; // UTF-8 BOM
 
     <!-- VIII. RASIO KEUANGAN -->
     <?php
+    $rs   = $hasil['rasio'] ?? [];
     $pend = (float)($lr['pendapatan'] ?? 1);
     $lb   = (float)($lr['laba_bersih'] ?? 0);
     $npm  = ($pend > 0) ? round(($lb / $pend) * 100, 2) : 0;
 
-    $al    = (float)($nr['total_aset_lancar'] ?? 0);
-    $ul    = (float)($nr['utang_usaha'] ?? 0) + (float)($nr['utang_bank_pendek'] ?? 0);
-    $tLiab = (float)($nr['total_liabilitas'] ?? 0);
-    if ($ul > 0) {
-        $cr = round(($al / $ul) * 100, 1);
-    } elseif ($tLiab > 0) {
-        $cr = round(($al / $tLiab) * 100, 1);
-    } elseif ($al > 0) {
-        $cr = 100.0;
-    } else {
-        $cr = 0.0;
-    }
+    $plafXls  = (float)($rs['plafon_pengajuan'] ?? ($kredit['plafon_pengajuan'] ?? 0));
+    $tenorXls = max(1, (int)($rs['tenor_bulan'] ?? ($kredit['tenor_bulan'] ?? 12)));
+    $porsiXls = ($plafXls > 0) ? (($tenorXls > 12) ? ($plafXls * (12.0 / $tenorXls)) : $plafXls) : 0.0;
+    $al       = (float)($nr['total_aset_lancar'] ?? 0);
+    $ul       = (float)($nr['utang_usaha'] ?? 0) + (float)($nr['utang_bank_pendek'] ?? 0);
+    $tLiab    = (float)($nr['total_liabilitas'] ?? 0);
+    $cr       = isset($rs['current_ratio']) && $rs['current_ratio'] !== null
+        ? (float)$rs['current_ratio']
+        : (($ul + $porsiXls) > 0 ? round(($al + $plafXls) / ($ul + $porsiXls), 2) : 0.0);
 
     $tEk   = (float)($nr['total_ekuitas'] ?? 0);
-    $der   = ($tEk > 0) ? round($tLiab / $tEk, 2) : 0;
+    $der   = isset($rs['der_pro_forma']) && $rs['der_pro_forma'] !== null
+        ? (float)$rs['der_pro_forma']
+        : ($tEk > 0 ? round(($tLiab + $plafXls) / $tEk, 2) : 0.0);
+    $dscrX = isset($rs['dscr']) ? (float)$rs['dscr'] : 0.0;
+    $dsrX  = isset($rs['dsr']) ? (float)$rs['dsr'] : 0.0;
     ?>
     <table>
-        <tr class="header-section"><td colspan="3">VIII. KESEHATAN KEUANGAN USAHA (RASIO KEUANGAN)</td></tr>
+        <tr class="header-section"><td colspan="3">VIII. KESEHATAN KEUANGAN USAHA (RASIO KEUANGAN PRO FORMA)</td></tr>
         <tr style="background: #f1f5f9; font-weight: bold;">
             <td>Ukuran Kesehatan Finansial</td><td>Nilai</td><td>Keterangan Standar</td>
         </tr>
+        <tr><td>DSCR (Coverage Ratio)</td><td style="font-weight: bold;"><?= number_format($dscrX, 2, '.', '') ?> x</td><td>Standar Aman: minimal 1.30x</td></tr>
+        <tr><td>DSR (Debt Service Ratio)</td><td style="font-weight: bold;"><?= number_format($dsrX, 2, '.', '') ?> %</td><td>Batas Maksimal: 35-40%</td></tr>
         <tr><td>Persentase Keuntungan Bersih (NPM)</td><td style="font-weight: bold;"><?= $npm ?> %</td><td>Standar Sehat: minimal 10%</td></tr>
-        <tr><td>Kemampuan Bayar Utang Lancar (Current Ratio)</td><td style="font-weight: bold;"><?= $cr ?> %</td><td>Standar Likuiditas: minimal 120%</td></tr>
-        <tr><td>Rasio Utang terhadap Modal Sendiri (DER)</td><td style="font-weight: bold;"><?= $der ?> x</td><td>Batas Maksimal Aman: maksimal 3x</td></tr>
+        <tr><td>Kemampuan Bayar Utang Lancar (Current Ratio Pro Forma)</td><td style="font-weight: bold;"><?= number_format($cr, 2, '.', '') ?> x</td><td>Standar Likuiditas: minimal 1.20x</td></tr>
+        <tr><td>DER Pro Forma (Debt to Equity)</td><td style="font-weight: bold;"><?= number_format($der, 2, '.', '') ?> x</td><td>Batas Maksimal Aman: maksimal 3.00x</td></tr>
     </table>
 </body>
 </html>

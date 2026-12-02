@@ -200,8 +200,26 @@ class LaporanKeuanganPdf
 
         $y += $box1H + 4;
 
-        // 2. SLIK OJK Table
+        // 2. SLIK OJK Table (gabungkan fallback dari detail_utang_json bila dataSlik kosong)
         $slik = $this->extra['dataSlik'] ?? [];
+        if (empty($slik) && !empty($this->extra['dataKeuangan']['detail_utang_json'])) {
+            $decUtang = json_decode((string)$this->extra['dataKeuangan']['detail_utang_json'], true);
+            if (is_array($decUtang)) {
+                foreach ($decUtang as $u) {
+                    $uOut = (float)preg_replace('/[^0-9]/', '', (string)($u['baki_debet'] ?? ($u['plafon'] ?? 0)));
+                    $uPlaf = (float)preg_replace('/[^0-9]/', '', (string)($u['plafon'] ?? $uOut));
+                    if ($uOut > 0 || $uPlaf > 0) {
+                        $slik[] = [
+                            'bank_lembaga' => $u['nama'] ?? 'Pinjaman Bank',
+                            'plafon'       => $uPlaf,
+                            'outstanding'  => $uOut,
+                            'kelancaran'   => '1',
+                            'keterangan'   => !empty($u['is_slik']) ? 'SLIK OJK' : 'Pinjaman Berjalan',
+                        ];
+                    }
+                }
+            }
+        }
         $this->rect(15, $y, 180, 6, 29, 78, 216);
         $this->text(18, $y + 4.3, 'II. CATATAN PINJAMAN DI BANK LAIN (SLIK OJK)', 9.0, true, 255, 255, 255);
         $y += 7.5;
@@ -410,24 +428,30 @@ class LaporanKeuanganPdf
         $this->text(18, $y + 3.0, 'Rumus: Pendapatan - Beban = Laba (Rugi) Bersih', 7.5, false, 71, 85, 105);
         $y += 4.5;
 
+        $bebanOpGabungan = (float)($lr['beban_operasional'] ?? 0) + (float)($lr['beban_lainnya'] ?? 0) + (float)($lr['beban_gaji'] ?? 0);
         $lrRows = [
             ['desc' => 'Pendapatan Usaha', 'sub' => '', 'val' => $this->rp($lr['pendapatan'] ?? 0), 'type' => 'normal'],
             ['desc' => 'Harga Pokok Penjualan (HPP)', 'sub' => '', 'val' => $this->rpParen($lr['hpp'] ?? 0), 'type' => 'normal'],
             ['desc' => 'Laba Kotor (Gross Profit)', 'sub' => '', 'val' => $this->rp($lr['laba_kotor'] ?? 0), 'type' => 'highlight'],
+            ['desc' => 'Beban Operasional & Administrasi', 'sub' => '', 'val' => $this->rpParen($bebanOpGabungan), 'type' => 'normal'],
         ];
-
-        if (!empty($lr['beban_gaji']) && (float)$lr['beban_gaji'] > 0) {
-            $lrRows[] = ['desc' => 'Beban Gaji Karyawan', 'sub' => '', 'val' => $this->rpParen($lr['beban_gaji']), 'type' => 'normal'];
-        }
-
-        $lrRows[] = ['desc' => 'Beban Operasional Pokok', 'sub' => '', 'val' => $this->rpParen($lr['beban_operasional'] ?? 0), 'type' => 'normal'];
 
         if (!empty($lr['beban_penyusutan']) && (float)$lr['beban_penyusutan'] > 0) {
             $lrRows[] = ['desc' => 'Penyusutan Alat & Mesin Usaha', 'sub' => '', 'val' => $this->rpParen($lr['beban_penyusutan']), 'type' => 'normal'];
         }
 
+        $lrRows[] = ['desc' => 'Laba Operasional (Operating Profit)', 'sub' => '', 'val' => $this->rp($lr['laba_operasional'] ?? 0), 'type' => 'highlight'];
+
         if (!empty($lr['beban_bunga']) && (float)$lr['beban_bunga'] > 0) {
             $lrRows[] = ['desc' => 'Biaya Bunga Pinjaman Bank', 'sub' => '', 'val' => $this->rpParen($lr['beban_bunga'] ?? 0), 'type' => 'normal'];
+        }
+
+        if ((!empty($lr['beban_bunga']) && (float)$lr['beban_bunga'] > 0) || (!empty($lr['pajak']) && (float)$lr['pajak'] > 0)) {
+            $lrRows[] = ['desc' => 'Laba Sebelum Pajak', 'sub' => '', 'val' => $this->rp($lr['laba_sebelum_pajak'] ?? (($lr['laba_operasional'] ?? 0) - ($lr['beban_bunga'] ?? 0))), 'type' => 'normal'];
+        }
+
+        if (!empty($lr['pajak']) && (float)$lr['pajak'] > 0) {
+            $lrRows[] = ['desc' => 'Pajak Penghasilan (PPh)', 'sub' => '', 'val' => $this->rpParen($lr['pajak']), 'type' => 'normal'];
         }
 
         $lrRows[] = ['desc' => 'LABA BERSIH (NET PROFIT)', 'sub' => '', 'val' => $this->rp($lr['laba_bersih'] ?? 0), 'type' => 'total'];
@@ -544,7 +568,7 @@ class LaporanKeuanganPdf
         $this->text($col2X, $rightY + 3.0, 'Modal (Ekuitas)', 7.8, true, 71, 85, 105);
         $rightY += 4.0;
         $ekuitas = [];
-        if (!empty($nr['modal_disetor']) && (float)$nr['modal_disetor'] > 0) {
+        if (isset($nr['modal_disetor']) && (float)$nr['modal_disetor'] != 0) {
             $ekuitas[] = ['desc' => 'Modal Disetor', 'val' => $this->rp($nr['modal_disetor'] ?? 0), 'type' => 'normal'];
         }
         $ekuitas[] = ['desc' => 'Laba Ditahan', 'val' => $this->rp($nr['laba_ditahan_akhir'] ?? 0), 'type' => 'normal'];
@@ -656,65 +680,92 @@ class LaporanKeuanganPdf
 
         $y += 3.0;
 
-        // IX. RASIO KEUANGAN UTAMA (NO DSCR - Only NPM, Current Ratio, DER)
+        // IX. RASIO KEUANGAN UTAMA & KAPASITAS BAYAR (DSCR, DSR, CR Pro Forma, DER Pro Forma)
         $this->rect(15, $y, 180, 6.0, 29, 78, 216);
-        $this->text(18, $y + 4.2, 'IX. ANALISA RASIO KEUANGAN UTAMA (PROFITABILITAS & SOLVABILITAS)', 8.8, true, 255, 255, 255);
-        $y += 7.5;
+        $this->text(18, $y + 4.2, 'IX. ANALISA RASIO KEUANGAN & KAPASITAS BAYAR (PRO FORMA)', 8.8, true, 255, 255, 255);
+        $y += 7.2;
 
-        // Hitung Rasio
+        $rs = $this->hasil['rasio'] ?? [];
+        $plafonPdf = (float)($rs['plafon_pengajuan'] ?? ($this->kredit['plafon_pengajuan'] ?? 0));
+        $tenorPdf  = (int)($rs['tenor_bulan'] ?? ($this->kredit['tenor_bulan'] ?? 12));
+        if ($tenorPdf <= 0) $tenorPdf = 12;
+
         $pendapatan  = (float)($lr['pendapatan'] ?? 0);
+        $pendapatanBlnPdf = (float)($lr['pendapatan_bulanan'] ?? ($pendapatan > 0 ? $pendapatan / 12.0 : 0));
         $labaBersih  = (float)($lr['laba_bersih'] ?? 0);
         $npm         = ($pendapatan > 0) ? round(($labaBersih / $pendapatan) * 100, 2) : 0;
 
-        $asetLancarVal = (float)($nr['total_aset_lancar'] ?? 0);
-        $utangLancarVal= (float)($nr['utang_usaha'] ?? 0) + (float)($nr['utang_bank_pendek'] ?? 0);
-        $totLiabVal    = (float)($nr['total_liabilitas'] ?? 0);
-        $totEkuitasVal = (float)($nr['total_ekuitas'] ?? 0);
-        if ($utangLancarVal > 0) {
-            $cr = round(($asetLancarVal / $utangLancarVal) * 100, 1);
-        } elseif ($totLiabVal > 0) {
-            $cr = round(($asetLancarVal / $totLiabVal) * 100, 1);
-        } elseif ($asetLancarVal > 0) {
-            $cr = 100.0;
-        } else {
-            $cr = 0.0;
+        $asetLancarVal  = (float)($nr['total_aset_lancar'] ?? 0);
+        $utangLancarVal = (float)($nr['utang_usaha'] ?? 0) + (float)($nr['utang_bank_pendek'] ?? 0);
+        $totLiabVal     = (float)($nr['total_liabilitas'] ?? 0);
+        $totEkuitasVal  = (float)($nr['total_ekuitas'] ?? 0);
+
+        $porsiLancarBaruPdf = ($plafonPdf > 0) ? (($tenorPdf > 12) ? ($plafonPdf * (12.0 / $tenorPdf)) : $plafonPdf) : 0.0;
+        $cr = isset($rs['current_ratio']) && $rs['current_ratio'] !== null
+            ? (float)$rs['current_ratio']
+            : (($utangLancarVal + $porsiLancarBaruPdf) > 0
+                ? round(($asetLancarVal + $plafonPdf) / ($utangLancarVal + $porsiLancarBaruPdf), 2)
+                : 0.0);
+        $der = isset($rs['der_pro_forma']) && $rs['der_pro_forma'] !== null
+            ? (float)$rs['der_pro_forma']
+            : ($totEkuitasVal > 0 ? round(($totLiabVal + $plafonPdf) / $totEkuitasVal, 2) : 0.0);
+
+        $surplusBlnPdf = (float)($rs['surplus_tersedia'] ?? 0);
+        $totAngsPdf    = (float)($rs['total_angsuran'] ?? 0);
+        $dscrPdf       = isset($rs['dscr']) ? (float)$rs['dscr'] : ($totAngsPdf > 0 ? round($surplusBlnPdf / $totAngsPdf, 2) : 0.0);
+        $dsrPdf        = isset($rs['dsr']) ? (float)$rs['dsr'] : ($pendapatanBlnPdf > 0 ? round(($totAngsPdf / $pendapatanBlnPdf) * 100, 2) : 0.0);
+
+        if ($surplusBlnPdf != 0 || $totAngsPdf > 0) {
+            $this->rect(15, $y, 180, 5.2, 239, 246, 255);
+            $this->text(18, $y + 3.6, 'Surplus (EBITDA - PPh - Prive): ' . $this->rp(round($surplusBlnPdf)) . '/bln   |   Total Angsuran (Berjalan + Baru): ' . $this->rp(round($totAngsPdf)) . '/bln', 7.6, true, 30, 64, 175);
+            $y += 6.2;
         }
-        $der           = ($totEkuitasVal > 0) ? round($totLiabVal / $totEkuitasVal, 2) : 0;
 
-        $cardW = 58;
-        $cardH = 17;
+        $cardW = 42.75;
+        $cardH = 16.5;
 
-        // Card 1: NPM
+        // Card 1: DSCR
         $this->rect(15, $y, $cardW, $cardH, 248, 250, 252);
         $this->line(15, $y, 15 + $cardW, $y, 226, 232, 240);
         $this->line(15, $y + $cardH, 15 + $cardW, $y + $cardH, 226, 232, 240);
         $this->line(15, $y, 15, $y + $cardH, 226, 232, 240);
         $this->line(15 + $cardW, $y, 15 + $cardW, $y + $cardH, 226, 232, 240);
-        $this->text(18, $y + 4.5, 'Margin Laba Bersih (NPM)', 8.0, true, 100, 116, 139);
-        $this->text(18, $y + 11.5, $npm . ' %', 13.0, true, 29, 78, 216);
-        $this->text(18, $y + 15.0, 'Standar Sehat: >= 10.0%', 7.0, false, 22, 101, 52);
+        $this->text(17.5, $y + 4.3, 'DSCR (Coverage)', 7.6, true, 100, 116, 139);
+        $this->text(17.5, $y + 11.0, number_format($dscrPdf, 2, ',', '.') . 'x', 12.0, true, $dscrPdf >= 1.3 ? 22 : 185, $dscrPdf >= 1.3 ? 101 : 28, $dscrPdf >= 1.3 ? 52 : 28);
+        $this->text(17.5, $y + 14.5, 'Min Aman: >= 1.30x', 6.8, false, 71, 85, 105);
 
-        // Card 2: CR
+        // Card 2: DSR
         $cX2 = 15 + $cardW + 3;
         $this->rect($cX2, $y, $cardW, $cardH, 248, 250, 252);
         $this->line($cX2, $y, $cX2 + $cardW, $y, 226, 232, 240);
         $this->line($cX2, $y + $cardH, $cX2 + $cardW, $y + $cardH, 226, 232, 240);
         $this->line($cX2, $y, $cX2, $y + $cardH, 226, 232, 240);
         $this->line($cX2 + $cardW, $y, $cX2 + $cardW, $y + $cardH, 226, 232, 240);
-        $this->text($cX2 + 3, $y + 4.5, 'Current Ratio (CR)', 8.0, true, 100, 116, 139);
-        $this->text($cX2 + 3, $y + 11.5, $cr . ' %', 13.0, true, 22, 101, 52);
-        $this->text($cX2 + 3, $y + 15.0, 'Likuiditas Lancar: >= 100%', 7.0, false, 22, 101, 52);
+        $this->text($cX2 + 2.5, $y + 4.3, 'DSR (Debt Service)', 7.6, true, 100, 116, 139);
+        $this->text($cX2 + 2.5, $y + 11.0, number_format($dsrPdf, 2, ',', '.') . '%', 12.0, true, 29, 78, 216);
+        $this->text($cX2 + 2.5, $y + 14.5, 'Maks: 35-40% (NPM ' . $npm . '%)', 6.8, false, 71, 85, 105);
 
-        // Card 3: DER
+        // Card 3: Current Ratio (x)
         $cX3 = $cX2 + $cardW + 3;
         $this->rect($cX3, $y, $cardW, $cardH, 248, 250, 252);
         $this->line($cX3, $y, $cX3 + $cardW, $y, 226, 232, 240);
         $this->line($cX3, $y + $cardH, $cX3 + $cardW, $y + $cardH, 226, 232, 240);
         $this->line($cX3, $y, $cX3, $y + $cardH, 226, 232, 240);
         $this->line($cX3 + $cardW, $y, $cX3 + $cardW, $y + $cardH, 226, 232, 240);
-        $this->text($cX3 + 3, $y + 4.5, 'Debt to Equity (DER)', 8.0, true, 100, 116, 139);
-        $this->text($cX3 + 3, $y + 11.5, $der . ' x', 13.0, true, 29, 78, 216);
-        $this->text($cX3 + 3, $y + 15.0, 'Ambang Solvabilitas: <= 2.5x', 7.0, false, 22, 101, 52);
+        $this->text($cX3 + 2.5, $y + 4.3, 'Current Ratio (Pro Forma)', 7.6, true, 100, 116, 139);
+        $this->text($cX3 + 2.5, $y + 11.0, number_format($cr, 2, ',', '.') . 'x', 12.0, true, 22, 101, 52);
+        $this->text($cX3 + 2.5, $y + 14.5, 'Likuiditas Lancar: >= 1.20x', 6.8, false, 22, 101, 52);
+
+        // Card 4: DER Pro Forma
+        $cX4 = $cX3 + $cardW + 3;
+        $this->rect($cX4, $y, $cardW, $cardH, 248, 250, 252);
+        $this->line($cX4, $y, $cX4 + $cardW, $y, 226, 232, 240);
+        $this->line($cX4, $y + $cardH, $cX4 + $cardW, $y + $cardH, 226, 232, 240);
+        $this->line($cX4, $y, $cX4, $y + $cardH, 226, 232, 240);
+        $this->line($cX4 + $cardW, $y, $cX4 + $cardW, $y + $cardH, 226, 232, 240);
+        $this->text($cX4 + 2.5, $y + 4.3, 'DER Pro Forma', 7.6, true, 100, 116, 139);
+        $this->text($cX4 + 2.5, $y + 11.0, number_format($der, 2, ',', '.') . 'x', 12.0, true, 29, 78, 216);
+        $this->text($cX4 + 2.5, $y + 14.5, 'Batas Solvabilitas: <= 3.00x', 6.8, false, 22, 101, 52);
 
         $y += $cardH + 4;
 
@@ -786,18 +837,25 @@ class LaporanKeuanganPdf
         $this->text(18, $y + 5.0, 'LAPORAN DATA KEUANGAN KOMPREHENSIF', 10.0, true, 255, 255, 255);
         $y += 9.0;
 
+        $bebanOpGabunganOnly = (float)($lr['beban_operasional'] ?? 0) + (float)($lr['beban_lainnya'] ?? 0);
         $lrRows = [
             ['desc' => 'Pendapatan Usaha', 'val' => $this->rp($lr['pendapatan'] ?? 0), 'type' => 'normal'],
             ['desc' => 'Harga Pokok Penjualan (HPP)', 'val' => $this->rpParen($lr['hpp'] ?? 0), 'type' => 'normal'],
             ['desc' => 'Laba Kotor (Gross Profit)', 'val' => $this->rp($lr['laba_kotor'] ?? 0), 'type' => 'highlight'],
             ['desc' => 'Beban Gaji Karyawan (' . $karyawanJml . ' orang)', 'val' => $this->rpParen($lr['beban_gaji'] ?? 0), 'type' => 'normal'],
-            ['desc' => 'Sewa, Utilitas & Pemasaran', 'val' => $this->rpParen($lr['beban_operasional'] ?? 0), 'type' => 'normal'],
+            ['desc' => 'Beban Operasional, Sewa & Utilitas', 'val' => $this->rpParen($bebanOpGabunganOnly), 'type' => 'normal'],
             ['desc' => 'Penyusutan / Depresiasi Aset', 'val' => $this->rpParen($lr['beban_penyusutan'] ?? 0), 'type' => 'normal'],
             ['desc' => 'Laba Operasional (Operating Profit)', 'val' => $this->rp($lr['laba_operasional'] ?? 0), 'type' => 'highlight'],
         ];
 
         if (!empty($lr['beban_bunga']) && (float)$lr['beban_bunga'] > 0) {
             $lrRows[] = ['desc' => 'Beban Bunga Pinjaman Bank', 'val' => $this->rpParen($lr['beban_bunga'] ?? 0), 'type' => 'normal'];
+        }
+        if ((!empty($lr['beban_bunga']) && (float)$lr['beban_bunga'] > 0) || (!empty($lr['pajak']) && (float)$lr['pajak'] > 0)) {
+            $lrRows[] = ['desc' => 'Laba Sebelum Pajak', 'val' => $this->rp($lr['laba_sebelum_pajak'] ?? (($lr['laba_operasional'] ?? 0) - ($lr['beban_bunga'] ?? 0))), 'type' => 'normal'];
+        }
+        if (!empty($lr['pajak']) && (float)$lr['pajak'] > 0) {
+            $lrRows[] = ['desc' => 'Pajak Penghasilan (PPh)', 'val' => $this->rpParen($lr['pajak']), 'type' => 'normal'];
         }
 
         $lrRows[] = ['desc' => 'LABA BERSIH (NET PROFIT)', 'val' => $this->rp($lr['laba_bersih'] ?? 0), 'type' => 'total'];

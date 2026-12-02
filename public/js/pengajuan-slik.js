@@ -2188,7 +2188,7 @@ function isFasilitasPengurusUntukBadanUsaha(fac) {
     if (sIdx !== null && !isNaN(sIdx)) {
         const sub = subjekList.find((s, i) => parseInt(s?.index ?? i, 10) === sIdx);
         const ket = String(sub?.keterkaitan || '').toLowerCase();
-        if (ket && !/pemohon|badan usaha|perusahaan|pt\b|cv\b/i.test(ket)) {
+        if (ket && /pasangan|penjamin|pengurus|direk|komisaris|pemegang|pemilik|suami|istri/i.test(ket) && !/pemohon|badan usaha|perusahaan|pt\b|cv\b/i.test(ket)) {
             return true;
         }
         if (sIdx > 0 && !ket) {
@@ -2228,9 +2228,9 @@ function sinkronkanFasilitasSlikKeDaftarUtangTab9() {
             if (m) jwBln = parseInt(m[1], 10) || 12;
             const jwThn = Math.round((jwBln / 12) * 10) / 10;
 
-            let bungaPct = 10;
+            let bungaPct = 11;
             const bm = String(r.suku_bunga || '').replace(',', '.').match(/(\d+(\.\d+)?)/);
-            if (bm) bungaPct = parseFloat(bm[1]) || 10;
+            if (bm && parseFloat(bm[1]) > 0) bungaPct = parseFloat(bm[1]);
 
             // Rumus resmi: (plafon + (plafon * (bunga_persen / 100) * (tenor_bulan / 12))) / tenor_bulan
             const cicilan = r.angsuran || hitungAngsuranPinjamanResmi(pAcuan, bungaPct, jwBln);

@@ -50,8 +50,29 @@ $bobotAiMap   = is_array($eval5cData['bobot'] ?? null) ? $eval5cData['bobot'] : 
     'condition'  => 15,
 ];
 
-// 2. SLIK & FASILITAS BERJALAN
-$slikList         = is_array($slik ?? null) ? $slik : [];
+// 2. SLIK & FASILITAS BERJALAN (gabungkan detail_utang_json bila tabel slik kosong)
+$slikList = is_array($slik ?? null) ? $slik : [];
+if (empty($slikList) && !empty($keuangan['detail_utang_json'])) {
+    $decU = json_decode((string)$keuangan['detail_utang_json'], true);
+    if (is_array($decU)) {
+        foreach ($decU as $uItem) {
+            $uOut  = (float)preg_replace('/[^0-9]/', '', (string)($uItem['baki_debet'] ?? ($uItem['plafon'] ?? 0)));
+            $uPlaf = (float)preg_replace('/[^0-9]/', '', (string)($uItem['plafon'] ?? $uOut));
+            $uAngs = (float)preg_replace('/[^0-9]/', '', (string)($uItem['cicilan_bulanan'] ?? ($uItem['angsuran'] ?? 0)));
+            if ($uOut > 0 || $uPlaf > 0 || $uAngs > 0) {
+                $slikList[] = [
+                    'bank_lembaga' => $uItem['nama'] ?? 'Pinjaman Bank',
+                    'plafon'       => $uPlaf,
+                    'outstanding'  => $uOut,
+                    'angsuran'     => $uAngs,
+                    'suku_bunga'   => ($uItem['bunga_persen'] ?? 11) . '%',
+                    'jangka_waktu' => ($uItem['tenor_bulan'] ?? 12) . ' bln',
+                    'kelancaran'   => '1',
+                ];
+            }
+        }
+    }
+}
 $jmlFasilitasSlik = count($slikList);
 $totalBakiDebetSlik = 0;
 $totalPlafonSlik    = 0;
@@ -118,61 +139,92 @@ $lpvH20 = round(($plafonPengajuan / ($totalLV * 0.8)) * 100, 2);
 $lpvH30 = round(($plafonPengajuan / ($totalLV * 0.7)) * 100, 2);
 $covH30 = round(($totalLV * 0.7) / $plafonPengajuan, 2);
 
-// 4. KEUANGAN & LABA RUGI & CASHFLOW
-$omzetForm = (float)($keuangan['pendapatan_iv'] ?? ($keuangan['pendapatan_rata_rata_bulanan'] ?? ($keuangan['pendapatan_bersih_bulan'] ?? 120000000)));
-$omzetDok  = (float)($keuangan['pendapatan_rk'] ?? 80000000);
+// 4. KEUANGAN & LABA RUGI & CASHFLOW (prioritaskan hasil kalkulasi terbaru dari LaporanKeuanganService)
+$hasilAkt = (!empty($hasil) && is_array($hasil))
+    ? $hasil
+    : ((!empty($laporan_keuangan) && is_array($laporan_keuangan))
+        ? ($laporan_keuangan['hasil'] ?? $laporan_keuangan)
+        : []);
+$lrAkt = is_array($hasilAkt['laba_rugi'] ?? null) ? $hasilAkt['laba_rugi'] : [];
+$akAkt = is_array($hasilAkt['arus_kas'] ?? null)  ? $hasilAkt['arus_kas']  : [];
+$nrAkt = is_array($hasilAkt['neraca'] ?? null)    ? $hasilAkt['neraca']    : [];
+$rsAkt = is_array($hasilAkt['rasio'] ?? null)     ? $hasilAkt['rasio']     : [];
+
+$omzetForm = !empty($lrAkt['pendapatan_bulanan'])
+    ? (float)$lrAkt['pendapatan_bulanan']
+    : (float)($keuangan['pendapatan_iv'] ?? ($keuangan['pendapatan_rata_rata_bulanan'] ?? ($keuangan['pendapatan_bersih_bulan'] ?? ($keuangan['pendapatan_rk'] ?? 120000000))));
+$omzetDok  = !empty($lrAkt['pendapatan_bulanan'])
+    ? (float)$lrAkt['pendapatan_bulanan']
+    : (float)($keuangan['pendapatan_rk'] ?? 80000000);
 if ($omzetForm <= 0) $omzetForm = 120000000;
 if ($omzetDok <= 0)  $omzetDok  = 80000000;
 
-$labaForm  = (float)($keuangan['laba_bersih_iv'] ?? ($keuangan['total_cashflow_tersedia'] ?? 25000000));
-$labaDok   = (float)($keuangan['laba_bersih_rk'] ?? ($keuangan['nett_cashflow_rk'] ?? 9000000));
-if ($labaForm <= 0) $labaForm = 25000000;
-if ($labaDok <= 0)  $labaDok  = 9000000;
+$hasSurplusAkt = isset($rsAkt['surplus_tersedia']);
+$labaForm  = $hasSurplusAkt
+    ? (float)$rsAkt['surplus_tersedia']
+    : (float)($keuangan['laba_bersih_iv'] ?? ($keuangan['total_cashflow_tersedia'] ?? 25000000));
+$labaDok   = isset($lrAkt['laba_bersih'])
+    ? round((float)$lrAkt['laba_bersih'] / 12.0)
+    : (float)($keuangan['laba_bersih_rk'] ?? ($keuangan['nett_cashflow_rk'] ?? 9000000));
+if (!$hasSurplusAkt && $labaForm <= 0) $labaForm = 25000000;
+if (!isset($lrAkt['laba_bersih']) && $labaDok <= 0) $labaDok = 9000000;
 
-$arusKasForm = 30000000;
-$arusKasDok  = 33500000;
+$arusKasForm = isset($akAkt['kas_operasional']) ? round((float)$akAkt['kas_operasional'] / 12.0) : 30000000;
+$arusKasDok  = isset($akAkt['kas_akhir'])       ? (float)$akAkt['kas_akhir'] : 33500000;
 
-// Cicilan Berjalan & Baru
-$cicilanBerjalan = 0;
-if ($totalAngsuranSlik > 0) {
+// Cicilan Berjalan & Baru (Angsuran_Baru tanpa pembulatan sebelum dibagi)
+$cicilanBerjalan = isset($rsAkt['cicilan_berjalan']) ? (float)$rsAkt['cicilan_berjalan'] : 0.0;
+if ($cicilanBerjalan <= 0 && $totalAngsuranSlik > 0) {
     $cicilanBerjalan = $totalAngsuranSlik;
 }
-if (!empty($keuangan['detail_utang_json'])) {
-    $decU = json_decode($keuangan['detail_utang_json'], true);
+if ($cicilanBerjalan <= 0 && !empty($keuangan['detail_utang_json'])) {
+    $decU = json_decode((string)$keuangan['detail_utang_json'], true);
     if (is_array($decU) && count($decU) > 0) {
         $cTmp = 0;
         foreach ($decU as $uItem) $cTmp += (float)($uItem['cicilan'] ?? ($uItem['cicilan_bulanan'] ?? ($uItem['angsuran'] ?? 0)));
         if ($cTmp > 0) $cicilanBerjalan = $cTmp;
     }
 }
-if ($cicilanBerjalan <= 0) {
+if ($cicilanBerjalan <= 0 && !$hasSurplusAkt) {
     $cicilanBerjalan = 3000000;
 }
-$cicilanBaru = (float)($keuangan['angsuran_dipilih'] ?? ($keuangan['angsuran_installment'] ?? 10623000));
-if ($cicilanBaru <= 0) $cicilanBaru = 10623000;
+
+if (isset($rsAkt['angsuran_baru']) && (float)$rsAkt['angsuran_baru'] > 0) {
+    $cicilanBaru = (float)$rsAkt['angsuran_baru'];
+} elseif ($plafonPengajuan > 0 && $tenorBln > 0) {
+    $r10 = ($bungaTahun / 12.0) / 100.0;
+    $cicilanBaru = ($r10 > 0)
+        ? ($plafonPengajuan * $r10 / (1.0 - pow(1.0 + $r10, -$tenorBln)))
+        : ($plafonPengajuan / $tenorBln);
+} else {
+    $cicilanBaru = (float)($keuangan['angsuran_dipilih'] ?? ($keuangan['angsuran_installment'] ?? 10623000));
+    if ($cicilanBaru <= 0) $cicilanBaru = 10623000;
+}
 $totalCicilan = $cicilanBerjalan + $cicilanBaru;
 
-// DSR & DSCR
-$dsrForm  = ($labaForm > 0) ? round(($totalCicilan / $labaForm) * 100, 2) : 54.49;
-$dsrDok   = ($labaDok > 0)  ? round(($totalCicilan / $labaDok) * 100, 2) : 151.37;
-$dscrForm = ($totalCicilan > 0) ? round($labaForm / $totalCicilan, 2) : 1.84;
-$dscrDok  = ($totalCicilan > 0) ? round($labaDok / $totalCicilan, 2) : 0.66;
+// DSR & DSCR standar terbaru
+$dsrForm  = isset($rsAkt['dsr'])  ? (float)$rsAkt['dsr']  : (($omzetForm > 0) ? round(($totalCicilan / $omzetForm) * 100, 2) : 54.49);
+$dsrDok   = ($omzetDok > 0)  ? round(($totalCicilan / $omzetDok) * 100, 2) : 151.37;
+$dscrForm = isset($rsAkt['dscr']) ? (float)$rsAkt['dscr'] : (($totalCicilan > 0) ? round($labaForm / $totalCicilan, 2) : 1.84);
+$dscrDok  = isset($rsAkt['dscr']) ? (float)$rsAkt['dscr'] : (($totalCicilan > 0) ? round($labaDok / $totalCicilan, 2) : 0.66);
 
 // Neraca & Leverage
-$asetForm       = (float)($keuangan['total_aset'] ?? 500000000);
-$liabilitasForm = (float)($keuangan['total_utang'] ?? 100000000);
-$ekuitasForm    = $asetForm - $liabilitasForm;
+$asetForm       = isset($nrAkt['total_aset'])       ? (float)$nrAkt['total_aset']       : (float)($keuangan['total_aset'] ?? 500000000);
+$liabilitasForm = isset($nrAkt['total_liabilitas']) ? (float)$nrAkt['total_liabilitas'] : (float)($keuangan['total_utang'] ?? 100000000);
+$ekuitasForm    = isset($nrAkt['total_ekuitas'])    ? (float)$nrAkt['total_ekuitas']    : ($asetForm - $liabilitasForm);
 
-$asetDok        = (float)($keuangan['neraca_total_aset'] ?? 93000000);
-$liabilitasDok  = (float)($keuangan['neraca_total_liabilitas'] ?? 57000000);
-$ekuitasDok     = (float)($keuangan['neraca_total_ekuitas'] ?? 36000000);
+$asetDok        = isset($nrAkt['total_aset'])       ? (float)$nrAkt['total_aset']       : (float)($keuangan['neraca_total_aset'] ?? 93000000);
+$liabilitasDok  = isset($nrAkt['total_liabilitas']) ? (float)$nrAkt['total_liabilitas'] : (float)($keuangan['neraca_total_liabilitas'] ?? 57000000);
+$ekuitasDok     = isset($nrAkt['total_ekuitas'])    ? (float)$nrAkt['total_ekuitas']    : (float)($keuangan['neraca_total_ekuitas'] ?? 36000000);
 if ($asetDok <= 0) {
     $asetDok = 93000000; $liabilitasDok = 57000000; $ekuitasDok = 36000000;
 }
-$equityRatioDok = round(($ekuitasDok / $asetDok) * 100, 2);
-$debtRatioDok   = round(($liabilitasDok / $asetDok) * 100, 2);
+$equityRatioDok = ($asetDok > 0) ? round(($ekuitasDok / $asetDok) * 100, 2) : 0;
+$debtRatioDok   = ($asetDok > 0) ? round(($liabilitasDok / $asetDok) * 100, 2) : 0;
 $derDok         = ($ekuitasDok > 0) ? round($liabilitasDok / $ekuitasDok, 2) : 1.58;
-$derProformaDok = ($ekuitasDok > 0) ? round(($liabilitasDok + $plafonPengajuan) / $ekuitasDok, 2) : 15.47;
+$derProformaDok = isset($rsAkt['der_pro_forma']) && $rsAkt['der_pro_forma'] !== null
+    ? (float)$rsAkt['der_pro_forma']
+    : (($ekuitasDok > 0) ? round(($liabilitasDok + $plafonPengajuan) / $ekuitasDok, 2) : 15.47);
 
 // 5. BOBOT & SCORING 5C (MURNI BERDASARKAN HASIL ANALISA AI)
 $bobot5C = [

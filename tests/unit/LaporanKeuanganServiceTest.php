@@ -207,4 +207,152 @@ final class LaporanKeuanganServiceTest extends CIUnitTestCase
         // Arus Kas Akhir = Saldo Awal (10jt) + Surplus (5jt) = 15.000.000
         $this->assertEquals(15000000, $hasil['arus_kas']['kas_akhir']);
     }
+
+    /**
+     * Test 6: Verifikasi Data Contoh Lengkap 12 Bulan 2026 sesuai Rumus Baru 4 Tab & PDF SLIK
+     * Omzet 4.200.000.000; HPP 3.158.000.004; Beban op 697.800.000; Bunga 219.996; Laba bersih 343.980.000;
+     * Pokok dibayar 13.980.000; Prive 35.000.000; Kas awal 180.000.000; Kas akhir 475.000.000; Utang akhir 2.000.000.
+     * Plafon baru 500.000.000, bunga 12%/thn, tenor 12 bln, cicilan berjalan 1.183.333/bln.
+     */
+    public function testDataContoh2026LengkapSesuaiRumusBaru(): void
+    {
+        $input = [
+            'pendapatan'              => 350000000,
+            'hpp'                     => 263166667,
+            'beban_operasional'       => 58150000,
+            'beban_depresiasi'        => 0,
+            'input_beban_bunga'       => 18333,
+            'input_beban_pajak'       => 0,
+            'neraca_awal_kas'         => 180000000,
+            'utang_akhir'             => 2000000,
+            'input_pembayaran_pokok'  => 1165000,
+            'cicilan_slik_per_bulan'  => 1183333,
+            'prive_tahunan_mutasi'    => 35000000,
+            'plafon_pengajuan'        => 500000000,
+            'bunga_per_tahun'         => 12,
+            'tenor_bulan'             => 12,
+        ];
+
+        $hasil = $this->service->hitungLaporan($input, 'badan_usaha');
+
+        // 1. Data Keuangan
+        $lr = $hasil['laba_rugi'];
+        $this->assertEquals(4200000000, $lr['pendapatan']);
+        $this->assertEquals(3158000004, $lr['hpp']);
+        $this->assertEquals(1041999996, $lr['laba_kotor']);
+        $this->assertEquals(344199996, $lr['laba_operasional']);
+        $this->assertEquals(219996, $lr['beban_bunga']);
+        $this->assertEquals(343980000, $lr['laba_sebelum_pajak']);
+        $this->assertEquals(343980000, $lr['laba_bersih']);
+
+        // 2. Arus Kas (single Laba_Bersih variable)
+        $ak = $hasil['arus_kas'];
+        $this->assertSame($lr['laba_bersih'], $ak['laba_bersih']);
+        $this->assertEquals(343980000, $ak['kas_operasional']);
+        $this->assertEquals(0, $ak['kas_investasi']);
+        $this->assertEquals(-48980000, $ak['kas_pendanaan']);
+        $this->assertEquals(295000000, $ak['kenaikan_bersih_kas']);
+        $this->assertEquals(475000000, $ak['kas_akhir']);
+
+        // 3. Neraca (tanpa plug)
+        $nr = $hasil['neraca'];
+        $this->assertEquals(15980000, $nr['utang_bank_awal']);
+        $this->assertEquals(2000000, $nr['total_liabilitas']);
+        $this->assertEquals(164020000, $nr['modal_disetor']);
+        $this->assertEquals(308980000, $nr['laba_ditahan_akhir']);
+        $this->assertEquals(473000000, $nr['total_ekuitas']);
+        $this->assertEquals(475000000, $nr['total_aset']);
+        $this->assertEquals(475000000, $nr['total_liabilitas_ekuitas']);
+        $this->assertEquals(0, $nr['selisih_neraca']);
+        $this->assertEquals('Seimbang', $hasil['validasi']['status_neraca']);
+
+        // 4. Rasio & Kapasitas Bayar
+        $rs = $hasil['rasio'];
+        $expectedAngsBaru = 500000000 * 0.01 / (1 - pow(1.01, -12));
+        $this->assertEqualsWithDelta($expectedAngsBaru, $rs['angsuran_baru'], 0.001);
+        $this->assertEquals(1183333, $rs['cicilan_berjalan']);
+        $this->assertEqualsWithDelta($expectedAngsBaru + 1183333, $rs['total_angsuran'], 0.001);
+        $this->assertEquals(0.56, $rs['dscr']);
+        $this->assertEquals(13.03, $rs['dsr']);
+        $this->assertEquals(1.94, $rs['current_ratio']);
+        $this->assertEquals(1.06, $rs['der_pro_forma']);
+
+        // 5. Sinkronisasi PDF dengan Bank Mitra (detail_utang_json) & Rasio Terbaru
+        $kredit = [
+            'nama_debitur'     => 'PT Contoh 2026',
+            'plafon_pengajuan' => 500000000,
+            'tenor_bulan'      => 12,
+            'bunga_per_tahun'  => 12,
+        ];
+        $extra = [
+            'dataSlik'     => [],
+            'dataKeuangan' => [
+                'detail_utang_json' => json_encode([
+                    [
+                        'nama'            => 'Bank Mitra (SLIK OJK)',
+                        'plafon'          => 15980000,
+                        'baki_debet'      => 2000000,
+                        'bunga_persen'    => 11,
+                        'tenor_bulan'     => 12,
+                        'cicilan_bulanan' => 1183333,
+                        'is_slik'         => 1,
+                    ],
+                ]),
+            ],
+        ];
+        $pdfLib   = new \App\Libraries\LaporanKeuanganPdf($kredit, $hasil, 'semua', $extra);
+        $pdfBytes = $pdfLib->generate();
+        $this->assertStringContainsString('Bank Mitra', $pdfBytes);
+        $this->assertStringContainsString('2.000.000', $pdfBytes);
+        $this->assertStringNotContainsString('Tidak ada pinjaman bank lain', $pdfBytes);
+        $this->assertStringContainsString('164.020.000', $pdfBytes);
+        $this->assertStringContainsString('0,56x', $pdfBytes);
+        $this->assertStringContainsString('1,94x', $pdfBytes);
+        $this->assertStringContainsString('1,06x', $pdfBytes);
+    }
+
+    /**
+     * Test 7: Prive & PPN bukan beban (hanya PPh yang beban pajak) + Capex tidak mengubah Modal Disetor
+     */
+    public function testPriveDanPpnBukanBebanSertaCapexTidakUbahModalDisetor(): void
+    {
+        $input = [
+            'pendapatan'              => 350000000,
+            'hpp'                     => 263166667,
+            'detail_beban_lainnya_rk' => json_encode([
+                ['nama' => 'Gaji & Operasional', 'nominal' => 58150000],
+                ['nama' => 'PPN Keluaran', 'nominal' => 38500000],      // titipan, bukan beban
+                ['nama' => 'Prive Direktur', 'nominal' => 5000000],     // bukan beban
+                ['nama' => 'PPh Badan', 'nominal' => 1000000],          // PPh -> pajak penghasilan
+            ]),
+            'input_beban_bunga'       => 18333,
+            'neraca_awal_kas'         => 180000000,
+            'utang_akhir'             => 2000000,
+            'input_pembayaran_pokok'  => 1165000,
+            'cicilan_slik_per_bulan'  => 1183333,
+            'prive_tahunan_mutasi'    => 35000000,
+            'input_capex'             => 50000000,
+            'aset_sudah_dimiliki'     => false,
+            'plafon_pengajuan'        => 500000000,
+            'bunga_per_tahun'         => 12,
+            'tenor_bulan'             => 12,
+        ];
+
+        $hasil = $this->service->hitungLaporan($input, 'badan_usaha');
+
+        // PPN & Prive diabaikan dari Beban Operasional; PPh masuk pajak
+        $this->assertEquals(697800000, $hasil['laba_rugi']['total_beban_op']);
+        $this->assertEquals(344199996, $hasil['laba_rugi']['laba_operasional']);
+        $this->assertEquals(12000000, $hasil['laba_rugi']['pajak']);
+        $this->assertEquals(331980000, $hasil['laba_rugi']['laba_bersih']);
+
+        // Capex masuk Arus Kas Investasi (-50jt) & Aset Tetap Neto (50jt), Modal_Disetor tetap 164.020.000
+        $this->assertEquals(-50000000, $hasil['arus_kas']['kas_investasi']);
+        $this->assertEquals(413000000, $hasil['arus_kas']['kas_akhir']);
+        $this->assertEquals(50000000, $hasil['neraca']['aset_tetap_neto']);
+        $this->assertEquals(463000000, $hasil['neraca']['total_aset']);
+        $this->assertEquals(164020000, $hasil['neraca']['modal_disetor']);
+        $this->assertEquals(0, $hasil['neraca']['selisih_neraca']);
+        $this->assertEquals('Seimbang', $hasil['validasi']['status_neraca']);
+    }
 }

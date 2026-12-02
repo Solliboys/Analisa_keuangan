@@ -33,12 +33,30 @@ $karyawanList = !empty($kredit['daftar_karyawan']) ? json_decode($kredit['daftar
 $karyawanJml = !empty($karyawanList) && is_array($karyawanList) ? count($karyawanList) : 2;
 
 $slikList     = $dataSlik ?? [];
+if (empty($slikList) && !empty($dataKeuangan['detail_utang_json'])) {
+    $decU = is_array($dataKeuangan['detail_utang_json']) ? $dataKeuangan['detail_utang_json'] : json_decode((string)$dataKeuangan['detail_utang_json'], true);
+    if (is_array($decU)) {
+        foreach ($decU as $u) {
+            $uOut = (float)preg_replace('/[^0-9]/', '', (string)($u['baki_debet'] ?? ($u['plafon'] ?? 0)));
+            $uPl  = (float)preg_replace('/[^0-9]/', '', (string)($u['plafon'] ?? $uOut));
+            if ($uOut > 0 || $uPl > 0) {
+                $slikList[] = [
+                    'bank_lembaga' => $u['nama'] ?? 'Pinjaman Bank',
+                    'plafon'       => $uPl,
+                    'outstanding'  => $uOut,
+                    'kelancaran'   => '1',
+                    'keterangan'   => !empty($u['is_slik']) ? 'SLIK OJK' : 'Pinjaman Berjalan',
+                ];
+            }
+        }
+    }
+}
 $rekeningList = $dataRekening ?? [];
 $agunanList   = $dataAgunan ?? [];
 $webcheckItem = $dataWebcheck ?? [];
 
 $plafonPengajuan = (float)($kredit['plafon_pengajuan'] ?? 0);
-$tenorBulan      = (int)($kredit['tenor_bulan'] ?? 12);
+$tenorBulan      = max(1, (int)($kredit['tenor_bulan'] ?? 12));
 $bungaPertahun   = (float)($kredit['bunga_per_tahun'] ?? 12);
 $tujuanKredit    = !empty($kredit['tujuan_pembiayaan']) ? $kredit['tujuan_pembiayaan'] : '-';
 
@@ -85,18 +103,28 @@ foreach ($agunanList as $a) {
 }
 $coverageRatio = ($plafonPengajuan > 0 && $totMvAgunan > 0) ? round(($totMvAgunan / $plafonPengajuan) * 100, 1) : 0;
 
-// Rasio Keuangan
+// Rasio Keuangan (gunakan rasio pro forma standar dari LaporanKeuanganService)
+$rs            = $hasil['rasio'] ?? [];
 $pendapatanVal = (float)($lr['pendapatan'] ?? 0);
 $labaBersihVal = (float)($lr['laba_bersih'] ?? 0);
 $npmVal        = ($pendapatanVal > 0) ? round(($labaBersihVal / $pendapatanVal) * 100, 2) : 0;
 
 $asetLancarVal  = (float)($nr['total_aset_lancar'] ?? 0);
 $utangLancarVal = (float)($nr['utang_usaha'] ?? 0) + (float)($nr['utang_bank_pendek'] ?? 0);
-$crVal          = ($utangLancarVal > 0) ? round(($asetLancarVal / $utangLancarVal) * 100, 1) : 0;
+$porsiLancarNew = ($plafonPengajuan > 0) ? (($tenorBulan > 12) ? ($plafonPengajuan * (12.0 / $tenorBulan)) : $plafonPengajuan) : 0.0;
+$crVal          = isset($rs['current_ratio']) && $rs['current_ratio'] !== null
+    ? (float)$rs['current_ratio']
+    : (($utangLancarVal + $porsiLancarNew) > 0 ? round(($asetLancarVal + $plafonPengajuan) / ($utangLancarVal + $porsiLancarNew), 2) : 0.0);
 
 $totLiabVal    = (float)($nr['total_liabilitas'] ?? 0);
 $totEkuitasVal = (float)($nr['total_ekuitas'] ?? 0);
-$derVal        = ($totEkuitasVal > 0) ? round($totLiabVal / $totEkuitasVal, 2) : 0;
+$derVal        = isset($rs['der_pro_forma']) && $rs['der_pro_forma'] !== null
+    ? (float)$rs['der_pro_forma']
+    : ($totEkuitasVal > 0 ? round(($totLiabVal + $plafonPengajuan) / $totEkuitasVal, 2) : 0.0);
+$dscrValCetak  = isset($rs['dscr']) ? (float)$rs['dscr'] : 0.0;
+$dsrValCetak   = isset($rs['dsr']) ? (float)$rs['dsr'] : 0.0;
+$surplusCetak  = (float)($rs['surplus_tersedia'] ?? 0);
+$totAngsCetak  = (float)($rs['total_angsuran'] ?? 0);
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -445,14 +473,22 @@ $derVal        = ($totEkuitasVal > 0) ? round($totLiabVal / $totEkuitasVal, 2) :
             <div style="font-size: 9px; color: #475569; margin-bottom: 4px; font-style: italic;">
                 Rumus: Pendapatan - Beban = Laba (Rugi) Bersih
             </div>
+            <?php $totBebanOpCetak = (float)($lr['beban_gaji'] ?? 0) + (float)($lr['beban_operasional'] ?? 0) + (float)($lr['beban_lainnya'] ?? 0); ?>
             <table class="report-table">
                 <tr><td class="col-desc">Pendapatan Usaha (Penjualan / Omzet)</td><td class="col-val"><?= rpFmt($lr['pendapatan'] ?? 0) ?></td></tr>
                 <tr><td class="col-desc">Biaya Modal / Kulakan Produk (HPP)</td><td class="col-val"><?= rpFmtParen($lr['hpp'] ?? 0) ?></td></tr>
                 <tr class="row-highlight"><td class="col-desc font-bold">Keuntungan Kotor (Laba Kotor)</td><td class="col-val font-bold"><?= rpFmt($lr['laba_kotor'] ?? 0) ?></td></tr>
-                <tr><td class="col-desc">Beban Operasional Pokok Usaha (Gaji Karyawan, Sewa, Listrik &amp; Utilitas)</td><td class="col-val"><?= rpFmtParen($lr['beban_operasional'] ?? 0) ?></td></tr>
+                <tr><td class="col-desc">Beban Operasional &amp; Administrasi (Gaji, Sewa, Listrik &amp; Rutin)</td><td class="col-val"><?= rpFmtParen($totBebanOpCetak) ?></td></tr>
+                <?php if (!empty($lr['beban_penyusutan']) && (float)$lr['beban_penyusutan'] > 0): ?>
+                <tr><td class="col-desc">Penyusutan / Depresiasi Aset Tetap</td><td class="col-val"><?= rpFmtParen($lr['beban_penyusutan']) ?></td></tr>
+                <?php endif; ?>
                 <tr class="row-highlight"><td class="col-desc font-bold">Keuntungan Operasional Usaha</td><td class="col-val font-bold"><?= rpFmt($lr['laba_operasional'] ?? 0) ?></td></tr>
                 <?php if (!empty($lr['beban_bunga']) && (float)$lr['beban_bunga'] > 0): ?>
                 <tr><td class="col-desc">Biaya Bunga Pinjaman Bank</td><td class="col-val"><?= rpFmtParen($lr['beban_bunga'] ?? 0) ?></td></tr>
+                <?php endif; ?>
+                <?php if (!empty($lr['pajak']) && (float)$lr['pajak'] > 0): ?>
+                <tr><td class="col-desc">Laba Sebelum Pajak</td><td class="col-val"><?= rpFmt($lr['laba_sebelum_pajak'] ?? (($lr['laba_operasional'] ?? 0) - ($lr['beban_bunga'] ?? 0))) ?></td></tr>
+                <tr><td class="col-desc">Pajak Penghasilan (PPh)</td><td class="col-val"><?= rpFmtParen($lr['pajak']) ?></td></tr>
                 <?php endif; ?>
                 <tr class="row-total-accent"><td class="col-desc font-black">KEUNTUNGAN BERSIH AKHIR (LABA BERSIH)</td><td class="col-val font-black"><?= rpFmt($lr['laba_bersih'] ?? 0) ?></td></tr>
             </table>
@@ -516,7 +552,7 @@ $derVal        = ($totEkuitasVal > 0) ? round($totLiabVal / $totEkuitasVal, 2) :
 
                     <div class="group-title" style="margin-top: 6px;">Modal Sendiri (Ekuitas)</div>
                     <table class="report-table">
-                        <?php if (!empty($nr['modal_disetor']) && (float)$nr['modal_disetor'] > 0): ?>
+                        <?php if (isset($nr['modal_disetor']) && (float)$nr['modal_disetor'] != 0): ?>
                         <tr><td class="col-desc">Modal yang Disetor Pemilik</td><td class="col-val"><?= rpFmt($nr['modal_disetor'] ?? 0) ?></td></tr>
                         <?php endif; ?>
                         <tr><td class="col-desc">Sisa Keuntungan Bersih (Laba Ditahan)</td><td class="col-val"><?= rpFmt($nr['laba_ditahan_akhir'] ?? 0) ?></td></tr>
@@ -574,23 +610,31 @@ $derVal        = ($totEkuitasVal > 0) ? round($totLiabVal / $totEkuitasVal, 2) :
                 <tr class="row-total-accent"><td class="col-desc font-black">SISA UANG KAS DI AKHIR TAHUN (KAS AKHIR)</td><td class="col-val font-black"><?= rpFmt($ak['kas_akhir'] ?? 0) ?></td></tr>
             </table>
 
-            <!-- IX. Rasio Keuangan Utama (NO DSCR) -->
-            <div class="section-banner" style="margin-top: 10px;">IX. KESEHATAN KEUANGAN USAHA (RASIO KEUANGAN)</div>
+            <!-- IX. Rasio Keuangan Utama & Kapasitas Bayar (Pro Forma) -->
+            <div class="section-banner" style="margin-top: 10px;">IX. KESEHATAN KEUANGAN &amp; KAPASITAS BAYAR (PRO FORMA)</div>
+            <?php if ($surplusCetak != 0 || $totAngsCetak > 0): ?>
+            <div style="font-size: 9px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; padding: 5px 8px; border-radius: 4px; margin-bottom: 6px;">
+                Surplus (EBITDA - Pajak - Prive): <strong><?= rpFmt($surplusCetak) ?>/bln</strong> &nbsp;|&nbsp;
+                Total Angsuran (Berjalan + Baru): <strong><?= rpFmt($totAngsCetak) ?>/bln</strong> &nbsp;|&nbsp;
+                DSCR: <strong><?= number_format($dscrValCetak, 2, ',', '.') ?>x</strong> &nbsp;|&nbsp;
+                DSR: <strong><?= number_format($dsrValCetak, 2, ',', '.') ?>%</strong>
+            </div>
+            <?php endif; ?>
             <div class="ratio-cards-grid">
                 <div class="ratio-card">
-                    <div class="ratio-title">Persentase Keuntungan Bersih (NPM)</div>
-                    <div class="ratio-value" style="color: #0f172a;"><?= $npmVal ?> %</div>
-                    <div class="ratio-note">Standar Sehat: minimal 10.0%</div>
+                    <div class="ratio-title">DSCR (Coverage Ratio)</div>
+                    <div class="ratio-value" style="color: #0f172a;"><?= number_format($dscrValCetak, 2, ',', '.') ?>x</div>
+                    <div class="ratio-note">NPM: <?= $npmVal ?>% | Min DSCR: 1.30x</div>
                 </div>
                 <div class="ratio-card">
-                    <div class="ratio-title">Kemampuan Bayar Utang Lancar (Current Ratio)</div>
-                    <div class="ratio-value" style="color: #0f172a;"><?= $crVal ?> %</div>
-                    <div class="ratio-note">Standar Likuiditas: minimal 120.0%</div>
+                    <div class="ratio-title">Current Ratio (Pro Forma)</div>
+                    <div class="ratio-value" style="color: #0f172a;"><?= number_format($crVal, 2, ',', '.') ?>x</div>
+                    <div class="ratio-note">Standar Likuiditas: minimal 1.20x</div>
                 </div>
                 <div class="ratio-card">
-                    <div class="ratio-title">Rasio Utang terhadap Modal Sendiri (DER)</div>
-                    <div class="ratio-value" style="color: #0f172a;"><?= $derVal ?> x</div>
-                    <div class="ratio-note">Batas Maksimal Aman: maksimal 3.0x</div>
+                    <div class="ratio-title">DER Pro Forma (Debt to Equity)</div>
+                    <div class="ratio-value" style="color: #0f172a;"><?= number_format($derVal, 2, ',', '.') ?>x</div>
+                    <div class="ratio-note">Batas Maksimal Aman: maksimal 3.00x</div>
                 </div>
             </div>
 

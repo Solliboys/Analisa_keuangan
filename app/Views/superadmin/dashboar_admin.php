@@ -166,90 +166,10 @@
                 </div>
             </div>
 
-            <!-- DAFTAR TABEL DASHBOARD PER BARIS (FULL WIDTH) -->
+            <!-- DAFTAR TABEL DASHBOARD (FULL WIDTH) -->
             <div class="space-y-6">
 
-                <!-- KOLOM KIRI: PENGGUNA SISTEM MENUNGGU PERSETUJUAN -->
-                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden flex flex-col">
-                    <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-                        <div class="flex items-center gap-2.5">
-                            <div class="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold text-sm">
-                                👥
-                            </div>
-                            <div>
-                                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-800">Personel Sistem Menunggu Persetujuan</h2>
-                                <p class="text-[11px] text-slate-400">Pendaftaran akun pengguna baru yang membutuhkan validasi Administrator</p>
-                            </div>
-                        </div>
-                        <a href="<?= base_url('superadmin/manajemen_user') ?>" class="text-xs font-bold text-blue-600 hover:text-blue-800 hover:underline">
-                            Kelola Semua Pengguna &rarr;
-                        </a>
-                    </div>
-
-                    <div class="w-full overflow-x-auto flex-1" style="-webkit-overflow-scrolling: touch;">
-                        <table class="w-full min-w-[680px] text-left border-collapse text-xs">
-                            <thead class="bg-slate-50/80 text-[10px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-100">
-                                <tr>
-                                    <th class="py-3 px-4">Nama Lengkap</th>
-                                    <th class="py-3 px-4">Username</th>
-                                    <th class="py-3 px-4">Jabatan / Role</th>
-                                    <th class="py-3 px-4">Status</th>
-                                    <th class="py-3 px-4 text-center">Aksi Cepat</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-slate-100">
-                                <?php if (empty($pending_users)): ?>
-                                    <tr>
-                                        <td colspan="5" class="py-8 text-center text-slate-400 italic text-[11px]">
-                                            Tidak ada personel baru yang menunggu persetujuan. Seluruh akun telah terverifikasi.
-                                        </td>
-                                    </tr>
-                                <?php else: ?>
-                                    <?php foreach ($pending_users as $pUser): ?>
-                                        <tr class="hover:bg-slate-50/70 transition-colors">
-                                            <td class="py-3 px-4 font-bold text-slate-900 whitespace-nowrap text-[11px]">
-                                                <?= esc($pUser['nama_lengkap']) ?>
-                                            </td>
-                                            <td class="py-3 px-4 whitespace-nowrap text-slate-600 font-mono-code text-[11px]">
-                                                @<?= esc($pUser['username']) ?>
-                                            </td>
-                                            <td class="py-3 px-4 whitespace-nowrap">
-                                                <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                                                    <?= esc($pUser['jabatan']) ?>
-                                                </span>
-                                            </td>
-                                            <td class="py-3 px-4 whitespace-nowrap">
-                                                <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                                                    Menunggu Approval
-                                                </span>
-                                            </td>
-                                            <td class="py-3 px-4 text-center whitespace-nowrap">
-                                                <div class="inline-flex items-center gap-1.5">
-                                                    <form action="<?= base_url('dashboard/setujui-user/' . $pUser['id']) ?>" method="post" class="inline"
-                                                          onsubmit="return confirm('Setujui akun <?= esc($pUser['nama_lengkap']) ?>?')">
-                                                        <?= csrf_field() ?>
-                                                        <button type="submit" class="px-2.5 py-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition cursor-pointer">
-                                                            Setujui
-                                                        </button>
-                                                    </form>
-                                                    <form action="<?= base_url('dashboard/tolak-user/' . $pUser['id']) ?>" method="post" class="inline"
-                                                          onsubmit="return confirm('Tolak akun <?= esc($pUser['nama_lengkap']) ?>?')">
-                                                        <?= csrf_field() ?>
-                                                        <button type="submit" class="px-2.5 py-1 text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition cursor-pointer">
-                                                            Tolak
-                                                        </button>
-                                                    </form>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    <?php endforeach; ?>
-                                <?php endif; ?>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                <!-- KOLOM KANAN: AKTIVITAS SISTEM TERKINI (LOG AUDIT) -->
+                <!-- AKTIVITAS SISTEM TERKINI (LOG AUDIT) -->
                 <div class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden flex flex-col">
                     <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
                         <div class="flex items-center gap-2.5">

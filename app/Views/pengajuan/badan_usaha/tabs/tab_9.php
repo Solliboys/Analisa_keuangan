@@ -114,7 +114,8 @@
                 $sIdxRow = isset($s['subjek_index']) && $s['subjek_index'] !== '' ? (int)$s['subjek_index'] : null;
                 if ($sIdxRow !== null) {
                     $ketRow = $subjekKetMap[$sIdxRow] ?? '';
-                    if (($ketRow !== '' && !preg_match('/pemohon|badan usaha|perusahaan|\bpt\b|\bcv\b/i', $ketRow)) || ($sIdxRow > 0 && $ketRow === '')) {
+                    $isNonEntity = ($ketRow !== '' && preg_match('/pasangan|penjamin|pengurus|direk|komisaris|pemegang\s+saham|pemilik\s+agunan|suami|istri/i', $ketRow) && !preg_match('/pemohon|badan usaha|perusahaan|\bpt\b|\bcv\b/i', $ketRow));
+                    if ($isNonEntity || ($sIdxRow > 0 && $ketRow === '')) {
                         continue;
                     }
                 }
@@ -129,11 +130,11 @@
                 }
                 if ($jwBln <= 0) $jwBln = 12;
 
-                $bPct = 10;
+                $bPct = 11;
                 if (preg_match('/([0-9]+([.,][0-9]+)?)/', (string)($s['suku_bunga'] ?? ''), $bm)) {
-                    $bPct = (float)str_replace(',', '.', $bm[1]);
+                    $parsedRate = (float)str_replace(',', '.', $bm[1]);
+                    if ($parsedRate > 0) $bPct = $parsedRate;
                 }
-                if ($bPct <= 0) $bPct = 10;
 
                 // Rumus resmi komite kredit dipakai hanya sebagai fallback bila angsuran SLIK dari DB belum terisi
                 if ($angs <= 0 && $pAcuan > 0) {
@@ -232,15 +233,15 @@
         $skemaBayarBU = strtolower(($kredit['skema_pembayaran'] ?? '') . ' ' . ($kredit['skema_kredit'] ?? ''));
         $rateBlnBU = $bungaBulanPersen / 100;
         if (strpos($skemaBayarBU, 'balloon') !== false) {
-            $estimasiAngsuranBaru = ($plafonBaru > 0) ? round($plafonBaru * $rateBlnBU) : 0;
+            $estimasiAngsuranBaru = ($plafonBaru > 0) ? ($plafonBaru * $rateBlnBU) : 0;
         } elseif ($metodeBungaBU === 'ANUITAS' && $plafonBaru > 0 && $tenorBulanBaru > 0) {
             $estimasiAngsuranBaru = ($rateBlnBU > 0)
-                ? round($plafonBaru * ($rateBlnBU / (1 - pow(1 + $rateBlnBU, -$tenorBulanBaru))))
-                : round($plafonBaru / $tenorBulanBaru);
+                ? ($plafonBaru * ($rateBlnBU / (1 - pow(1 + $rateBlnBU, -$tenorBulanBaru))))
+                : ($plafonBaru / $tenorBulanBaru);
         } else {
             $angsuranPokokBaru = ($plafonBaru > 0) ? ($plafonBaru / $tenorBulanBaru) : 0;
             $angsuranBungaBaru = ($plafonBaru > 0) ? ($plafonBaru * $rateBlnBU) : 0;
-            $estimasiAngsuranBaru = round($angsuranPokokBaru + $angsuranBungaBaru);
+            $estimasiAngsuranBaru = $angsuranPokokBaru + $angsuranBungaBaru;
         }
     ?>
 

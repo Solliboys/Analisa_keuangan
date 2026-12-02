@@ -9,8 +9,10 @@ $nrData = $lkJ['neraca'] ?? [];
 $lrData = $lkJ['laba_rugi'] ?? [];
 $showAsetTetap = !empty($nrData['aset_tetap_neto']) && (float)$nrData['aset_tetap_neto'] > 0;
 $showUtangBank = (!empty($nrData['utang_bank_pendek']) && (float)$nrData['utang_bank_pendek'] > 0) || (!empty($nrData['utang_jangka_panjang']) && (float)$nrData['utang_jangka_panjang'] > 0);
-$showModalDisetor = !empty($nrData['modal_disetor']) && (float)$nrData['modal_disetor'] > 0;
+$showModalDisetor = isset($nrData['modal_disetor']) && (float)$nrData['modal_disetor'] != 0;
 $showBebanBunga = !empty($lrData['beban_bunga']) && (float)$lrData['beban_bunga'] > 0;
+$showPenyusutan = !empty($lrData['beban_penyusutan']) && (float)$lrData['beban_penyusutan'] > 0;
+$showPajakLR = !empty($lrData['pajak']) && (float)$lrData['pajak'] > 0;
 
 if (!function_exists('badgeSumberData')) {
     function badgeSumberData($bagian = '', $tipe = '', $rumus = '') {
@@ -210,8 +212,13 @@ if (!function_exists('badgeSumberData')) {
             </div>
 
             <!-- Highlight: Laba Operasional -->
+            <div class="flex justify-between items-start sm:items-center gap-3 py-1" id="row_bu_lr_penyusutan" style="display: <?= $showPenyusutan ? 'flex' : 'none' ?>;">
+                <span class="text-slate-600 font-medium min-w-0 leading-snug">Penyusutan / Depresiasi Aset Tetap</span>
+                <span class="font-bold text-slate-900 whitespace-nowrap shrink-0 tabular-nums" id="bu_lr_penyusutan">—</span>
+            </div>
+
             <div class="bg-blue-50/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 font-bold text-blue-900">
-                <span class="leading-snug">Keuntungan Operasional Usaha</span>
+                <span class="leading-snug">Keuntungan Operasional Usaha (Laba Operasional)</span>
                 <span id="bu_lr_laba_op" class="text-blue-700 font-black whitespace-nowrap shrink-0 tabular-nums">—</span>
             </div>
 
@@ -220,7 +227,17 @@ if (!function_exists('badgeSumberData')) {
                 <span class="font-bold text-slate-900 whitespace-nowrap shrink-0 tabular-nums" id="bu_lr_beban_bunga">—</span>
             </div>
 
-            <!-- Highlight: LABA BERSIH (Rumus: Pendapatan - Beban = Laba Bersih) -->
+            <div class="flex justify-between items-start sm:items-center gap-3 py-1" id="row_bu_lr_laba_sebelum_pajak" style="display: <?= ($showBebanBunga || $showPajakLR) ? 'flex' : 'none' ?>;">
+                <span class="text-slate-600 font-medium min-w-0 leading-snug">Laba Sebelum Pajak</span>
+                <span class="font-bold text-slate-900 whitespace-nowrap shrink-0 tabular-nums" id="bu_lr_laba_sebelum_pajak">—</span>
+            </div>
+
+            <div class="flex justify-between items-start sm:items-center gap-3 py-1" id="row_bu_lr_pajak" style="display: <?= $showPajakLR ? 'flex' : 'none' ?>;">
+                <span class="text-slate-600 font-medium min-w-0 leading-snug">Pajak Penghasilan (PPh)</span>
+                <span class="font-bold text-slate-900 whitespace-nowrap shrink-0 tabular-nums" id="bu_lr_pajak">—</span>
+            </div>
+
+            <!-- Highlight: LABA BERSIH -->
             <div class="bg-blue-50/90 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 font-bold text-blue-900 text-xs sm:text-sm">
                 <span class="tracking-wide leading-snug">KEUNTUNGAN BERSIH AKHIR (LABA BERSIH)</span>
                 <span id="bu_lr_laba_bersih" class="text-blue-700 font-extrabold whitespace-nowrap shrink-0 tabular-nums">—</span>
@@ -429,13 +446,26 @@ if (!function_exists('badgeSumberData')) {
                 </div>
 
                 <div class="p-2.5 sm:p-3 bg-blue-50/80 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 font-bold text-blue-900 text-xs">
-                    <span class="leading-snug">Laba Bersih Operasional Usaha</span>
+                    <span class="leading-snug">EBITDA Bulanan Usaha</span>
                     <span id="bu_rk_laba_bersih" class="text-blue-700 font-black whitespace-nowrap shrink-0 tabular-nums">—</span>
+                </div>
+
+                <div class="flex justify-between items-start sm:items-center gap-3 py-1" id="row_bu_rk_pajak" style="display: none;">
+                    <span class="text-slate-600 font-medium min-w-0 leading-snug">Pajak Penghasilan (PPh) Bulanan</span>
+                    <span class="font-bold text-rose-600 whitespace-nowrap shrink-0 tabular-nums" id="bu_rk_pajak">Rp 0</span>
                 </div>
 
                 <div class="flex justify-between items-start sm:items-center gap-3 py-1" id="row_bu_rk_prive">
                     <span class="text-slate-600 font-medium min-w-0 leading-snug">Prive pengurus</span>
                     <span class="font-bold text-rose-600 whitespace-nowrap shrink-0 tabular-nums" id="bu_rk_prive">Rp 0</span>
+                </div>
+
+                <div class="p-3 bg-emerald-50/90 border border-emerald-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-3 font-extrabold text-emerald-900 text-xs sm:text-sm">
+                    <div class="min-w-0">
+                        <span class="tracking-wide block leading-snug">SURPLUS BERSIH TERSEDIA (CFADS)</span>
+                        <span class="text-[10px] text-emerald-700 font-medium font-sans block mt-0.5 leading-snug">* EBITDA bulanan dikurangi Pajak (PPh) dan Prive pengurus</span>
+                    </div>
+                    <span id="bu_rk_surplus_tersedia" class="text-emerald-700 font-black whitespace-nowrap shrink-0 tabular-nums">—</span>
                 </div>
 
                 <div class="flex justify-between items-start gap-3 py-1">
@@ -446,21 +476,18 @@ if (!function_exists('badgeSumberData')) {
                     <span class="font-bold text-rose-600 whitespace-nowrap shrink-0 tabular-nums" id="bu_rk_cicilan_slik">—</span>
                 </div>
 
-                <div class="p-3 bg-emerald-50/90 border border-emerald-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-3 font-extrabold text-emerald-900 text-xs sm:text-sm">
-                    <div class="min-w-0">
-                        <span class="tracking-wide block leading-snug">SURPLUS BERSIH TERSEDIA (KAS BEBAS)</span>
-                        <span class="text-[10px] text-emerald-700 font-medium font-sans block mt-0.5 leading-snug">* Laba Operasional dikurangi Prive Pengurus dan Total Cicilan Pinjaman SLIK</span>
-                    </div>
-                    <span id="bu_rk_surplus_tersedia" class="text-emerald-700 font-black whitespace-nowrap shrink-0 tabular-nums">—</span>
-                </div>
-
                 <div class="flex justify-between items-start sm:items-center gap-3 py-1">
                     <span class="text-slate-600 font-medium min-w-0 leading-snug">Estimasi Angsuran Baru yang Diajukan</span>
                     <span class="font-bold text-blue-700 whitespace-nowrap shrink-0 tabular-nums" id="bu_rk_angsuran_baru">—</span>
                 </div>
 
+                <div class="flex justify-between items-start sm:items-center gap-3 py-1">
+                    <span class="text-slate-700 font-bold min-w-0 leading-snug">Total Angsuran (Berjalan + Baru)</span>
+                    <span class="font-bold text-slate-900 whitespace-nowrap shrink-0 tabular-nums" id="bu_rk_total_angsuran">—</span>
+                </div>
+
                 <div class="p-3 bg-blue-50/90 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 font-extrabold text-blue-900 text-xs sm:text-sm border border-blue-200">
-                    <span class="tracking-wide leading-snug">SISA KAS AKHIR SETELAH ANGSURAN BARU</span>
+                    <span class="tracking-wide leading-snug">SISA KAS AKHIR SETELAH TOTAL ANGSURAN</span>
                     <span id="bu_rk_sisa_kas" class="text-blue-700 font-black whitespace-nowrap shrink-0 tabular-nums">—</span>
                 </div>
             </div>
@@ -479,7 +506,7 @@ if (!function_exists('badgeSumberData')) {
                             <span id="bu_rasio_dscr" class="text-base font-bold text-emerald-600 tabular-nums">0.00x</span>
                             <span class="text-[10px] text-slate-500 font-bold bg-slate-100 px-1.5 py-0.5 rounded whitespace-nowrap">Min 1.30x</span>
                         </div>
-                        <span class="text-[10px] text-slate-400 block leading-tight">Surplus Bersih &divide; Angsuran Baru</span>
+                        <span class="text-[10px] text-slate-400 block leading-tight">(EBITDA - Pajak - Prive) &divide; Total Angsuran</span>
                     </div>
 
                     <!-- DSR / DBR -->
@@ -489,17 +516,17 @@ if (!function_exists('badgeSumberData')) {
                             <span id="bu_rasio_dsr" class="text-base font-bold text-blue-700 tabular-nums">0.00%</span>
                             <span class="text-[10px] text-slate-500 font-bold bg-slate-100 px-1.5 py-0.5 rounded whitespace-nowrap">Maks 35-40%</span>
                         </div>
-                        <span class="text-[10px] text-slate-400 block leading-tight">Total Cicilan &divide; Pendapatan</span>
+                        <span class="text-[10px] text-slate-400 block leading-tight">Total Angsuran &divide; Pendapatan</span>
                     </div>
 
                     <!-- CR -->
                     <div class="p-3.5 bg-white border border-slate-200/90 rounded-xl space-y-1 shadow-2xs">
-                        <span class="text-[10px] font-bold text-slate-400 uppercase block">Current Ratio (CR)</span>
+                        <span class="text-[10px] font-bold text-slate-400 uppercase block">Current Ratio (CR Pro Forma)</span>
                         <div class="flex flex-wrap items-baseline justify-between gap-1.5">
-                            <span id="bu_rasio_cr" class="text-base font-bold text-slate-800 tabular-nums">0.00%</span>
-                            <span class="text-[10px] text-slate-500 font-bold bg-slate-100 px-1.5 py-0.5 rounded whitespace-nowrap">Min 120%</span>
+                            <span id="bu_rasio_cr" class="text-base font-bold text-slate-800 tabular-nums">0.00x</span>
+                            <span class="text-[10px] text-slate-500 font-bold bg-slate-100 px-1.5 py-0.5 rounded whitespace-nowrap">Min 1.20x</span>
                         </div>
-                        <span id="bu_rasio_cr_ket" class="text-[10px] text-slate-400 block leading-tight">Aset Lancar &divide; Utang Lancar</span>
+                        <span id="bu_rasio_cr_ket" class="text-[10px] text-slate-400 block leading-tight">(Aset Lancar + Pinjaman Baru) &divide; Kewajiban Lancar</span>
                     </div>
 
                     <!-- DER -->
@@ -509,7 +536,7 @@ if (!function_exists('badgeSumberData')) {
                             <span id="bu_rasio_der" class="text-base font-bold text-amber-600 tabular-nums">0.00x</span>
                             <span class="text-[10px] text-slate-500 font-bold bg-slate-100 px-1.5 py-0.5 rounded whitespace-nowrap">Maks 3.00x</span>
                         </div>
-                        <span class="text-[10px] text-slate-400 block leading-tight">(Utang SLIK + Plafon Baru) &divide; Ekuitas</span>
+                        <span class="text-[10px] text-slate-400 block leading-tight">(Total Utang + Plafon Baru) &divide; Ekuitas</span>
                     </div>
                 </div>
 
@@ -818,6 +845,11 @@ async function unduhLaporanPDF(target) {
                     <tr>
                         <td class="col-desc">Beban Bunga Pinjaman Bank</td>
                         <td class="col-val">${v('bu_lr_beban_bunga')}</td>
+                    </tr>` : ''}
+                    ${(!v('bu_lr_pajak').includes('—') && !v('bu_lr_pajak').includes('Rp 0') && v('bu_lr_pajak').trim() !== '') ? `
+                    <tr>
+                        <td class="col-desc">Pajak Penghasilan (PPh)</td>
+                        <td class="col-val">${v('bu_lr_pajak')}</td>
                     </tr>` : ''}
                     <tr class="row-total-accent">
                         <td class="col-desc font-black">LABA BERSIH</td>
@@ -1441,6 +1473,8 @@ async function unduhLaporanExcel() {
                 <tr class="highlight-row"><td>Laba Operasional</td><td class="num-right">${v('bu_lr_laba_op')}</td></tr>
                 ${(!v('bu_lr_beban_bunga').includes('—') && !v('bu_lr_beban_bunga').includes('Rp 0') && v('bu_lr_beban_bunga').trim() !== '') ? `
                 <tr><td>Beban Bunga Pinjaman Bank</td><td class="num-right">${v('bu_lr_beban_bunga')}</td></tr>` : ''}
+                ${(!v('bu_lr_pajak').includes('—') && !v('bu_lr_pajak').includes('Rp 0') && v('bu_lr_pajak').trim() !== '') ? `
+                <tr><td>Pajak Penghasilan (PPh)</td><td class="num-right">${v('bu_lr_pajak')}</td></tr>` : ''}
                 <tr class="total-row"><td>LABA BERSIH</td><td class="num-right">${v('bu_lr_laba_bersih')}</td></tr>
                 <tr><td colspan="2">&nbsp;</td></tr>
             </table>
@@ -1619,12 +1653,12 @@ function isiDataLaporanBU(data) {
     }
     window._currentDetailBebanLain = Array.isArray(listBeban) ? listBeban : [];
 
-    const totBebanDinamis = window._currentDetailBebanLain.reduce((acc, it) => acc + ((parseFloat(it.nominal) || 0) * periodeN), 0);
+    const bebanPenyusutanVal = parseFloat(lr.beban_penyusutan || 0);
     const bebanGajiServer = parseFloat(lr.beban_gaji || 0);
-    const totalBebanOpServer = (lr.total_beban_op !== undefined && lr.total_beban_op !== null)
-        ? parseFloat(lr.total_beban_op)
-        : (totBebanDinamis > 0 ? (totBebanDinamis + bebanGajiServer) : (parseFloat(lr.beban_operasional || 0) + parseFloat(lr.beban_lainnya || 0) + bebanGajiServer));
-    const nominalBebanOpTampil = totalBebanOpServer;
+    const totalBebanOpNonDep = (lr.beban_operasional !== undefined || lr.beban_lainnya !== undefined)
+        ? (parseFloat(lr.beban_operasional || 0) + parseFloat(lr.beban_lainnya || 0) + bebanGajiServer)
+        : (totBebanDinamis > 0 ? (totBebanDinamis + bebanGajiServer) : Math.max(0, parseFloat(lr.total_beban_op || 0) - bebanPenyusutanVal));
+    const nominalBebanOpTampil = totalBebanOpNonDep;
     setT('bu_lr_beban_op', rpFmtParen(nominalBebanOpTampil));
 
     const detailBebanRender = window._currentDetailBebanLain.map(it => ({
@@ -1641,16 +1675,26 @@ function isiDataLaporanBU(data) {
         formatFn: rpFmtParen
     });
 
-    setT('bu_lr_penyusutan', rpFmtParen(lr.beban_penyusutan));
+    const rowPenyusutanLR = document.getElementById('row_bu_lr_penyusutan');
+    if (rowPenyusutanLR) rowPenyusutanLR.style.display = (bebanPenyusutanVal > 0) ? 'flex' : 'none';
+    setT('bu_lr_penyusutan', rpFmtParen(bebanPenyusutanVal));
     setT('bu_lr_laba_op', rpFmt(lr.laba_operasional));
 
     const bebanBunga = parseFloat(lr.beban_bunga || 0);
+    const pajakNomVal = parseFloat(lr.pajak || 0);
     const rowBebanBunga = document.getElementById('row_bu_lr_beban_bunga');
     if (rowBebanBunga) {
         rowBebanBunga.style.display = (bebanBunga > 0) ? 'flex' : 'none';
     }
     setT('bu_lr_beban_bunga', rpFmtParen(bebanBunga));
-    setT('bu_lr_pajak', rpFmtParen(lr.pajak));
+
+    const rowLabaSblmPjk = document.getElementById('row_bu_lr_laba_sebelum_pajak');
+    if (rowLabaSblmPjk) rowLabaSblmPjk.style.display = (bebanBunga > 0 || pajakNomVal > 0) ? 'flex' : 'none';
+    setT('bu_lr_laba_sebelum_pajak', rpFmt(lr.laba_sebelum_pajak !== undefined ? lr.laba_sebelum_pajak : (parseFloat(lr.laba_operasional || 0) - bebanBunga)));
+
+    const rowPajakLR = document.getElementById('row_bu_lr_pajak');
+    if (rowPajakLR) rowPajakLR.style.display = (pajakNomVal > 0) ? 'flex' : 'none';
+    setT('bu_lr_pajak', rpFmtParen(pajakNomVal));
     setT('bu_lr_laba_bersih', rpFmt(lr.laba_bersih));
 
     const marginPct = nr.margin_laba_bersih !== undefined ? nr.margin_laba_bersih : (lr.pendapatan > 0 ? ((lr.laba_bersih / lr.pendapatan) * 100).toFixed(2) : '0.00');
@@ -1790,7 +1834,7 @@ function isiDataLaporanBU(data) {
     setT('bu_nr_modal', rpFmt(modalDisetor));
     const rowModal = document.getElementById('row_bu_nr_modal');
     if (rowModal) {
-        rowModal.style.display = (modalDisetor > 0) ? 'flex' : 'none';
+        rowModal.style.display = (modalDisetor !== 0) ? 'flex' : 'none';
     }
 
     setT('bu_nr_laba_ditahan', rpFmt(nr.laba_ditahan_akhir));
@@ -1828,6 +1872,7 @@ function hitungRasioKapasitasBayarBU(data, overrideBebanOp = null) {
     const lr = data.laba_rugi || {};
     const ak = data.arus_kas  || {};
     const nr = data.neraca    || {};
+    const rs = data.rasio     || {};
 
     const setT = (id, val) => {
         const el = document.getElementById(id);
@@ -1848,12 +1893,18 @@ function hitungRasioKapasitasBayarBU(data, overrideBebanOp = null) {
             ? (parseFloat(overrideBebanOp) / periodeN)
             : (parseFloat(lr.total_beban_op !== undefined ? lr.total_beban_op : (parseFloat(lr.beban_operasional || 0) + parseFloat(lr.beban_lainnya || 0) + parseFloat(lr.beban_gaji || 0))) / periodeN));
     const bebanBU = hppBU + bebanOpVal;
-    const labaOperasionalBU = pendapatanBU - bebanBU;
+    const penyusutanBulananBU = parseFloat(lr.beban_penyusutan || 0) / periodeN;
+    const ebitdaBulananBU = (lr.ebitda_bulanan !== undefined)
+        ? parseFloat(lr.ebitda_bulanan)
+        : (pendapatanBU - hppBU - Math.max(0, bebanOpVal - penyusutanBulananBU));
+    const pajakBulananBU = (lr.pajak_bulanan !== undefined)
+        ? parseFloat(lr.pajak_bulanan)
+        : (parseFloat(lr.pajak || 0) / periodeN);
 
     let cicilanSlikBU = 0;
     if (Array.isArray(window.daftarUtang) && window.daftarUtang.length > 0) {
         window.daftarUtang.forEach(u => {
-            cicilanSlikBU += parseNominal(u.cicilan_bulanan || 0);
+            cicilanSlikBU += parseNominal(u.cicilan_bulanan || u.angsuran || 0);
         });
     }
     if (cicilanSlikBU === 0) {
@@ -1862,12 +1913,14 @@ function hitungRasioKapasitasBayarBU(data, overrideBebanOp = null) {
             cicilanSlikBU = parseNominal(elCicilanHid.value);
         } else if (window.CICILAN_SLIK_PER_BULAN > 0) {
             cicilanSlikBU = parseFloat(window.CICILAN_SLIK_PER_BULAN) || 0;
-        } else if (ak.cicilan_pokok_bulanan > 0) {
-            cicilanSlikBU = parseFloat(ak.cicilan_pokok_bulanan) || 0;
+        } else if (rs.cicilan_berjalan > 0) {
+            cicilanSlikBU = parseFloat(rs.cicilan_berjalan) || 0;
         }
     }
 
-    let priveBulananBU = parseFloat(ak.prive_bulanan || 0);
+    let priveBulananBU = (ak.prive_bulanan !== undefined && parseFloat(ak.prive_bulanan) > 0)
+        ? parseFloat(ak.prive_bulanan)
+        : 0;
     if (priveBulananBU <= 0 && parseFloat(ak.prive_dividen || 0) > 0) {
         priveBulananBU = parseFloat(ak.prive_dividen) / periodeN;
     }
@@ -1878,54 +1931,75 @@ function hitungRasioKapasitasBayarBU(data, overrideBebanOp = null) {
         }
     }
 
-    const surplusTersediaRaw = labaOperasionalBU - priveBulananBU - cicilanSlikBU;
+    // DSCR = (EBITDA_bulanan - Pajak - Prive_bulanan) / Total_Angsuran
+    const surplusTersediaRaw = ebitdaBulananBU - pajakBulananBU - priveBulananBU;
 
-    // Angsuran baru (anuitas): P * r / (1 - (1 + r)^(-n)), jika r = 0: P / n
-    const angsuranDomVal = parseNominal(document.getElementById('angsuran_dipilih')?.value || 0)
-        || parseNominal(document.getElementById('angsuran_installment')?.value || 0)
-        || parseNominal(document.getElementById('angsuran_balloon')?.value || 0);
-    let angsuranBaruRaw = angsuranDomVal > 0
-        ? angsuranDomVal
-        : (parseFloat(window.ESTIMASI_ANGSURAN_BARU || (window.kredit?.angsuran_dipilih || 0)) || 0);
-    if (angsuranBaruRaw <= 0) {
-        const P = parseNominal(document.getElementById('plafon_pengajuan')?.value || (window.kredit?.plafon_pengajuan || 0));
-        const n = parseInt(document.getElementById('tenor_bulan')?.value || (window.kredit?.tenor_bulan || 12), 10) || 12;
-        const bungaThn = parseFloat(String(document.getElementById('suku_bunga_tahun')?.value || (window.kredit?.bunga_per_tahun || 0)).replace(',', '.')) || 0;
-        const r = bungaThn / 12 / 100;
-        if (P > 0 && n > 0) {
-            angsuranBaruRaw = (r === 0) ? (P / n) : (P * r / (1 - Math.pow(1 + r, -n)));
+    // Angsuran_Baru = P * r / (1 - (1 + r)^-n), TIDAK dibulatkan sebelum pembagian DSCR / DSR
+    const P = parseNominal(document.getElementById('plafon_pengajuan')?.value || (window.kredit?.plafon_pengajuan || 0));
+    const n = parseInt(document.getElementById('tenor_bulan')?.value || (window.kredit?.tenor_bulan || 12), 10) || 12;
+    const bungaThnRaw = document.getElementById('suku_bunga_tahun')?.value || document.getElementById('bunga_per_tahun')?.value || (window.kredit?.bunga_per_tahun || 0);
+    const bungaBlnRaw = document.getElementById('bunga_per_bulan')?.value || (window.kredit?.bunga_per_bulan || 0);
+    const bungaThn = (parseFloat(String(bungaThnRaw).replace(',', '.')) || 0) > 0
+        ? (parseFloat(String(bungaThnRaw).replace(',', '.')) || 0)
+        : ((parseFloat(String(bungaBlnRaw).replace(',', '.')) || 0) * 12);
+    const skemaKredit = String(document.querySelector('[name="skema_pembayaran"]')?.value || (window.kredit?.skema_pembayaran || '')).toLowerCase();
+    const metodeBunga = String(document.querySelector('[name="perhitungan_bunga"]')?.value || (window.kredit?.perhitungan_bunga || 'ANUITAS')).toUpperCase();
+    const r = bungaThn / 12 / 100;
+
+    let angsuranBaruRaw = 0;
+    if (P > 0 && n > 0) {
+        if (skemaKredit.includes('balloon')) {
+            angsuranBaruRaw = P * r;
+        } else if (metodeBunga === 'FLAT') {
+            angsuranBaruRaw = (P / n) + (P * r);
+        } else if (r === 0) {
+            angsuranBaruRaw = P / n;
+        } else {
+            angsuranBaruRaw = P * r / (1 - Math.pow(1 + r, -n));
         }
+    } else {
+        const angsuranDomVal = parseNominal(document.getElementById('angsuran_dipilih')?.value || 0)
+            || parseNominal(document.getElementById('angsuran_installment')?.value || 0)
+            || parseNominal(document.getElementById('angsuran_balloon')?.value || 0);
+        angsuranBaruRaw = angsuranDomVal > 0
+            ? angsuranDomVal
+            : (parseFloat(window.ESTIMASI_ANGSURAN_BARU || (window.kredit?.angsuran_dipilih || 0)) || 0);
     }
-    // Gunakan satu nilai angsuran presisi (44.424.394) di seluruh kalkulasi & tampilan
-    const angsuranBaruPrecision = Math.round(angsuranBaruRaw);
-    const sisaKasAkhirBU = surplusTersediaRaw - angsuranBaruPrecision;
 
-    const dscrVal = angsuranBaruPrecision > 0 ? (surplusTersediaRaw / angsuranBaruPrecision) : 0;
+    const totalAngsuranRaw = angsuranBaruRaw + cicilanSlikBU;
+    const sisaKasAkhirBU = surplusTersediaRaw - totalAngsuranRaw;
+
+    const dscrVal = totalAngsuranRaw > 0 ? (surplusTersediaRaw / totalAngsuranRaw) : 0;
     const dscrBU = dscrVal.toFixed(2);
-    const dsrVal = pendapatanBU > 0 ? (((cicilanSlikBU + angsuranBaruPrecision) / pendapatanBU) * 100) : 0;
+    const dsrVal = pendapatanBU > 0 ? ((totalAngsuranRaw / pendapatanBU) * 100) : 0;
     const dsrBU = dsrVal.toFixed(2);
 
-    // Poin 6: Current Ratio = Aset Lancar / Utang Lancar; jika Utang Lancar = 0: N/A (tidak ada utang lancar)
-    const asetLancarBU = parseFloat(nr.total_aset_lancar || 0);
-    const utangLancarBU = parseFloat(nr.utang_usaha || 0) + parseFloat(nr.utang_bank_pendek || 0);
-    const totalLiabBU = parseFloat(nr.total_liabilitas || 0);
+    // Current Ratio Pro Forma = (Aset_Lancar + Plafon_Baru) / (Kewajiban_Lancar + Porsi_12_Bln_Pinjaman_Baru), dalam satuan "x"
+    const porsiLancarBaru = (P > 0 && n > 0) ? (n > 12 ? (P * (12 / n)) : P) : 0;
+    const asetLancarBU = parseFloat(nr.total_aset_lancar || 0) + P;
+    const utangLancarDasarBU = parseFloat(nr.utang_usaha || 0) + parseFloat(nr.utang_bank_pendek || 0);
+    const utangLancarBU = utangLancarDasarBU + porsiLancarBaru;
     const crText = (utangLancarBU > 0)
-        ? ((asetLancarBU / utangLancarBU) * 100).toFixed(2) + '%'
+        ? (asetLancarBU / utangLancarBU).toFixed(2) + 'x'
         : 'N/A (tidak ada utang lancar)';
 
+    const totalLiabBU = parseFloat(nr.total_liabilitas || 0);
     const totalEkuitasBU = parseFloat(nr.total_ekuitas || 0);
-    const plafonBaru = parseNominal(document.getElementById('plafon_pengajuan')?.value || (window.kredit?.plafon_pengajuan || 0));
     const derText = (totalEkuitasBU <= 0)
         ? 'N/A'
-        : ((totalLiabBU + plafonBaru) / totalEkuitasBU).toFixed(2) + 'x';
+        : ((totalLiabBU + P) / totalEkuitasBU).toFixed(2) + 'x';
 
     setT('bu_rk_pendapatan', rpFmt(Math.round(pendapatanBU)));
     setT('bu_rk_beban', rpFmtParen(Math.round(bebanBU)));
-    setT('bu_rk_laba_bersih', rpFmt(Math.round(labaOperasionalBU)));
+    setT('bu_rk_laba_bersih', rpFmt(Math.round(ebitdaBulananBU)));
+    const rowRkPajak = document.getElementById('row_bu_rk_pajak');
+    if (rowRkPajak) rowRkPajak.style.display = (pajakBulananBU > 0) ? 'flex' : 'none';
+    setT('bu_rk_pajak', pajakBulananBU > 0 ? rpFmtParen(Math.round(pajakBulananBU)) : 'Rp 0');
     setT('bu_rk_prive', priveBulananBU > 0 ? rpFmtParen(Math.round(priveBulananBU)) : 'Rp 0');
     setT('bu_rk_cicilan_slik', rpFmtParen(Math.round(cicilanSlikBU)));
     setT('bu_rk_surplus_tersedia', rpFmt(Math.round(surplusTersediaRaw)));
-    setT('bu_rk_angsuran_baru', rpFmt(angsuranBaruPrecision));
+    setT('bu_rk_angsuran_baru', rpFmt(Math.round(angsuranBaruRaw)));
+    setT('bu_rk_total_angsuran', rpFmt(Math.round(totalAngsuranRaw)));
     const elSisaKas = document.getElementById('bu_rk_sisa_kas');
     if (elSisaKas) {
         const sisaRounded = Math.round(sisaKasAkhirBU);
@@ -1945,7 +2019,7 @@ function hitungRasioKapasitasBayarBU(data, overrideBebanOp = null) {
     const elCr = document.getElementById('bu_rasio_cr');
     if (elCr) elCr.textContent = crText;
     const elCrKet = document.getElementById('bu_rasio_cr_ket');
-    if (elCrKet) elCrKet.textContent = 'Aset Lancar / Utang Lancar';
+    if (elCrKet) elCrKet.textContent = '(Aset Lancar + Pinjaman Baru) ÷ Kewajiban Lancar';
     const elDer = document.getElementById('bu_rasio_der');
     if (elDer) elDer.textContent = derText;
 
@@ -2201,12 +2275,22 @@ async function generateLaporanKeuangan(isSilent = false) {
     ['neraca_awal_kas','input_piutang_akhir','input_persediaan_akhir','neraca_awal_piutang','neraca_awal_persediaan',
      'neraca_aset_tetap_bruto','neraca_akumulasi_penyusutan','input_capex','beban_depresiasi','neraca_awal_aset_tetap',
      'input_utang_usaha_akhir','neraca_utang_bank_lancar','neraca_utang_bank_panjang','input_pembayaran_pokok','neraca_awal_utang_usaha',
-     'neraca_modal_disetor','neraca_awal_laba_ditahan','input_prive_dividen','input_beban_bunga','input_beban_pajak',
+     'neraca_awal_laba_ditahan','input_prive_dividen','input_beban_bunga','input_beban_pajak',
      'input_setoran_modal','input_pinjaman_baru'].forEach(name => {
         if (!payload.has(name)) {
             const el = document.querySelector('[name="' + name + '"]');
             if (el && el.value !== undefined && el.value !== '') {
                 payload.append(name, String(parseNumLaporanBU(el.value)));
+            }
+        }
+    });
+
+    // Pastikan parameter pengajuan pinjaman baru ikut terkirim untuk konsistensi rasio pro forma
+    ['plafon_pengajuan','tenor_bulan','suku_bunga_tahun','bunga_per_tahun','bunga_per_bulan','skema_pembayaran','perhitungan_bunga'].forEach(name => {
+        if (!payload.has(name)) {
+            const el = document.querySelector('[name="' + name + '"]') || document.getElementById(name);
+            if (el && el.value !== undefined && el.value !== '') {
+                payload.append(name, String(el.value));
             }
         }
     });
@@ -2351,9 +2435,24 @@ function hitungDataLaporanDariDOM() {
 
     let bebanOpBulan = pF(document.querySelector('[name="biaya_hidup_nominal_rk"]')?.value || document.getElementById('biaya_hidup_nominal_rk')?.value);
     let bebanLainBulan = pF(document.querySelector('[name="beban_lainnya_nominal_rk"]')?.value || document.getElementById('beban_lainnya_nominal_rk')?.value);
+    let detailBebanDOMFiltered = [];
+    let pphDariDetail = 0;
     if (detailBebanDOM.length > 0) {
-        const sumB = detailBebanDOM.reduce((acc, it) => acc + pF(it.nominal), 0);
-        if (sumB > 0) bebanLainBulan = sumB;
+        let sumB = 0;
+        detailBebanDOM.forEach(it => {
+            const nm = String(it.nama || '').trim();
+            const v = pF(it.nominal);
+            if (/\b(prive|penarikan\s+pemilik|penarikan\s+pengurus)\b/i.test(nm)) return;
+            if (/\bppn\b|pajak\s+pertambahan\s+nilai/i.test(nm)) return;
+            if (/\bpph\b|pajak\s+penghasilan/i.test(nm)) {
+                pphDariDetail += v;
+                return;
+            }
+            detailBebanDOMFiltered.push(it);
+            sumB += v;
+        });
+        detailBebanDOM = detailBebanDOMFiltered;
+        if (sumB > 0 || pphDariDetail > 0) bebanLainBulan = sumB;
     }
     if (bebanOpBulan > 0 && bebanOpBulan === bebanLainBulan) {
         bebanOpBulan = 0; // Hindari dobel hitung
@@ -2365,10 +2464,12 @@ function hitungDataLaporanDariDOM() {
     const penyusutan = pF(document.querySelector('[name="beban_depresiasi"]')?.value) || 0;
     const pendapatanBulan = pendapatan;
     const hppBulan = hpp;
-    const bebanOpBulanTotal = bebanOp + bebanGaji + bebanLain + penyusutan;
-    const labaOperasionalBulan = pendapatanBulan - hppBulan - bebanOpBulanTotal;
+    const bebanOpNonDepBulan = bebanOp + bebanGaji + bebanLain;
+    const bebanOpBulanTotal = bebanOpNonDepBulan + penyusutan;
+    const ebitdaBulan = pendapatanBulan - hppBulan - bebanOpNonDepBulan;
+    const labaOperasionalBulan = ebitdaBulan - penyusutan;
 
-    // Konsolidasi Utang Bank (U0), Beban Bunga (B), & Cicilan Pokok Murni (C) konsisten dengan backend
+    // Konsolidasi Utang Akhir, Beban Bunga Pinjaman, & Cicilan Pokok Murni konsisten dengan backend
     let utangListDOM = [];
     if (Array.isArray(window.daftarUtang) && window.daftarUtang.length > 0) {
         utangListDOM = window.daftarUtang;
@@ -2386,14 +2487,18 @@ function hitungDataLaporanDariDOM() {
     let utangBankPanjang = 0;
     let totBungaAuto = 0;
     let totPokokAuto = 0;
+    let totCicilanBerjalanAuto = 0;
 
     if (utangListDOM.length > 0) {
         utangListDOM.forEach(u => {
             const uOut = pF(u.baki_debet !== undefined ? u.baki_debet : (u.plafon || 0));
-            const uAngs = pF(u.cicilan_bulanan || 0);
-            const uBunga = (uOut > 0) ? Math.round((uOut * 0.11) / 12) : 0;
+            const uAngs = pF(u.cicilan_bulanan || u.angsuran || 0);
+            const rawRate = parseFloat(String(u.bunga_persen ?? u.suku_bunga ?? '').replace(',', '.').match(/[0-9]+(?:\.[0-9]+)?/)?.[0] || 0);
+            const uRate = rawRate > 0 ? rawRate : 11;
+            const uBunga = (uOut > 0) ? Math.round((uOut * (uRate / 100)) / 12) : 0;
             utangBankPanjang += uOut;
             totBungaAuto += uBunga;
+            totCicilanBerjalanAuto += uAngs;
             if (uAngs > 0) {
                 totPokokAuto += Math.max(0, Math.round(uAngs - uBunga));
             } else if (uOut > 0) {
@@ -2413,6 +2518,7 @@ function hitungDataLaporanDariDOM() {
         const baseOut = utangBankPendek + utangBankPanjang;
         totBungaAuto = (baseOut > 0) ? Math.round((baseOut * 0.11) / 12) : 0;
         const rawCicilan = pF(document.getElementById('cicilan_slik_per_bulan')?.value || window.CICILAN_SLIK_PER_BULAN || 0);
+        totCicilanBerjalanAuto = rawCicilan;
         if (rawCicilan > 0) {
             totPokokAuto = Math.max(0, Math.round(rawCicilan - totBungaAuto));
         } else if (baseOut > 0) {
@@ -2420,19 +2526,25 @@ function hitungDataLaporanDariDOM() {
         }
     }
 
-    const utangBankAwalU0 = utangBankPendek + utangBankPanjang;
+    const utangBankAkhirInput = utangBankPendek + utangBankPanjang;
     const bebanBungaManual = pF(document.querySelector('[name="input_beban_bunga"]')?.value);
     const bebanBunga = bebanBungaManual > 0 ? bebanBungaManual : totBungaAuto;
     const cicilanPokokManual = pF(document.querySelector('[name="input_pembayaran_pokok"]')?.value);
     const cicilanPokok = cicilanPokokManual > 0 ? cicilanPokokManual : totPokokAuto;
+    const pajakManual = pF(document.querySelector('[name="input_beban_pajak"]')?.value);
+    const pajakBulan = pajakManual > 0 ? pajakManual : pphDariDetail;
 
     const pendapatan12 = Math.round(pendapatanBulan * N);
     const hpp12 = Math.round(hppBulan * N);
-    const labaKotor12 = Math.round((pendapatanBulan - hppBulan) * N);
-    const bebanOp12 = Math.round(bebanOpBulanTotal * N);
-    const labaOperasional12 = Math.round(labaOperasionalBulan * N);
+    const labaKotor12 = pendapatan12 - hpp12;
+    const bebanOpNonDep12 = Math.round(bebanOp * N) + Math.round(bebanGaji * N) + Math.round(bebanLain * N);
+    const penyusutan12 = Math.round(penyusutan * N);
+    const bebanOp12 = bebanOpNonDep12 + penyusutan12;
+    const labaOperasional12 = labaKotor12 - bebanOpNonDep12 - penyusutan12;
     const bebanBunga12 = Math.round(bebanBunga * N);
-    const labaBersih12 = Math.round((labaOperasionalBulan - bebanBunga) * N);
+    const labaSebelumPajak12 = labaOperasional12 - bebanBunga12;
+    const pajak12 = Math.round(pajakBulan * N);
+    const labaBersih12 = labaSebelumPajak12 - pajak12;
 
     // Saldo Awal & Aset Tetap harus dihitung sebelum Arus Kas agar Kas Investasi sinkron dengan Neraca
     let saldoAwalKas = pF(document.querySelector('[name="neraca_awal_kas"]')?.value);
@@ -2483,50 +2595,55 @@ function hitungDataLaporanDariDOM() {
         pembelianAsetTetap = sumAsetKotak3DOM;
     }
 
+    const asetSudahDimiliki = Boolean(document.getElementById('aset_sudah_dimiliki')?.checked);
     const asetTetapBrutoInput = pF(document.querySelector('[name="neraca_aset_tetap_bruto"]')?.value) || 0;
-    const asetTetapBruto = asetTetapBrutoInput > 0 ? asetTetapBrutoInput : (saldoAwalAsetTetap + pembelianAsetTetap);
-    const penyusutan12 = Math.round(penyusutan * N);
+    const capexArusKas = asetSudahDimiliki ? 0 : Math.round(pembelianAsetTetap);
+    const asetTetapAwal = saldoAwalAsetTetap > 0
+        ? saldoAwalAsetTetap
+        : (asetSudahDimiliki ? (asetTetapBrutoInput > 0 ? asetTetapBrutoInput : pembelianAsetTetap) : 0);
+    const asetTetapBruto = asetTetapBrutoInput > 0 ? asetTetapBrutoInput : (asetTetapAwal + capexArusKas);
     const akmPenyusutanInput = document.querySelector('[name="neraca_akumulasi_penyusutan"]')?.value;
     const akmPenyusutan = (akmPenyusutanInput !== undefined && akmPenyusutanInput !== '') ? pF(akmPenyusutanInput) : penyusutan12;
     const asetTetapNeto = Math.max(0, asetTetapBruto - akmPenyusutan);
 
-    const asetSudahDimiliki = Boolean(document.getElementById('aset_sudah_dimiliki')?.checked);
     let priveBulanan = pF(document.getElementById('input_prive_dividen')?.value || document.querySelector('[name="input_prive_dividen"]')?.value);
     let prive12Bln = Math.round(priveBulanan * N);
     if (priveBulanan <= 0 && pF(window.TOTAL_PRIVE_BULANAN_REK) > 0) {
         priveBulanan = pF(window.TOTAL_PRIVE_BULANAN_REK);
         prive12Bln = (pF(window.TOTAL_PRIVE_TAHUNAN_REK) > 0) ? Math.round(pF(window.TOTAL_PRIVE_TAHUNAN_REK)) : Math.round(priveBulanan * N);
+        if (pF(window.TOTAL_PRIVE_TAHUNAN_REK) > 0) {
+            priveBulanan = prive12Bln / N;
+        }
     }
 
     const tambahanModal = pF(document.querySelector('[name="input_setoran_modal"]')?.value) || 0;
     const pinjamanBaru = pF(document.querySelector('[name="input_pinjaman_baru"]')?.value) || 0;
 
-    const cicilanPokok12Bln = (utangBankAwalU0 > 0)
-        ? Math.min(utangBankAwalU0, Math.round(cicilanPokok * N))
-        : Math.round(cicilanPokok * N);
+    // Tidak boleh dipotong oleh Utang_Akhir; pakai Pokok_Dibayar riil dan hitung mundur Utang_Awal
+    const cicilanPokok12Bln = Math.round(cicilanPokok * N);
 
     const kasOperasional = Math.round(labaBersih12 + penyusutan12 - (piutang - saldoAwalPiutang) - (persediaan - saldoAwalPersediaan) + (utangUsaha - saldoAwalUtangUsaha));
-    const capexArusKas = asetSudahDimiliki ? 0 : Math.round(asetTetapNeto);
-    const kasInvestasi = asetSudahDimiliki ? 0 : -Math.round(asetTetapNeto);
-    const kasPendanaan = Math.round(tambahanModal + pinjamanBaru - cicilanPokok12Bln - prive12Bln);
+    const kasInvestasi = -capexArusKas;
+    const kasPendanaan = Math.round(pinjamanBaru + tambahanModal - cicilanPokok12Bln - prive12Bln);
     const kenaikanBersihKas = Math.round(kasOperasional + kasInvestasi + kasPendanaan);
     const kasAkhir = Math.round(saldoAwalKas + kenaikanBersihKas);
 
-    // Neraca tanpa angka penyeimbang (Poin 3 & Poin 6)
+    // Neraca tanpa angka penyeimbang (Utang_Awal = Utang_Akhir + Pokok_Dibayar - Pinjaman_Baru)
     const kasBank = kasAkhir;
     const totalAsetLancar = Math.round(kasBank + piutang + persediaan);
     const totalAset = Math.round(totalAsetLancar + asetTetapNeto);
 
-    const utangBankAkhir = Math.max(0, Math.round(utangBankAwalU0 - cicilanPokok12Bln));
-    const utangBankLancar = Math.min(utangBankAkhir, Math.round(cicilanPokok * N));
+    const utangBankAwal = Math.round(utangBankAkhirInput + cicilanPokok12Bln - pinjamanBaru);
+    const utangBankAkhir = Math.max(0, Math.round(utangBankAwal + pinjamanBaru - cicilanPokok12Bln));
+    const utangBankLancar = (cicilanPokok12Bln > 0) ? Math.min(utangBankAkhir, cicilanPokok12Bln) : utangBankAkhir;
     const utangBankPanjangAkhir = Math.max(0, utangBankAkhir - utangBankLancar);
     const totalLiabilitas = Math.round(utangUsaha + utangBankAkhir);
 
+    const saldoAwalLabaDitahan = pF(document.querySelector('[name="neraca_awal_laba_ditahan"]')?.value) || 0;
     const modalInput = pF(document.querySelector('[name="neraca_modal_disetor"]')?.value) || 0;
     const modalDisetor = (modalInput > 0)
-        ? modalInput
-        : Math.round(saldoAwalKas + (asetSudahDimiliki ? asetTetapNeto : 0) - utangBankAwalU0);
-    const saldoAwalLabaDitahan = pF(document.querySelector('[name="neraca_awal_laba_ditahan"]')?.value) || 0;
+        ? Math.round(modalInput + tambahanModal)
+        : Math.round(saldoAwalKas + saldoAwalPiutang + saldoAwalPersediaan + asetTetapAwal - saldoAwalUtangUsaha - utangBankAwal - saldoAwalLabaDitahan + tambahanModal);
     const labaDitahanAkhir = Math.round(saldoAwalLabaDitahan + labaBersih12 - prive12Bln);
     const totalEkuitas = Math.round(modalDisetor + labaDitahanAkhir);
     const totalLiabEkuitas = Math.round(totalLiabilitas + totalEkuitas);
@@ -2552,10 +2669,14 @@ function hitungDataLaporanDariDOM() {
             beban_penyusutan: penyusutan12,
             total_beban_op: bebanOp12,
             total_beban_op_bulanan: bebanOpBulanTotal,
+            ebitda: labaOperasional12 + penyusutan12,
+            ebitda_bulanan: ebitdaBulan,
             laba_operasional: labaOperasional12,
             laba_operasional_bulanan: labaOperasionalBulan,
             beban_bunga: bebanBunga12,
-            pajak: 0,
+            laba_sebelum_pajak: labaSebelumPajak12,
+            pajak: pajak12,
+            pajak_bulanan: pajakBulan,
             laba_bersih: labaBersih12,
         },
         neraca: {
@@ -2567,6 +2688,7 @@ function hitungDataLaporanDariDOM() {
             detail_aset: detailAsetDOM,
             total_aset: finalTotalAset,
             utang_usaha: utangUsaha,
+            utang_bank_awal: utangBankAwal,
             utang_bank_pendek: utangBankLancar,
             utang_jangka_panjang: utangBankPanjangAkhir,
             total_liabilitas: totalLiabilitas,
@@ -2574,6 +2696,9 @@ function hitungDataLaporanDariDOM() {
             laba_ditahan_akhir: labaDitahanAkhir,
             total_ekuitas: totalEkuitas,
             total_liabilitas_ekuitas: totalLiabEkuitas,
+        },
+        rasio: {
+            cicilan_berjalan: totCicilanBerjalanAuto > 0 ? totCicilanBerjalanAuto : (cicilanPokok + bebanBunga),
         },
         arus_kas: {
             periode_bulan: N,
