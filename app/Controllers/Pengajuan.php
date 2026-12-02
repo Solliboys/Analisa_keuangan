@@ -4163,15 +4163,16 @@ class Pengajuan extends BaseController
         $paths = [];
         if ($rekeningId) {
             $rek = $this->rekeningModel->find((int)$rekeningId);
-            if (!$rek) {
+            if ($rek) {
+                if (!empty($kreditId) && (int)$rek['kredit_id'] !== (int)$kreditId) {
+                    return $this->response->setStatusCode(403)->setBody('Forbidden');
+                }
+                $kreditId = $rek['kredit_id'];
+                if (!empty($rek['file_rekening'])) {
+                    $paths[] = $rek['file_rekening'];
+                }
+            } elseif ($file === '' && empty($kreditId)) {
                 return $this->response->setStatusCode(404)->setBody('Rekening tidak ditemukan');
-            }
-            if (!empty($kreditId) && (int)$rek['kredit_id'] !== (int)$kreditId) {
-                return $this->response->setStatusCode(403)->setBody('Forbidden');
-            }
-            $kreditId = $rek['kredit_id'];
-            if (!empty($rek['file_rekening'])) {
-                $paths[] = $rek['file_rekening'];
             }
         }
         if ($kreditId) {
