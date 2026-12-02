@@ -355,4 +355,43 @@ final class LaporanKeuanganServiceTest extends CIUnitTestCase
         $this->assertEquals(0, $hasil['neraca']['selisih_neraca']);
         $this->assertEquals('Seimbang', $hasil['validasi']['status_neraca']);
     }
+
+    /**
+     * Test 8: Hidden biaya_hidup_nominal_rk (= total mentah Kotak 2A) tidak boleh dobel hitung setelah detail_beban_lainnya_rk difilter PPN/PPh/Prive
+     */
+    public function testHiddenBiayaHidupTidakDobelHitungSaatDetailBebanMengandungPajakAtauPrive(): void
+    {
+        $input = [
+            'pendapatan'               => 350000000,
+            'hpp'                      => 261891666,
+            'biaya_hidup_nominal_rk'   => 58150000, // mirror mentah seluruh Kotak 2A dari JS form
+            'beban_lainnya_nominal_rk' => 58150000,
+            'detail_beban_lainnya_rk'  => json_encode([
+                ['nama' => 'Gaji Karyawan', 'nominal' => 36000000],
+                ['nama' => 'Belanja pajak (PPh/PPN)', 'nominal' => 5200000],
+                ['nama' => 'Listrik dan air kantor/gudang', 'nominal' => 3200000],
+                ['nama' => 'internet', 'nominal' => 1100000],
+                ['nama' => 'Biaya administrasi bank', 'nominal' => 150000],
+                ['nama' => 'Logistik & transportasi', 'nominal' => 12500000],
+            ]),
+            'input_beban_bunga'        => 374375,    // 4.492.500 / 12
+            'neraca_awal_kas'          => 180000000,
+            'utang_akhir'              => 48250000,
+            'input_pembayaran_pokok'   => 2083959,   // 25.007.508 / 12
+            'cicilan_slik_per_bulan'   => 2458334,
+            'prive_tahunan_mutasi'     => 35000000,
+            'input_capex'              => 121222,
+            'aset_sudah_dimiliki'      => false,
+        ];
+
+        $hasil = $this->service->hitungLaporan($input, 'badan_usaha');
+
+        $this->assertEquals(0, $hasil['laba_rugi']['beban_operasional']);
+        $this->assertEquals(635400000, $hasil['laba_rugi']['beban_lainnya']);
+        $this->assertEquals(635400000, $hasil['laba_rugi']['total_beban_op']);
+        $this->assertEquals(421900008, $hasil['laba_rugi']['laba_operasional']);
+        $this->assertEquals(417407508, $hasil['laba_rugi']['laba_bersih']);
+        $this->assertGreaterThan(0, $hasil['arus_kas']['kas_akhir']);
+        $this->assertEquals(0, $hasil['neraca']['selisih_neraca']);
+    }
 }

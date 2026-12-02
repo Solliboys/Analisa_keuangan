@@ -2433,8 +2433,12 @@ function hitungDataLaporanDariDOM() {
         bebanGajiBulan = Math.round(pF(window._latestLaporanDataBU.laba_rugi.beban_gaji) / N);
     }
 
-    let bebanOpBulan = pF(document.querySelector('[name="biaya_hidup_nominal_rk"]')?.value || document.getElementById('biaya_hidup_nominal_rk')?.value);
+    const elBhDom = document.querySelector('[name="biaya_hidup_nominal_rk"]') || document.getElementById('biaya_hidup_nominal_rk');
+    let bebanOpBulan = pF(elBhDom?.value);
     let bebanLainBulan = pF(document.querySelector('[name="beban_lainnya_nominal_rk"]')?.value || document.getElementById('beban_lainnya_nominal_rk')?.value);
+    const rawBebanLainInput = bebanLainBulan;
+    let rawSumDetailB = 0;
+    const rawDetailBCount = detailBebanDOM.length;
     let detailBebanDOMFiltered = [];
     let pphDariDetail = 0;
     if (detailBebanDOM.length > 0) {
@@ -2442,6 +2446,7 @@ function hitungDataLaporanDariDOM() {
         detailBebanDOM.forEach(it => {
             const nm = String(it.nama || '').trim();
             const v = pF(it.nominal);
+            rawSumDetailB += v;
             if (/\b(prive|penarikan\s+pemilik|penarikan\s+pengurus)\b/i.test(nm)) return;
             if (/\bppn\b|pajak\s+pertambahan\s+nilai/i.test(nm)) return;
             if (/\bpph\b|pajak\s+penghasilan/i.test(nm)) {
@@ -2452,9 +2457,17 @@ function hitungDataLaporanDariDOM() {
             sumB += v;
         });
         detailBebanDOM = detailBebanDOMFiltered;
-        if (sumB > 0 || pphDariDetail > 0) bebanLainBulan = sumB;
+        bebanLainBulan = sumB;
     }
-    if (bebanOpBulan > 0 && bebanOpBulan === bebanLainBulan) {
+    if (
+        bebanOpBulan > 0
+        && (
+            bebanOpBulan === bebanLainBulan
+            || (rawSumDetailB > 0 && Math.abs(bebanOpBulan - rawSumDetailB) < 1)
+            || (rawBebanLainInput > 0 && Math.abs(bebanOpBulan - rawBebanLainInput) < 1)
+            || (elBhDom?.type === 'hidden' && (rawDetailBCount > 0 || rawBebanLainInput > 0))
+        )
+    ) {
         bebanOpBulan = 0; // Hindari dobel hitung
     }
     const bebanOp = bebanOpBulan;

@@ -119,13 +119,17 @@ class LaporanKeuanganService
         }
 
         $bebanLainnya = $this->cleanNumber($input['beban_lainnya'] ?? $input['beban_lainnya_nominal_rk'] ?? 0);
+        $rawBebanLainInput = $bebanLainnya;
+        $rawSumDetail = 0.0;
         $pphDariDetail = 0.0;
         $detailBebanOperasionalFiltered = [];
         if (array_key_exists('detail_beban_lainnya_rk', $input) && $input['detail_beban_lainnya_rk'] !== '' && $input['detail_beban_lainnya_rk'] !== null) {
             $sumDetail = 0;
+            $hasRawDetailItems = !empty($detailBebanList);
             foreach ($detailBebanList as $item) {
                 $namaItem = trim((string)($item['nama'] ?? ''));
                 $nomItem  = $this->cleanNumber($item['nominal'] ?? 0);
+                $rawSumDetail += $nomItem;
                 // Exclude Prive & PPN from expenses
                 if (preg_match('/\b(prive|penarikan\s+pemilik|penarikan\s+pengurus)\b/i', $namaItem)) {
                     continue;
@@ -142,12 +146,19 @@ class LaporanKeuanganService
                 $sumDetail += $nomItem;
             }
             $detailBebanList = $detailBebanOperasionalFiltered;
-            if ($sumDetail > 0 || !empty($detailBebanList) || $pphDariDetail > 0) {
+            if ($sumDetail > 0 || !empty($detailBebanList) || $pphDariDetail > 0 || $hasRawDetailItems) {
                 $bebanLainnya = $sumDetail;
             }
         }
-        // Jika bebanOperasional sama persis dengan bebanLainnya (hasil sinkronisasi form hidden), hindari dobel hitung
-        if ($bebanOperasional > 0 && $bebanOperasional == $bebanLainnya) {
+        // Hindari dobel hitung jika biaya_hidup_nominal_rk / beban_operasional merupakan cerminan total mentah beban_lainnya / detail_beban_lainnya_rk sebelum filter PPN/PPh/Prive
+        if (
+            $bebanOperasional > 0
+            && (
+                $bebanOperasional == $bebanLainnya
+                || ($rawSumDetail > 0 && $bebanOperasional == $rawSumDetail)
+                || ($rawBebanLainInput > 0 && $bebanOperasional == $rawBebanLainInput)
+            )
+        ) {
             $bebanOperasional = 0;
         }
 
