@@ -308,10 +308,12 @@ class LaporanKeuanganService
         $priveBulanan  = $this->cleanNumber($input['input_prive_dividen'] ?? $input['prive_dividen'] ?? 0);
 
         $cicilanPokok12Bln = round($pokokBulanan * $N);
-        $prive12Bln        = round($priveBulanan * $N);
+        $prive12Bln        = (isset($input['prive_tahunan_mutasi']) && (float)$input['prive_tahunan_mutasi'] > 0)
+            ? round((float)$input['prive_tahunan_mutasi'])
+            : round($priveBulanan * $N);
 
-        // Poin 5: Kas pendanaan = -(Pokok_bulanan * N) - (V * N)
-        $kasPendanaan = round($tambahanModal + $pinjamanBaru - ($pokokBulanan * $N) - ($priveBulanan * $N));
+        // Poin 5: Kas pendanaan = -(Pokok_bulanan * N) - prive_tahunan
+        $kasPendanaan = round($tambahanModal + $pinjamanBaru - ($pokokBulanan * $N) - $prive12Bln);
 
         $kenaikanBersihKas = round($kasOperasi + $kasInvestasi + $kasPendanaan);
         $kasAkhirArusKas   = round($saldoAwalKas + $kenaikanBersihKas);
@@ -363,8 +365,8 @@ class LaporanKeuanganService
             ? $modalInputManual
             : round($saldoAwalKas + ($asetSudahDimiliki ? $asetTetapNeto : 0) - $utangBankAwalU0);
 
-        // Poin 3 & 5: Laba ditahan = Laba bersih - (V * N)
-        $labaDitahanAkhir = round($saldoAwalLabaDitahan + $labaBersih - ($priveBulanan * $N));
+        // Poin 3 & 5: Laba ditahan = Laba bersih - prive_tahunan
+        $labaDitahanAkhir = round($saldoAwalLabaDitahan + $labaBersih - $prive12Bln);
         $totalEkuitas     = round($modalDisetor + $labaDitahanAkhir);
         $totalLiabEkuitas = round($totalLiabilitas + $totalEkuitas);
 

@@ -110,12 +110,26 @@ class KreditRekeningModel extends Model
             $pendDiakui    = $hasClassified ? (float)$r['pendapatan_diakui'] : null;
             $bukanPend     = (float)($r['bukan_pendapatan'] ?? 0);
             $perluVerif    = (float)($r['perlu_verifikasi'] ?? 0);
+            $priveRowTotal = (float)($r['prive_tahunan'] ?? 0);
             $txList        = [];
 
             if (!empty($r['transaksi_json'])) {
                 $decTx = is_string($r['transaksi_json']) ? json_decode($r['transaksi_json'], true) : $r['transaksi_json'];
                 if (is_array($decTx)) {
                     $txList = $decTx;
+                    $sumPriveTx = 0.0;
+                    foreach ($txList as $tx) {
+                        $td = (float)($tx['debit'] ?? 0);
+                        if ($td <= 0) continue;
+                        $catTx = strtolower(trim((string)($tx['kategori'] ?? '')));
+                        $ketTx = (string)($tx['keterangan'] ?? '');
+                        if ($catTx === 'prive' || preg_match('/\bpenarikan\s+prive\b|\bprive\b/i', $ketTx)) {
+                            $sumPriveTx += $td;
+                        }
+                    }
+                    if ($sumPriveTx > 0) {
+                        $priveRowTotal = $sumPriveTx;
+                    }
                     if ($pendDiakui === null) {
                         $sumP = 0.0;
                         $sumB = 0.0;
@@ -162,6 +176,7 @@ class KreditRekeningModel extends Model
                     'pendapatan_diakui' => 0.0,
                     'bukan_pendapatan'  => 0.0,
                     'perlu_verifikasi'  => 0.0,
+                    'prive_tahunan'     => 0.0,
                     'has_classified'    => false,
                     'periodes'          => [],
                     'has_dup_periode'   => false,
@@ -185,6 +200,7 @@ class KreditRekeningModel extends Model
             $groups[$key]['pendapatan_diakui'] += $pendEffective;
             $groups[$key]['bukan_pendapatan']  += $bukanPend;
             $groups[$key]['perlu_verifikasi']  += $perluVerif;
+            $groups[$key]['prive_tahunan']     += $priveRowTotal;
             if ($hasClassified) {
                 $groups[$key]['has_classified'] = true;
             }
@@ -195,6 +211,8 @@ class KreditRekeningModel extends Model
         $totAvgDebit          = 0.0;
         $totBukanPendapatan   = 0.0;
         $totPerluVerifikasi   = 0.0;
+        $totPriveBulanan      = 0.0;
+        $totPriveTahunan      = 0.0;
         $hasAnyClassified     = false;
         $hasMergedSameAccount = false;
         $hasDuplicatePeriod   = false;
@@ -204,12 +222,16 @@ class KreditRekeningModel extends Model
             $g['avg_kredit_kotor']     = round($g['total_kredit'] / $bln);
             $g['avg_pendapatan_diakui'] = round($g['pendapatan_diakui'] / $bln);
             $g['avg_debit']            = round($g['total_debit'] / $bln);
+            $g['prive_bulanan']        = round($g['prive_tahunan'] / $bln);
+            $g['prive_tahunan']        = ($bln === 12) ? round($g['prive_tahunan']) : round($g['prive_bulanan'] * 12);
 
             $totAvgKreditKotor  += $g['avg_kredit_kotor'];
             $totAvgPendDiakui   += $g['avg_pendapatan_diakui'];
             $totAvgDebit        += $g['avg_debit'];
             $totBukanPendapatan += $g['bukan_pendapatan'];
             $totPerluVerifikasi += $g['perlu_verifikasi'];
+            $totPriveBulanan    += $g['prive_bulanan'];
+            $totPriveTahunan    += $g['prive_tahunan'];
 
             if ($g['has_classified']) $hasAnyClassified = true;
             if ($g['rows_count'] > 1) $hasMergedSameAccount = true;
@@ -224,6 +246,8 @@ class KreditRekeningModel extends Model
             'total_avg_debit'           => $totAvgDebit,
             'total_bukan_pendapatan'    => $totBukanPendapatan,
             'total_perlu_verifikasi'    => $totPerluVerifikasi,
+            'total_prive_bulanan'       => $totPriveBulanan,
+            'total_prive_tahunan'       => $totPriveTahunan,
             'has_classified'            => $hasAnyClassified,
             'has_merged_same_account'   => $hasMergedSameAccount,
             'has_duplicate_period'      => $hasDuplicatePeriod,

@@ -5656,8 +5656,9 @@ class Pengajuan extends BaseController
         $mergedInput['input_piutang_akhir'] = $piutangAset;
         $mergedInput['neraca_piutang_usaha'] = $piutangAset;
 
-        // Penarikan otomatis Uang Kas di Awal Tahun dari Rekening Koran (Tahap 7)
+        // Penarikan otomatis Uang Kas di Awal Tahun & Prive Pengurus dari Rekening Koran (Tahap 7)
         $dataRekening = $this->rekeningModel->where('kredit_id', $kreditId)->findAll();
+        $aggRekening  = \App\Models\KreditRekeningModel::hitungAgregatRekening($dataRekening);
         $totSaldoAwalRekening = 0;
         $totAvgKredit         = 0;
         foreach ($dataRekening as $rek) {
@@ -5670,6 +5671,10 @@ class Pengajuan extends BaseController
             } elseif ($totAvgKredit > 0) {
                 $mergedInput['neraca_awal_kas'] = round($totAvgKredit * 0.20);
             }
+        }
+        if ((empty($mergedInput['input_prive_dividen']) || (float)$mergedInput['input_prive_dividen'] <= 0) && ($aggRekening['total_prive_bulanan'] ?? 0) > 0) {
+            $mergedInput['input_prive_dividen']  = $aggRekening['total_prive_bulanan'];
+            $mergedInput['prive_tahunan_mutasi'] = $aggRekening['total_prive_tahunan'];
         }
 
         // Hapus pajak usaha badan usaha (Prive V tetap dipertahankan sesuai Poin 5)
@@ -5825,6 +5830,10 @@ class Pengajuan extends BaseController
             ? (float)$aggRekening['total_avg_kredit_kotor']
             : (float)$aggRekening['total_avg_pendapatan_diakui'];
         $totMutasiDebit  = (float)$aggRekening['total_avg_debit'];
+        if ((empty($calcInput['input_prive_dividen']) || (float)$calcInput['input_prive_dividen'] <= 0) && ($aggRekening['total_prive_bulanan'] ?? 0) > 0) {
+            $calcInput['input_prive_dividen']  = $aggRekening['total_prive_bulanan'];
+            $calcInput['prive_tahunan_mutasi'] = $aggRekening['total_prive_tahunan'];
+        }
 
         $usahaRowsLap = !empty($id) ? $this->usahaModel->where('kredit_id', $id)->findAll() : [];
         $isKaryawanPR = ($tipePemohon !== 'badan_usaha') && \App\Models\KreditRekeningModel::isPeroranganKaryawan($kredit, $usahaRowsLap);

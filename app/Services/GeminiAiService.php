@@ -2787,6 +2787,11 @@ PANDUAN EKSTRAKSI & KLASIFIKASI WAJIB:
                 $isManual = !empty($tr['is_verified_manual']);
                 if ($kVal > 0) {
                     [$cat, $alasan] = $classifyCredit($ket, (string)($tr['kategori'] ?? ''), $alasan, $isManual);
+                } elseif ($dVal > 0 && preg_match('/\bpenarikan\s+prive\b|\bprive\b/i', $ket)) {
+                    $cat = 'prive';
+                    if ($alasan === '') {
+                        $alasan = 'Penarikan prive pengurus (non-beban usaha)';
+                    }
                 }
 
                 $transaksiClean[] = [
@@ -2795,7 +2800,7 @@ PANDUAN EKSTRAKSI & KLASIFIKASI WAJIB:
                     'kredit'             => $kVal,
                     'debit'              => $dVal,
                     'saldo'              => $sVal,
-                    'kategori'           => $kVal > 0 ? $cat : 'debit',
+                    'kategori'           => $kVal > 0 ? $cat : ($cat !== '' ? $cat : 'debit'),
                     'alasan'             => $alasan,
                     'catatan_verifikasi' => trim((string)($tr['catatan_verifikasi'] ?? '')),
                     'is_verified_manual' => $isManual,
@@ -2838,14 +2843,19 @@ PANDUAN EKSTRAKSI & KLASIFIKASI WAJIB:
         $pendapatanDiakui = 0.0;
         $bukanPendapatan  = 0.0;
         $perluVerifikasi  = 0.0;
+        $priveTahunan     = 0.0;
         $countVerif       = 0;
         $gajiTerdeteksi   = 0.0;
         $payrollCount     = 0;
 
         foreach ($transaksiClean as $rowTx) {
+            $dv = (float)($rowTx['debit'] ?? 0);
+            $c  = $rowTx['kategori'] ?? 'perlu_verifikasi';
+            if ($dv > 0 && ($c === 'prive' || preg_match('/\bpenarikan\s+prive\b|\bprive\b/i', (string)($rowTx['keterangan'] ?? '')))) {
+                $priveTahunan += $dv;
+            }
             $kv = (float)($rowTx['kredit'] ?? 0);
             if ($kv <= 0) continue;
-            $c = $rowTx['kategori'] ?? 'perlu_verifikasi';
             if ($c === 'pendapatan') {
                 $pendapatanDiakui += $kv;
                 $ketLowTx = strtolower((string)($rowTx['keterangan'] ?? ''));
@@ -2884,6 +2894,8 @@ PANDUAN EKSTRAKSI & KLASIFIKASI WAJIB:
             'jumlah_perlu_verifikasi'=> $countVerif,
             'gaji_terdeteksi_total'  => $gajiTerdeteksi,
             'gaji_terdeteksi_bulan'  => $payrollCount > 0 ? round($gajiTerdeteksi / $jumlahBulan) : 0,
+            'prive_tahunan'          => round($priveTahunan),
+            'prive_bulanan'          => round($priveTahunan / $jumlahBulan),
             'transaksi'              => $transaksiClean,
         ];
     }
