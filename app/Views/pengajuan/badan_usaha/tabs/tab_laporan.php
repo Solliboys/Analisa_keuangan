@@ -232,9 +232,12 @@ if (!function_exists('badgeSumberData')) {
          TAB 2: NERACA (POSISI HARTA, UTANG & MODAL)
          ============================================================ -->
     <div id="panelBU_nr" class="tabPanelBU hidden px-4 sm:px-8 py-4 sm:py-5">
-        <div class="bg-blue-50/70 p-3 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 text-xs font-extrabold text-blue-900 uppercase tracking-wider mb-4">
+        <div class="bg-blue-50/70 p-3 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-extrabold text-blue-900 uppercase tracking-wider mb-4">
             <span class="leading-snug">NERACA KEUANGAN (POSISI HARTA, UTANG &amp; MODAL)</span>
-            <span class="text-blue-700 font-semibold normal-case text-[11px] whitespace-nowrap shrink-0">Des <?= date('Y') ?></span>
+            <div class="flex items-center gap-2 flex-wrap">
+                <span id="badgeStatusNeracaBU" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold normal-case bg-slate-100 text-slate-600 border border-slate-200">Menghitung...</span>
+                <span class="text-blue-700 font-semibold normal-case text-[11px] whitespace-nowrap shrink-0">Des <?= date('Y') ?></span>
+            </div>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6 items-start">
@@ -1741,6 +1744,21 @@ function isiDataLaporanBU(data) {
     setT('bu_nr_total_ekuitas', rpFmt(nr.total_ekuitas));
     setT('bu_nr_total_liab_ekuitas', rpFmt(nr.total_liabilitas_ekuitas));
 
+    // Update indikator keseimbangan Neraca (Total Aset = Total Liabilitas + Ekuitas)
+    const badgeNeraca = document.getElementById('badgeStatusNeracaBU');
+    if (badgeNeraca) {
+        const totAsetNr = parseFloat(nr.total_aset || 0);
+        const totLiabEkNr = parseFloat(nr.total_liabilitas_ekuitas || 0);
+        const selisihNr = Math.round(totAsetNr - totLiabEkNr);
+        if (Math.abs(selisihNr) < 1) {
+            badgeNeraca.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold normal-case bg-emerald-100 text-emerald-700 border border-emerald-200';
+            badgeNeraca.textContent = '✓ Seimbang (Selisih Rp 0)';
+        } else {
+            badgeNeraca.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold normal-case bg-amber-100 text-amber-800 border border-amber-200';
+            badgeNeraca.textContent = '⚠ Belum Seimbang (Selisih ' + rpFmt(Math.abs(selisihNr)) + ')';
+        }
+    }
+
     // --- TAB 4: RASIO KEUANGAN & KAPASITAS BAYAR (DSCR) ---
     const pendapatanBU = parseFloat(lr.pendapatan || 0);
     const bebanBU = parseFloat(lr.hpp || 0) + parseFloat(nominalBebanOpTampil || 0);
@@ -1955,6 +1973,9 @@ function generateLaporanKeuangan(isSilent = false) {
     }
     if (!isSilent && typeof window.sinkronkanLaporanKeuangan === 'function') {
         window.sinkronkanLaporanKeuangan();
+        if (typeof simpanForm === 'function') {
+            simpanForm(false, false).catch(() => {});
+        }
     }
 
     // Ambil data dari Tahap 8/9 yang sedang ada di form
@@ -2178,12 +2199,15 @@ function hitungDataLaporanDariDOM() {
     const bebanBunga = pF(document.querySelector('[name="input_beban_bunga"]')?.value) || 0;
     const labaBersih = labaOperasional - bebanBunga;
 
-    // Saldo Awal Kas & Pembelian Aset (sinkron 100% dengan LaporanKeuanganService)
+    // Saldo Awal Kas & Pembelian Aset (sinkron 100% dengan Pengajuan.php & LaporanKeuanganService)
     let saldoAwalKas = pF(document.querySelector('[name="neraca_awal_kas"]')?.value) || 0;
     if (saldoAwalKas === 0) {
         document.querySelectorAll('.rek-saldo-awal').forEach(el => {
             saldoAwalKas += pF(el.value);
         });
+    }
+    if (saldoAwalKas === 0 && pendapatan > 0) {
+        saldoAwalKas = Math.round(pendapatan * 0.20);
     }
     const saldoAwalAsetTetap = pF(document.querySelector('[name="neraca_awal_aset_tetap"]')?.value) || 0;
     let pembelianAsetTetap = pF(document.querySelector('[name="input_capex"]')?.value) || pF(document.getElementById('total_aset_hpp_rk')?.value) || sumAsetKotak3DOM;
