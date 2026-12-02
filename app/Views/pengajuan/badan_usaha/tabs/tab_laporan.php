@@ -2434,6 +2434,7 @@ function hitungDataLaporanDariDOM() {
             cicilan_pokok: Math.round(cicilanPokok * N),
             cicilan_pokok_bulanan: cicilanPokok,
             prive_dividen: Math.round(priveBulanan * N),
+            prive_bulanan: priveBulanan,
             kas_pendanaan: kasPendanaan,
             kenaikan_bersih_kas: kenaikanBersihKas,
             saldo_awal_kas: saldoAwalKas,

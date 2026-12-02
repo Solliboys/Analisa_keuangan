@@ -118,6 +118,7 @@ final class LaporanPrivePengurusTest extends TestCase
 
         $this->assertEquals(35000000, $parsed['prive_bulanan']);
         $this->assertEquals(420000000, $parsed['prive_tahunan']);
+        $this->assertEquals(12 * $parsed['prive_bulanan'], $parsed['prive_tahunan']);
 
         $agg = KreditRekeningModel::hitungAgregatRekening([[
             'nomor_rekening'      => '1234567890',
@@ -131,6 +132,7 @@ final class LaporanPrivePengurusTest extends TestCase
 
         $this->assertEquals(35000000, $agg['total_prive_bulanan']);
         $this->assertEquals(420000000, $agg['total_prive_tahunan']);
+        $this->assertEquals(12 * $agg['total_prive_bulanan'], $agg['total_prive_tahunan']);
 
         $hasil = $this->service->hitungLaporan(
             $this->baseSimulasiInput($agg['total_prive_bulanan'], $agg['total_prive_tahunan']),
@@ -138,9 +140,11 @@ final class LaporanPrivePengurusTest extends TestCase
         );
 
         // Arus Kas
+        $this->assertEquals(420000000, $hasil['arus_kas']['prive_dividen']);
         $this->assertEquals(-420000000, $hasil['arus_kas']['kas_pendanaan']);
         $this->assertEquals(330000000, $hasil['arus_kas']['kenaikan_bersih_kas']);
         $this->assertEquals(510000000, $hasil['arus_kas']['kas_akhir']);
+        $this->assertEquals($parsed['saldo_akhir'], $hasil['arus_kas']['kas_akhir']);
 
         // Neraca & cek silang saldo akhir rekening koran
         $this->assertEquals(510000000, $hasil['neraca']['kas_bank']);
